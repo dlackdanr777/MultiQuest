@@ -266,6 +266,11 @@ namespace MultiQuest_Management
                 return info;
             }
             catch (OperationCanceledException)
+                when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (OperationCanceledException)
             {
                 if (writeLog && !cancellationToken.IsCancellationRequested)
                 {
@@ -481,7 +486,7 @@ namespace MultiQuest_Management
                 host,
                 port,
                 reply,
-                completionTimeout ?? TimeSpan.FromSeconds(35),
+                completionTimeout ?? TimeSpan.FromSeconds(45),
                 cancellationToken).ConfigureAwait(false);
         }
 
@@ -571,7 +576,7 @@ namespace MultiQuest_Management
                 host,
                 port,
                 reply,
-                completionTimeout ?? TimeSpan.FromSeconds(35),
+                completionTimeout ?? TimeSpan.FromSeconds(45),
                 cancellationToken).ConfigureAwait(false);
         }
 

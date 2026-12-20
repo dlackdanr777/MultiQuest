@@ -61,6 +61,9 @@ namespace MultiQuest_Management
 
         public bool IsFrozen => _isFrozen;
 
+        public bool HasDecodedFrame =>
+            System.Threading.Volatile.Read(ref _timeChangedCount) > 0;
+
         public QuestAgentInfo Agent { get; }
 
         public VlcMediaPlayer MediaPlayer { get; }
@@ -181,7 +184,8 @@ namespace MultiQuest_Management
                 System.Threading.Interlocked.Exchange(ref _lastVideoAliveTick, now);
 
                 TouchVideoAlive();
-                System.Threading.Interlocked.Increment(ref _timeChangedCount);
+                if (System.Threading.Interlocked.Increment(ref _timeChangedCount) == 1)
+                    VideoAliveRestored?.Invoke(this, EventArgs.Empty);
             };
 
             MediaPlayer.Vout += (_, e) =>
@@ -486,13 +490,8 @@ namespace MultiQuest_Management
 
         private void TouchVideoAlive()
         {
-            bool wasAlive = _lastVideoAliveUtc != default;
-
             _lastVideoAliveUtc = DateTime.UtcNow;
             _lastTransportAliveUtc = _lastVideoAliveUtc;
-
-            if (!wasAlive)
-                VideoAliveRestored?.Invoke(this, EventArgs.Empty);
         }
 
         private void SetStatus(string status, WpfBrush brush)

@@ -230,7 +230,7 @@ namespace MultiQuest_Management
                         await AgentApi.StartCaptureUiAndWaitAsync(
                             device.Host,
                             device.Port,
-                            completionTimeout: TimeSpan.FromSeconds(35),
+                            completionTimeout: TimeSpan.FromSeconds(45),
                             cancellationToken: cancellationToken)
                             .ConfigureAwait(false);
                 }

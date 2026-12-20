@@ -92,7 +92,7 @@ namespace MultiQuest_Management
 
         private LibVLC _rtspLibVlc;
         private RtspQualityManager _rtspQualityManager;
-        private bool _isRefreshing;
+        private readonly CancellationTokenSource _recoveryLifetimeCts = new();
 
         // Scrcpy and ADB removed - using RTSP + HTTP Agent only
 
@@ -110,10 +110,12 @@ namespace MultiQuest_Management
         private readonly object _rtspHealthLock = new();
         private readonly HashSet<string> _rtspWasDown = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, DateTime> _lastRtspHardRestartUtc = new(StringComparer.OrdinalIgnoreCase);
-        // HardRestart 횟수 (2회 이상 시 SW 디코딩 fallback)
+        // 실제 클라이언트 stall 재시작 예산
         private readonly Dictionary<string, int> _rtspHardRestartCounts = new(StringComparer.OrdinalIgnoreCase);
         // 동시 HardRestart 방지 (같은 기기에 중복 실행 차단)
         private readonly HashSet<string> _rtspRestartInProgress = new(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _deviceRecoveryInProgress = new(StringComparer.OrdinalIgnoreCase);
+        private readonly SemaphoreSlim _deviceRecoveryGate = new(3, 3);
 
         // 운영 프로파일 (Stability / Balanced / Quality)
         // 현장 네트워크/PC 성능에 따라 변경하십시오.
@@ -480,8 +482,12 @@ namespace MultiQuest_Management
             // WindowState는 Window_Loaded에서 설정
             DataContext = this;
 
-            // 종료 시점 감지 (메시지 박스 등 UI 호출 방지)
-            this.Closing += (_, __) => _isShuttingDown = true;
+            // 종료 시점 감지 및 진행 중인 복구 작업 취소
+            this.Closing += (_, __) =>
+            {
+                _isShuttingDown = true;
+                _recoveryLifetimeCts.Cancel();
+            };
 
             // 자동 미러링을 위한 구독
             Devices.CollectionChanged += Devices_CollectionChanged;
@@ -4292,6 +4298,8 @@ namespace MultiQuest_Management
             try { _fleetLaunchCancelSource?.Dispose(); } catch { }
             try { _fleetLaunchGate?.Dispose(); } catch { }
             try { _fleetContentGate?.Dispose(); } catch { }
+            try { _recoveryLifetimeCts.Cancel(); } catch { }
+            try { _recoveryLifetimeCts.Dispose(); } catch { }
 
             // RTSP 정리
             foreach (var device in Devices)
@@ -4393,7 +4401,10 @@ namespace MultiQuest_Management
         /// RTSP 타일을 완전히 재생성하여 죽은 MediaPlayer 연결 복구 (비동기 버전)
         /// (공유 재시작 시 URL은 같지만 세션이 끊긴 경우)
         /// </summary>
-        private async Task HardRestartRtspTileAsync(Device device, string reason)
+        private async Task HardRestartRtspTileAsync(
+            Device device,
+            string reason,
+            CancellationToken cancellationToken = default)
         {
             if (device == null) return;
             if (string.IsNullOrWhiteSpace(device.RtspUrl)) return;
@@ -4407,6 +4418,16 @@ namespace MultiQuest_Management
             // 동시 HardRestart 차단
             lock (_rtspHealthLock)
             {
+                if (_deviceRecoveryInProgress.Contains(host) &&
+                    !reason.StartsWith(
+                        "manual refresh:",
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    Debug.WriteLine(
+                        $"[RTSP] HardRestart 무시: {device.Name} 명시적 복구 진행 중");
+                    return;
+                }
+
                 if (_rtspRestartInProgress.Contains(host))
                 {
                     Debug.WriteLine($"[RTSP] HardRestart 무시: {device.Name} 이미 재시작 진행 중");
@@ -4417,6 +4438,8 @@ namespace MultiQuest_Management
 
             try
             {
+                cancellationToken.ThrowIfCancellationRequested();
+
                 var oldAgent = device.Rtsp?.Agent;
                 var agent = oldAgent ?? new QuestAgentInfo();
 
@@ -4437,36 +4460,36 @@ namespace MultiQuest_Management
                 {
                     try { oldRtsp?.Stop(); } catch { }
                     try { oldRtsp?.Dispose(); } catch { }
-                });
+                }, cancellationToken);
+
+                cancellationToken.ThrowIfCancellationRequested();
 
                 // UI 스레드에서 새 ViewModel 생성
-                RtspTileViewModel newRtsp = null;
+                RtspTileViewModel? newRtsp = null;
                 int activeStreams = 0;
 
                 await Dispatcher.InvokeAsync(() =>
                 {
                     string stallKey = $"stall:{host}";
-                    int cnt;
+                    int cnt = 0;
 
                     lock (_rtspHealthLock)
                     {
-                        _rtspHardRestartCounts.TryGetValue(stallKey, out cnt);
-                        _rtspHardRestartCounts[stallKey] = ++cnt;
+                        if (reason.StartsWith(
+                                "client stall:",
+                                StringComparison.OrdinalIgnoreCase))
+                        {
+                            _rtspHardRestartCounts.TryGetValue(stallKey, out cnt);
+                            _rtspHardRestartCounts[stallKey] = ++cnt;
+                        }
                     }
-
-                    // 같은 기기에서 2회 이상 WPF 타일 재시작 발생 시
-                    // GPU 디코딩 표면 문제로 보고 SW 디코딩 fallback 적용
-                    bool useSoftwareDecode = cnt >= 2;
 
                     newRtsp = new RtspTileViewModel(
                         _rtspLibVlc,
                         agent,
                         _rtspQualityManager,
-                        disableHardwareDecoding: useSoftwareDecode,
+                        disableHardwareDecoding: false,
                         profile: _operationProfile);
-
-                    if (useSoftwareDecode)
-                        Debug.WriteLine($"[RTSP] HardRestart #{cnt}: {device.Name} SW 디코딩 fallback 적용");
 
                     newRtsp.FrozenDetected += (s, _) => OnRtspFrozen(device);
                     newRtsp.VideoAliveRestored += (s, _) =>
@@ -4517,6 +4540,13 @@ namespace MultiQuest_Management
             // the same native LibVLC player concurrently (→ AccessViolationException).
             lock (_rtspHealthLock)
             {
+                if (_deviceRecoveryInProgress.Contains(host))
+                {
+                    Debug.WriteLine(
+                        $"[RTSP] ForceRecreate 무시: {device.Name} 명시적 복구 진행 중");
+                    return;
+                }
+
                 if (_rtspRestartInProgress.Contains(host))
                 {
                     Debug.WriteLine($"[RTSP] ForceRecreate 무시: {device.Name} 이미 재시작 진행 중");
@@ -5090,74 +5120,693 @@ namespace MultiQuest_Management
         // =============== 타일 내부 수동 버튼 ===============
         private async void RefreshTile_Click(object sender, RoutedEventArgs e)
         {
-            if (_isRefreshing)
+            if ((sender as Button)?.CommandParameter is not Device device)
+                return;
+
+            string host = !string.IsNullOrWhiteSpace(device.AgentHost)
+                ? device.AgentHost
+                : GetHostOnly(device.Ip);
+
+            if (string.IsNullOrWhiteSpace(host))
             {
-                MessageBox.Show("이미 새로고침 중입니다.");
+                MessageBox.Show("Agent 주소를 찾을 수 없습니다.");
                 return;
             }
-            _isRefreshing = true;
-            if ((sender as Button)?.CommandParameter is not Device device) { _isRefreshing = false; return; }
 
-            // 이미 HardRestart 진행 중이면 무시
-            string host = !string.IsNullOrWhiteSpace(device.AgentHost)
-                ? device.AgentHost : GetHostOnly(device.Ip);
+            bool recoveryStarted = false;
             lock (_rtspHealthLock)
             {
                 if (_rtspRestartInProgress.Contains(host))
                 {
-                    _isRefreshing = false;
                     return;
                 }
-            }
 
-            // Agent 캡처 재시작 + RTSP 타일 재연결
-            if (!string.IsNullOrWhiteSpace(device.AgentHost))
-            {
-                try
+                if (_deviceRecoveryInProgress.Add(host))
                 {
-                    int port = device.AgentStatusPort > 0 ? device.AgentStatusPort : 18080;
-
-                    // 1. 화면 깨우기 + 컡포 재시작 병렬 실행
-                    Debug.WriteLine($"[Refresh] {device.Name} Wake + restartCapture 병렬 요청");
-                    var wakeTask = AgentApi.WakeScreenAsync(device.AgentHost, port, keepAwake: true);
-                    var restartTask = AgentApi.RestartCaptureAsync(device.AgentHost, port);
-                    await Task.WhenAll(wakeTask, restartTask);
-                    Debug.WriteLine($"[Refresh] {device.Name} restartCapture={restartTask.Result}");
-
-                    // 2. RTSP 서버가 올라올 때까지 폴링 (최대 3초, 500ms 간격)
-                    QuestAgentInfo status = null;
-                    for (int i = 0; i < 6; i++)
-                    {
-                        await Task.Delay(500);
-                        status = await AgentApi.GetStatusFastAsync(device.AgentHost, port);
-                        if (status != null &&
-                            (string.Equals(status.StreamState, "RUNNING", StringComparison.OrdinalIgnoreCase) ||
-                             string.Equals(status.StreamState, "STARTING", StringComparison.OrdinalIgnoreCase)))
-                            break;
-                    }
-
-                    // 3. 상태 갱신
-                    if (status != null)
-                    {
-                        if (!string.IsNullOrEmpty(status.RtspUrl))
-                            device.RtspUrl = status.RtspUrl;
-                        if (!string.IsNullOrWhiteSpace(status.StreamState))
-                            device.StreamState = status.StreamState;
-                    }
-
-                    // 4. WPF RTSP 타일 재연결
-                    if (device.Rtsp != null)
-                        await HardRestartRtspTileAsync(device, "manual refresh: after restartCapture");
-                }
-                finally
-                {
-                    _isRefreshing = false;
+                    recoveryStarted = true;
                 }
             }
-            else
+
+            if (!recoveryStarted)
             {
-                _isRefreshing = false;
+                MessageBox.Show("이 기기는 이미 새로고침 중입니다.");
+                return;
             }
+
+            int port =
+                device.AgentStatusPort > 0
+                    ? device.AgentStatusPort
+                    : 18080;
+            var stopwatch = Stopwatch.StartNew();
+            MirroringRecoveryResult? result = null;
+            bool recoverySlotAcquired = false;
+
+            using var recoveryCts =
+                CancellationTokenSource.CreateLinkedTokenSource(
+                    _recoveryLifetimeCts.Token);
+            recoveryCts.CancelAfter(TimeSpan.FromSeconds(90));
+
+            try
+            {
+                await _deviceRecoveryGate.WaitAsync(
+                    recoveryCts.Token);
+                recoverySlotAcquired = true;
+
+                result = await RecoverMirroringAsync(
+                    device,
+                    host,
+                    port,
+                    recoveryCts.Token);
+
+                if (_isShuttingDown)
+                    return;
+
+                if (result.Success)
+                {
+                    device.MirrorError = null;
+                }
+                else
+                {
+                    device.MirrorError = result.Message;
+                }
+            }
+            catch (OperationCanceledException)
+                when (_isShuttingDown ||
+                      _recoveryLifetimeCts.IsCancellationRequested)
+            {
+            }
+            catch (OperationCanceledException)
+            {
+                result = MirroringRecoveryResult.Failure(
+                    "복구 제한 시간 초과",
+                    operationId: null,
+                    streamGeneration: null,
+                    level: 0);
+                if (!_isShuttingDown)
+                    device.MirrorError = result.Message;
+            }
+            catch (Exception ex)
+            {
+                result = MirroringRecoveryResult.Failure(
+                    $"복구 처리 오류: {ex.Message}",
+                    operationId: null,
+                    streamGeneration: null,
+                    level: 0);
+                Debug.WriteLine($"[Recovery] {device.Name} unexpected: {ex}");
+                if (!_isShuttingDown)
+                    device.MirrorError = result.Message;
+            }
+            finally
+            {
+                if (recoverySlotAcquired)
+                    _deviceRecoveryGate.Release();
+
+                stopwatch.Stop();
+                lock (_rtspHealthLock)
+                {
+                    _deviceRecoveryInProgress.Remove(host);
+                }
+
+                if (result != null && !_isShuttingDown)
+                {
+                    Debug.WriteLine(
+                        $"[Recovery] device={device.Name} host={host} trigger=MANUAL " +
+                        $"level={result.Level} success={result.Success} " +
+                        $"operationId={result.OperationId ?? "-"} " +
+                        $"generation={result.StreamGeneration?.ToString() ?? "-"} " +
+                        $"elapsedMs={stopwatch.ElapsedMilliseconds} " +
+                        $"message={result.Message}");
+                }
+            }
+        }
+
+        private sealed class MirroringRecoveryResult
+        {
+            public bool Success { get; init; }
+            public int Level { get; init; }
+            public string? OperationId { get; init; }
+            public long? StreamGeneration { get; init; }
+            public string Message { get; init; }
+
+            public static MirroringRecoveryResult Completed(
+                int level,
+                string? operationId,
+                long? streamGeneration,
+                string message)
+            {
+                return new MirroringRecoveryResult
+                {
+                    Success = true,
+                    Level = level,
+                    OperationId = operationId,
+                    StreamGeneration = streamGeneration,
+                    Message = message
+                };
+            }
+
+            public static MirroringRecoveryResult Failure(
+                string message,
+                string? operationId,
+                long? streamGeneration,
+                int level)
+            {
+                return new MirroringRecoveryResult
+                {
+                    Success = false,
+                    Level = level,
+                    OperationId = operationId,
+                    StreamGeneration = streamGeneration,
+                    Message = message
+                };
+            }
+        }
+
+        private async Task<MirroringRecoveryResult> RecoverMirroringAsync(
+            Device device,
+            string host,
+            int port,
+            CancellationToken cancellationToken)
+        {
+            QuestAgentInfo initialStatus =
+                await AgentApi.GetStatusFastAsync(
+                    host,
+                    port,
+                    cancellationToken);
+
+            if (initialStatus == null)
+            {
+                return MirroringRecoveryResult.Failure(
+                    "Agent 상태를 확인할 수 없습니다.",
+                    operationId: null,
+                    streamGeneration: null,
+                    level: 0);
+            }
+
+            Debug.WriteLine(
+                $"[Recovery] device={device.Name} initial_state={initialStatus.StreamState} " +
+                $"interactive={initialStatus.Interactive} idle={initialStatus.DeviceIdle} " +
+                $"captureServiceAlive={initialStatus.CaptureServiceAlive} " +
+                $"cleanup={initialStatus.CaptureCleanupInProgress} " +
+                $"activeOperationId={initialStatus.ActiveCaptureOperationId ?? "-"} " +
+                $"generation={initialStatus.StreamGeneration?.ToString() ?? "-"} " +
+                $"frames={initialStatus.EncodedFrameCount?.ToString() ?? "-"} " +
+                $"frameAgeMs={initialStatus.FrameAgeMs?.ToString() ?? "-"}");
+
+            QuestAgentInfo? interactiveStatus = initialStatus;
+            if (!IsInteractiveReady(
+                    initialStatus,
+                    legacyWakeCompleted: false))
+            {
+                AgentCommandReply wakeReply =
+                    await AgentApi.WakeScreenDetailedAsync(
+                        host,
+                        port,
+                        keepAwake: true,
+                        cancellationToken);
+
+                AgentOperationInfo wakeOperation =
+                    await ResolveCommandCompletionAsync(
+                        host,
+                        port,
+                        wakeReply,
+                        TimeSpan.FromSeconds(7),
+                        allowAcceptedWithoutOperationId: initialStatus.ApiVersion < 7,
+                        cancellationToken);
+
+                if (wakeOperation?.Completed != true)
+                {
+                    return MirroringRecoveryResult.Failure(
+                        $"화면 깨우기 실패: {wakeOperation?.Message ?? wakeReply?.Error}",
+                        wakeOperation?.OperationId,
+                        initialStatus.StreamGeneration,
+                        level: 0);
+                }
+
+                interactiveStatus =
+                    await WaitForInteractiveStatusAsync(
+                        host,
+                        port,
+                        TimeSpan.FromSeconds(8),
+                        legacyWakeCompleted: true,
+                        cancellationToken);
+            }
+
+            if (interactiveStatus == null ||
+                !IsInteractiveReady(
+                    interactiveStatus,
+                    legacyWakeCompleted:
+                        initialStatus.ApiVersion < 7))
+            {
+                return MirroringRecoveryResult.Failure(
+                    "화면이 활성화되지 않았습니다.",
+                    operationId: null,
+                    streamGeneration: initialStatus.StreamGeneration,
+                    level: 0);
+            }
+
+            QuestAgentInfo statusBeforePlayer =
+                await AgentApi.GetStatusFastAsync(
+                    host,
+                    port,
+                    cancellationToken) ??
+                interactiveStatus;
+
+            if (IsCaptureHealthy(statusBeforePlayer))
+            {
+                ApplyAgentStatus(device, statusBeforePlayer);
+                return await RecoverPlayerOnlyAsync(
+                    device,
+                    statusBeforePlayer,
+                    cancellationToken);
+            }
+
+            AgentCommandReply restartReply =
+                await AgentApi.RestartCaptureDetailedAsync(
+                    host,
+                    port,
+                    cancellationToken);
+
+            if (string.Equals(
+                    restartReply?.Error,
+                    "device_asleep",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                AgentCommandReply retryWakeReply =
+                    await AgentApi.WakeScreenDetailedAsync(
+                        host,
+                        port,
+                        keepAwake: true,
+                        cancellationToken);
+
+                AgentOperationInfo retryWakeOperation =
+                    await ResolveCommandCompletionAsync(
+                        host,
+                        port,
+                        retryWakeReply,
+                        TimeSpan.FromSeconds(7),
+                        allowAcceptedWithoutOperationId:
+                            statusBeforePlayer.ApiVersion < 7,
+                        cancellationToken);
+
+                if (retryWakeOperation?.Completed != true)
+                {
+                    return MirroringRecoveryResult.Failure(
+                        $"device_asleep 후 화면 깨우기 실패: " +
+                        retryWakeOperation?.Message,
+                        retryWakeOperation?.OperationId,
+                        statusBeforePlayer.StreamGeneration,
+                        level: 3);
+                }
+
+                interactiveStatus =
+                    await WaitForInteractiveStatusAsync(
+                        host,
+                        port,
+                        TimeSpan.FromSeconds(
+                            Math.Max(
+                                8,
+                                (restartReply.RetryAfterMs + 999) /
+                                    1000)),
+                        legacyWakeCompleted:
+                            retryWakeOperation?.Completed == true,
+                        cancellationToken);
+
+                if (interactiveStatus != null &&
+                    retryWakeOperation is { Completed: true } &&
+                    IsInteractiveReady(
+                        interactiveStatus,
+                        legacyWakeCompleted: true))
+                {
+                    restartReply =
+                        await AgentApi.RestartCaptureDetailedAsync(
+                            host,
+                            port,
+                            cancellationToken);
+                }
+            }
+
+            AgentOperationInfo restartOperation =
+                await ResolveCommandCompletionAsync(
+                    host,
+                    port,
+                    restartReply,
+                    TimeSpan.FromSeconds(45),
+                    allowAcceptedWithoutOperationId:
+                        statusBeforePlayer.ApiVersion < 7,
+                    cancellationToken);
+
+            if (restartOperation?.Completed != true)
+            {
+                return MirroringRecoveryResult.Failure(
+                    $"Agent 캡처 복구 실패: " +
+                    $"{restartOperation?.Message ?? restartReply?.Message ?? restartReply?.Error}",
+                    restartOperation?.OperationId,
+                    statusBeforePlayer.StreamGeneration,
+                    level: 3);
+            }
+
+            QuestAgentInfo? readyStatus =
+                await WaitForCaptureReadyAsync(
+                    host,
+                    port,
+                    statusBeforePlayer,
+                    restartOperation,
+                    TimeSpan.FromSeconds(12),
+                    cancellationToken);
+
+            if (readyStatus == null)
+            {
+                return MirroringRecoveryResult.Failure(
+                    "Agent가 새 캡처 세션의 첫 프레임을 확인하지 못했습니다.",
+                    restartOperation.OperationId,
+                    TryGetOperationStreamGeneration(restartOperation),
+                    level: 3);
+            }
+
+            ApplyAgentStatus(device, readyStatus);
+
+            await HardRestartRtspTileAsync(
+                device,
+                "manual refresh: capture session recovered",
+                cancellationToken);
+
+            bool playerReady =
+                await WaitForPlayerReadyAsync(
+                    device,
+                    TimeSpan.FromSeconds(22),
+                    cancellationToken);
+
+            return playerReady
+                ? MirroringRecoveryResult.Completed(
+                    level: 3,
+                    restartOperation.OperationId,
+                    readyStatus.StreamGeneration,
+                    "새 캡처 세션과 PC 플레이어가 정상화되었습니다.")
+                : MirroringRecoveryResult.Failure(
+                    "Agent 송출은 시작됐지만 PC 플레이어가 첫 영상을 받지 못했습니다.",
+                    restartOperation.OperationId,
+                    readyStatus.StreamGeneration,
+                    level: 3);
+        }
+
+        private async Task<MirroringRecoveryResult> RecoverPlayerOnlyAsync(
+            Device device,
+            QuestAgentInfo healthyStatus,
+            CancellationToken cancellationToken)
+        {
+            await HardRestartRtspTileAsync(
+                device,
+                "manual refresh: player only",
+                cancellationToken);
+
+            bool playerReady =
+                await WaitForPlayerReadyAsync(
+                    device,
+                    TimeSpan.FromSeconds(22),
+                    cancellationToken);
+
+            return playerReady
+                ? MirroringRecoveryResult.Completed(
+                    level: 1,
+                    operationId: null,
+                    healthyStatus.StreamGeneration,
+                    "Agent 송출을 유지한 채 PC 플레이어를 재연결했습니다.")
+                : MirroringRecoveryResult.Failure(
+                    "Agent 송출은 정상이나 PC 플레이어가 첫 영상을 받지 못했습니다.",
+                    operationId: null,
+                    healthyStatus.StreamGeneration,
+                    level: 1);
+        }
+
+        private static async Task<AgentOperationInfo> ResolveCommandCompletionAsync(
+            string host,
+            int port,
+            AgentCommandReply? reply,
+            TimeSpan timeout,
+            bool allowAcceptedWithoutOperationId,
+            CancellationToken cancellationToken)
+        {
+            if (reply?.IsAcceptedSuccess != true)
+            {
+                return new AgentOperationInfo
+                {
+                    Exists = !string.IsNullOrWhiteSpace(reply?.OperationId),
+                    Accepted = false,
+                    Failed = true,
+                    Retryable = reply?.Retryable == true,
+                    OperationId = reply?.OperationId,
+                    State = reply?.TimedOut == true
+                        ? "TIMEOUT"
+                        : "REJECTED",
+                    Message = reply?.Message ?? reply?.Error ?? "Agent 명령이 거절되었습니다."
+                };
+            }
+
+            if (reply.Completed)
+            {
+                return new AgentOperationInfo
+                {
+                    Exists = true,
+                    Accepted = true,
+                    Completed = true,
+                    OperationId = reply.OperationId,
+                    State = "COMPLETED",
+                    Message = reply.Message
+                };
+            }
+
+            if (string.IsNullOrWhiteSpace(reply.OperationId))
+            {
+                return allowAcceptedWithoutOperationId
+                    ? new AgentOperationInfo
+                    {
+                        Exists = false,
+                        Accepted = true,
+                        Completed = true,
+                        State = "COMPLETED",
+                        Message = "legacy Agent accepted command"
+                    }
+                    : new AgentOperationInfo
+                    {
+                        Failed = true,
+                        Retryable = false,
+                        State = "PROTOCOL_ERROR",
+                        Message = "Agent가 operationId 없이 명령을 접수했습니다."
+                    };
+            }
+
+            return await AgentApi.WaitForOperationAsync(
+                host,
+                port,
+                reply.OperationId,
+                timeout,
+                cancellationToken);
+        }
+
+        private static async Task<QuestAgentInfo?> WaitForInteractiveStatusAsync(
+            string host,
+            int port,
+            TimeSpan timeout,
+            bool legacyWakeCompleted,
+            CancellationToken cancellationToken)
+        {
+            var stopwatch = Stopwatch.StartNew();
+
+            while (stopwatch.Elapsed < timeout)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                QuestAgentInfo status =
+                    await AgentApi.GetStatusFastAsync(
+                        host,
+                        port,
+                        cancellationToken);
+
+                if (status != null &&
+                    IsInteractiveReady(
+                        status,
+                        legacyWakeCompleted))
+                    return status;
+
+                await Task.Delay(250, cancellationToken);
+            }
+
+            return null;
+        }
+
+        private static async Task<QuestAgentInfo?> WaitForCaptureReadyAsync(
+            string host,
+            int port,
+            QuestAgentInfo baseline,
+            AgentOperationInfo operation,
+            TimeSpan timeout,
+            CancellationToken cancellationToken)
+        {
+            var stopwatch = Stopwatch.StartNew();
+            long? operationGeneration =
+                TryGetOperationStreamGeneration(operation);
+
+            while (stopwatch.Elapsed < timeout)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                QuestAgentInfo status =
+                    await AgentApi.GetStatusFastAsync(
+                        host,
+                        port,
+                        cancellationToken);
+
+                if (IsNewCaptureReady(
+                        status,
+                        baseline,
+                        operationGeneration))
+                {
+                    return status;
+                }
+
+                await Task.Delay(300, cancellationToken);
+            }
+
+            return null;
+        }
+
+        private static async Task<bool> WaitForPlayerReadyAsync(
+            Device device,
+            TimeSpan timeout,
+            CancellationToken cancellationToken)
+        {
+            var stopwatch = Stopwatch.StartNew();
+
+            while (stopwatch.Elapsed < timeout)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                RtspTileViewModel player = device.Rtsp;
+                if (player != null &&
+                    player.IsPlaying &&
+                    player.HasDecodedFrame &&
+                    !player.IsFrozen)
+                {
+                    return true;
+                }
+
+                await Task.Delay(250, cancellationToken);
+            }
+
+            return false;
+        }
+
+        private static bool IsInteractiveReady(
+            QuestAgentInfo? status,
+            bool legacyWakeCompleted)
+        {
+            if (status == null)
+                return false;
+
+            if (status.ApiVersion < 7)
+                return legacyWakeCompleted;
+
+            return status.Interactive && !status.DeviceIdle;
+        }
+
+        private static bool IsCaptureHealthy(QuestAgentInfo status)
+        {
+            if (!string.Equals(
+                    status?.StreamState,
+                    "RUNNING",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            if (status.ApiVersion < 7)
+                return true;
+
+            return status.CaptureServiceAlive &&
+                   !status.CaptureCleanupInProgress &&
+                   status.EncodedFrameCount > 0 &&
+                   status.FrameAgeMs >= 0 &&
+                   status.FrameAgeMs <= 8_000;
+        }
+
+        private static bool IsNewCaptureReady(
+            QuestAgentInfo? status,
+            QuestAgentInfo baseline,
+            long? operationGeneration)
+        {
+            if (!IsCaptureHealthy(status))
+                return false;
+
+            if (status.ApiVersion < 7)
+                return true;
+
+            if (operationGeneration.HasValue &&
+                (!status.StreamGeneration.HasValue ||
+                 status.StreamGeneration.Value !=
+                    operationGeneration.Value))
+            {
+                return false;
+            }
+
+            if (baseline?.StreamGeneration.HasValue == true &&
+                status.StreamGeneration.HasValue)
+            {
+                return status.StreamGeneration.Value >
+                    baseline.StreamGeneration.Value;
+            }
+
+            if (baseline?.LastFrameAtMs.HasValue == true &&
+                status.LastFrameAtMs.HasValue)
+            {
+                return status.LastFrameAtMs.Value >
+                    baseline.LastFrameAtMs.Value;
+            }
+
+            return false;
+        }
+
+        private static long? TryGetOperationStreamGeneration(
+            AgentOperationInfo? operation)
+        {
+            if (operation?.Details.ValueKind != JsonValueKind.Object)
+                return null;
+
+            if (!operation.Details.TryGetProperty(
+                    "streamGeneration",
+                    out JsonElement generationElement))
+            {
+                return null;
+            }
+
+            if (generationElement.ValueKind == JsonValueKind.Number &&
+                generationElement.TryGetInt64(out long generation))
+            {
+                return generation;
+            }
+
+            if (generationElement.ValueKind == JsonValueKind.String &&
+                long.TryParse(
+                    generationElement.GetString(),
+                    out generation))
+            {
+                return generation;
+            }
+
+            return null;
+        }
+
+        private static void ApplyAgentStatus(
+            Device device,
+            QuestAgentInfo? status)
+        {
+            if (status == null)
+                return;
+
+            if (!string.IsNullOrWhiteSpace(status.RtspUrl))
+                device.RtspUrl = status.RtspUrl;
+
+            if (!string.IsNullOrWhiteSpace(status.StreamState))
+                device.StreamState = status.StreamState;
         }
 
         private void StopTile_Click(object sender, RoutedEventArgs e)

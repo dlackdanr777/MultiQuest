@@ -977,7 +977,7 @@ namespace MultiQuest_Management
             int errorCount =
                 Interlocked.Increment(ref _errorCount);
 
-            if (errorCount >= 2)
+            if (IsConfirmedHardwareDecoderError(reason))
             {
                 _forceSoftwareDecode = true;
             }
@@ -1015,6 +1015,17 @@ namespace MultiQuest_Management
                 cts,
                 reason,
                 delaySec);
+        }
+
+        private static bool IsConfirmedHardwareDecoderError(string reason)
+        {
+            return !string.IsNullOrWhiteSpace(reason) &&
+                   (reason.Contains(
+                        "hardware_decoder_error",
+                        StringComparison.OrdinalIgnoreCase) ||
+                    reason.Contains(
+                        "gpu_decode_error",
+                        StringComparison.OrdinalIgnoreCase));
         }
 
         private async Task RunRetryAsync(
