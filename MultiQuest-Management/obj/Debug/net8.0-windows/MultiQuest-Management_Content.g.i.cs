@@ -8,6 +8,7 @@
 // </auto-generated>
 //------------------------------------------------------------------------------
 
+[assembly: System.Windows.Resources.AssemblyAssociatedContentFileAttribute("images/activityicon.png")]
 [assembly: System.Windows.Resources.AssemblyAssociatedContentFileAttribute("images/button.png")]
 [assembly: System.Windows.Resources.AssemblyAssociatedContentFileAttribute("images/buttonframe.png")]
 [assembly: System.Windows.Resources.AssemblyAssociatedContentFileAttribute("images/icon.ico")]

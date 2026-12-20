@@ -1,0 +1,19 @@
+
+# MultiQuest local outputs v1
+.vs/
+obj/
+*.csproj.user
+*.suo
+*.csproj.Backup.tmp
+*_wpftmp.csproj
+TestResults/
+Thumbs.db
+.DS_Store
+/MultiQuest-GitCleanup.cmd
+/MultiQuest-Management/bin/**/MultiQuest-Management.dll
+/MultiQuest-Management/bin/**/MultiQuest-Management.exe
+/MultiQuest-Management/bin/**/MultiQuest-Management.pdb
+/MultiQuest-Management/bin/**/MultiQuest-Management.deps.json
+/MultiQuest-Management/bin/**/MultiQuest-Management.runtimeconfig.json
+/MultiQuest-Management/bin/**/MultiQuest-Management.xml
+/MultiQuest-Management/bin/

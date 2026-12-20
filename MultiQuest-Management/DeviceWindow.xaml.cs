@@ -20,6 +20,9 @@ namespace MultiQuest_Management
 {
     public partial class DeviceWindow : Window, INotifyPropertyChanged
     {
+        private FrameworkElement DevicePaintBattleLevelPanelElement =>
+            FindName("DevicePaintBattleLevelPanel") as FrameworkElement;
+
         private readonly MainWindow _mainWindow;
         private readonly LibVLC _rtspLibVlc;
 
@@ -1396,6 +1399,48 @@ namespace MultiQuest_Management
             if (!TryBeginCommand())
                 return;
 
+            // SmartFarm(가든) 앱은 stage(딸기/당근) 선택이 필요하므로
+            // 교대로 시작할 수 없습니다.
+            if (index == 7)
+            {
+                EndCommand();
+
+                SetWindowStatus(
+                    "스마트팜(가든) 선택 화면에서 딸기/당근을 선택하세요.");
+
+                if (DeviceCodingUnitOverlay != null)
+                {
+                    DeviceCodingUnitOverlay.Visibility =
+                        Visibility.Collapsed;
+                }
+
+                ShowDeviceContentPanel(
+                    DeviceGardenPanel);
+
+                return;
+            }
+
+            // BrainPop(두뇌 트레이닝) 앱도 시작 stage 선택이 필요하므로
+            // 이 창의 두뇌 선택 탭을 엽니다.
+            if (index == 6)
+            {
+                EndCommand();
+
+                SetWindowStatus(
+                    "두뇌 트레이닝 시작 단계를 선택하세요.");
+
+                if (DeviceCodingUnitOverlay != null)
+                {
+                    DeviceCodingUnitOverlay.Visibility =
+                        Visibility.Collapsed;
+                }
+
+                ShowDeviceContentPanel(
+                    DeviceBrainPanel);
+
+                return;
+            }
+
             SetCommandUiEnabled(false);
 
             try
@@ -1493,6 +1538,18 @@ namespace MultiQuest_Management
 
                 button.Click += DeviceEnglishStage_Click;
 
+                // 일반 앱처럼 Grid.Row와 Grid.Column 설정 (2열 배치)
+                int row = stage / 2;
+                int col = stage % 2;
+                Grid.SetRow(button, row);
+                Grid.SetColumn(button, col);
+
+                button.Margin = new Thickness(1);
+                button.Background = new SolidColorBrush(
+                    System.Windows.Media.Color.FromArgb(0x00, 0x00, 0x00, 0x00));
+                button.BorderBrush = new SolidColorBrush(
+                    System.Windows.Media.Color.FromArgb(0x00, 0x70, 0x70, 0x70));
+
                 DeviceEnglishStageGrid.Children.Add(button);
             }
         }
@@ -1507,16 +1564,13 @@ namespace MultiQuest_Management
             {
                 Tag = tag.ToString(),
                 ToolTip = tooltip,
-                Margin = new Thickness(2),
                 Padding = new Thickness(0),
                 Cursor = System.Windows.Input.Cursors.Hand,
                 Background = new SolidColorBrush(
                     System.Windows.Media.Color.FromRgb(0x14, 0x1A, 0x24)),
                 BorderBrush = new SolidColorBrush(
                     System.Windows.Media.Color.FromRgb(0x22, 0x30, 0x47)),
-                BorderThickness = new Thickness(1),
-                Width = 60,
-                Height = 60
+                BorderThickness = new Thickness(1)
             };
 
             try
@@ -1553,25 +1607,37 @@ namespace MultiQuest_Management
         private void ApplyDeviceContentEditionVisibility()
         {
             string edition = UpdateService.GetLocalEdition();
-            bool isBasic = edition == UpdateService.EditionBasic;
+            bool isFull = edition == UpdateService.EditionFull;
 
             if (DeviceCodingTabButton != null)
             {
                 DeviceCodingTabButton.Visibility =
-                    isBasic ? Visibility.Collapsed : Visibility.Visible;
+                    isFull ? Visibility.Visible : Visibility.Collapsed;
             }
 
             if (DeviceEnglishTabButton != null)
             {
                 DeviceEnglishTabButton.Visibility =
-                    isBasic ? Visibility.Collapsed : Visibility.Visible;
+                    isFull ? Visibility.Visible : Visibility.Collapsed;
             }
 
-            // Basic edition: always show the general apps panel
-            if (isBasic && DeviceExperiencePanel != null)
+            if (DeviceGardenTabButton != null)
             {
-                ShowDeviceContentPanel(DeviceExperiencePanel);
+                DeviceGardenTabButton.Visibility =
+                    isFull ? Visibility.Visible : Visibility.Collapsed;
             }
+
+            if (DeviceBrainTabButton != null)
+            {
+                DeviceBrainTabButton.Visibility =
+                    isFull ? Visibility.Visible : Visibility.Collapsed;
+            }
+
+            DeviceMindStepTabButton.Visibility = UpdateService.IsActivityEnabled()
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+
+            ShowDeviceContentPanel(DeviceExperiencePanel);
         }
 
         private void DeviceAppsTab_Click(
@@ -1616,9 +1682,47 @@ namespace MultiQuest_Management
                 DeviceEnglishPanel);
         }
 
+        private void DeviceGardenTab_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            PlayClickSound();
+
+            if (DeviceCodingUnitOverlay != null)
+            {
+                DeviceCodingUnitOverlay.Visibility =
+                    Visibility.Collapsed;
+            }
+
+            ShowDeviceContentPanel(
+                DeviceGardenPanel);
+        }
+
+        private void DeviceBrainTab_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            PlayClickSound();
+
+            if (DeviceCodingUnitOverlay != null)
+            {
+                DeviceCodingUnitOverlay.Visibility =
+                    Visibility.Collapsed;
+            }
+
+            ShowDeviceContentPanel(
+                DeviceBrainPanel);
+        }
+
         private void ShowDeviceContentPanel(
             FrameworkElement target)
         {
+            DeviceMindStepPanel.Visibility =
+                ReferenceEquals(target, DeviceMindStepPanel) &&
+                UpdateService.IsActivityEnabled()
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+
             if (DeviceExperiencePanel != null)
             {
                 DeviceExperiencePanel.Visibility =
@@ -1645,6 +1749,26 @@ namespace MultiQuest_Management
                     ReferenceEquals(
                         target,
                         DeviceEnglishPanel)
+                        ? Visibility.Visible
+                        : Visibility.Collapsed;
+            }
+
+            if (DeviceGardenPanel != null)
+            {
+                DeviceGardenPanel.Visibility =
+                    ReferenceEquals(
+                        target,
+                        DeviceGardenPanel)
+                        ? Visibility.Visible
+                        : Visibility.Collapsed;
+            }
+
+            if (DeviceBrainPanel != null)
+            {
+                DeviceBrainPanel.Visibility =
+                    ReferenceEquals(
+                        target,
+                        DeviceBrainPanel)
                         ? Visibility.Visible
                         : Visibility.Collapsed;
             }
@@ -1860,6 +1984,313 @@ namespace MultiQuest_Management
                         $"영어 앱 실행 중 오류가 발생했습니다.\n" +
                         $"{ex.GetType().Name}: {ex.Message}");
                 }
+            }
+            finally
+            {
+                EndCommand();
+            }
+        }
+
+        private async void DeviceGardenBtn_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            PlayClickSound();
+
+            if (sender is not Button button ||
+                !int.TryParse(
+                    button.Tag?.ToString(),
+                    out int stage) ||
+                stage < 0 ||
+                stage > 2)
+            {
+                return;
+            }
+
+            if (!TryBeginCommand())
+                return;
+
+            SetCommandUiEnabled(false);
+
+            string plant = stage switch
+            {
+                0 => "딸기",
+                1 => "당근",
+                _ => "블루베리"
+            };
+
+            try
+            {
+                SetWindowStatus(
+                    $"가든 앱: {plant} 실행 요청 중");
+
+                MainWindow.DeviceContentLaunchResult result =
+                    await _mainWindow.StartGardenAppForDeviceAsync(
+                        device: CurrentDevice,
+                        stage: stage,
+                        cancellationToken: _lifetimeCts.Token);
+
+                if (IsClosingOrClosed)
+                    return;
+
+                if (result.Success)
+                {
+                    SetWindowStatus(
+                        result.Verified
+                            ? $"가든 앱: {plant} 실행 확인 완료"
+                            : $"가든 앱: {plant} 명령 전송 완료");
+                }
+                else
+                {
+                    SetWindowStatus(
+                        "가든 앱 실행 요청 실패");
+
+                    SafeShowError(
+                        $"가든 앱 실행 요청이 실패했습니다.\n" +
+                        $"상태: {result.State}\n" +
+                        $"내용: {result.Message}");
+                }
+            }
+            catch (OperationCanceledException)
+                when (IsClosingOrClosed ||
+                      _lifetimeCts.IsCancellationRequested)
+            {
+                Debug.WriteLine(
+                    "[DeviceWindow] garden command cancelled by window close.");
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine(
+                    $"[DeviceWindow] garden command error: {ex}");
+
+                if (!IsClosingOrClosed)
+                {
+                    SafeShowError(
+                        $"가든 앱 실행 중 오류가 발생했습니다.\n" +
+                        $"{ex.GetType().Name}: {ex.Message}");
+                }
+            }
+            finally
+            {
+                EndCommand();
+            }
+        }
+
+        private async void DeviceBrainBtn_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            PlayClickSound();
+
+            if (sender is not Button button ||
+                !int.TryParse(
+                    button.Tag?.ToString(),
+                    out int stage) ||
+                stage < 0 ||
+                stage > 3)
+            {
+                return;
+            }
+
+            if (!TryBeginCommand())
+                return;
+
+            SetCommandUiEnabled(false);
+
+            string label =
+                MainWindow.GetBrainStageLabel(stage);
+
+            try
+            {
+                SetWindowStatus(
+                    $"두뇌 트레이닝: {label} 실행 요청 중");
+
+                MainWindow.DeviceContentLaunchResult result =
+                    await _mainWindow.StartBrainAppForDeviceAsync(
+                        device: CurrentDevice,
+                        stage: stage,
+                        cancellationToken: _lifetimeCts.Token);
+
+                if (IsClosingOrClosed)
+                    return;
+
+                if (result.Success)
+                {
+                    SetWindowStatus(
+                        result.Verified
+                            ? $"두뇌 트레이닝: {label} 실행 확인 완료"
+                            : $"두뇌 트레이닝: {label} 명령 전송 완료");
+                }
+                else
+                {
+                    SetWindowStatus(
+                        "두뇌 트레이닝 실행 요청 실패");
+
+                    SafeShowError(
+                        $"두뇌 트레이닝 실행 요청이 실패했습니다.\n" +
+                        $"상태: {result.State}\n" +
+                        $"내용: {result.Message}");
+                }
+            }
+            catch (OperationCanceledException)
+                when (IsClosingOrClosed ||
+                      _lifetimeCts.IsCancellationRequested)
+            {
+                Debug.WriteLine(
+                    "[DeviceWindow] brain command cancelled by window close.");
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine(
+                    $"[DeviceWindow] brain command error: {ex}");
+
+                if (!IsClosingOrClosed)
+                {
+                    SafeShowError(
+                        $"두뇌 트레이닝 실행 중 오류가 발생했습니다.\n" +
+                        $"{ex.GetType().Name}: {ex.Message}");
+                }
+            }
+            finally
+            {
+                EndCommand();
+            }
+        }
+
+        private void DeviceMindStepTab_Click(object sender, RoutedEventArgs e)
+        {
+            if (!UpdateService.IsActivityEnabled()) return;
+            PlayClickSound();
+            if (DeviceCodingUnitOverlay != null)
+                DeviceCodingUnitOverlay.Visibility = Visibility.Collapsed;
+            if (DevicePaintBattleLevelPanelElement != null)
+                DevicePaintBattleLevelPanelElement.Visibility = Visibility.Collapsed;
+            ShowDeviceContentPanel(DeviceMindStepPanel);
+        }
+
+        private async void DeviceMindStepScene_Click(object sender, RoutedEventArgs e)
+        {
+            if (!UpdateService.IsActivityEnabled()) return;
+            PlayClickSound();
+            if (sender is not Button button ||
+                !int.TryParse(button.Tag?.ToString(), out int scene) ||
+                scene < 0 || scene > 5)
+            {
+                return;
+            }
+
+            if (DevicePaintBattleLevelPanelElement != null)
+                DevicePaintBattleLevelPanelElement.Visibility = Visibility.Collapsed;
+
+            if (!TryBeginCommand()) return;
+            SetCommandUiEnabled(false);
+            string label = MainWindow.GetMindStepSceneLabel(scene);
+
+            try
+            {
+                SetWindowStatus($"액티비티: {label} 실행 요청 중");
+                MainWindow.DeviceContentLaunchResult result =
+                    await _mainWindow.StartMindStepAppForDeviceAsync(
+                        device: CurrentDevice,
+                        scene: scene,
+                        level: null,
+                        cancellationToken: _lifetimeCts.Token);
+
+                if (IsClosingOrClosed) return;
+
+                if (result.Success)
+                {
+                    SetWindowStatus(result.Verified
+                        ? $"액티비티: {label} 실행 확인 완료"
+                        : $"액티비티: {label} 명령 전송 완료");
+                }
+                else
+                {
+                    SetWindowStatus("액티비티 실행 요청 실패");
+                    SafeShowError($"액티비티 실행 요청이 실패했습니다.\n" +
+                        $"상태: {result.State}\n내용: {result.Message}");
+                }
+            }
+            catch (OperationCanceledException)
+                when (IsClosingOrClosed || _lifetimeCts.IsCancellationRequested)
+            {
+                Debug.WriteLine("[DeviceWindow] activity command cancelled by window close.");
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[DeviceWindow] activity command error: {ex}");
+                if (!IsClosingOrClosed)
+                    SafeShowError($"액티비티 실행 중 오류가 발생했습니다.\n{ex.Message}");
+            }
+            finally
+            {
+                EndCommand();
+            }
+        }
+
+        private void DevicePaintBattle_Click(object sender, RoutedEventArgs e)
+        {
+            if (!UpdateService.IsActivityEnabled()) return;
+            PlayClickSound();
+            if (DevicePaintBattleLevelPanelElement != null)
+                DevicePaintBattleLevelPanelElement.Visibility = Visibility.Visible;
+        }
+
+        private async void DevicePaintBattleLevel_Click(object sender, RoutedEventArgs e)
+        {
+            if (!UpdateService.IsActivityEnabled()) return;
+            PlayClickSound();
+
+            if (sender is not Button button ||
+                !int.TryParse(button.Tag?.ToString(), out int level) ||
+                level < 0 || level > 2)
+            {
+                return;
+            }
+
+            if (DevicePaintBattleLevelPanelElement != null)
+                DevicePaintBattleLevelPanelElement.Visibility = Visibility.Collapsed;
+
+            if (!TryBeginCommand()) return;
+            SetCommandUiEnabled(false);
+
+            try
+            {
+                SetWindowStatus($"액티비티: 페인트 대결(level {level}) 실행 요청 중");
+                MainWindow.DeviceContentLaunchResult result =
+                    await _mainWindow.StartMindStepAppForDeviceAsync(
+                        device: CurrentDevice,
+                        scene: 5,
+                        level: level,
+                        cancellationToken: _lifetimeCts.Token);
+
+                if (IsClosingOrClosed) return;
+
+                if (result.Success)
+                {
+                    SetWindowStatus(result.Verified
+                        ? "액티비티: 페인트 대결 실행 확인 완료"
+                        : "액티비티: 페인트 대결 명령 전송 완료");
+
+                    _mainWindow.NavigateToMultiScreenPanel();
+                }
+                else
+                {
+                    SetWindowStatus("액티비티 실행 요청 실패");
+                    SafeShowError($"액티비티 실행 요청이 실패했습니다.\n" +
+                        $"상태: {result.State}\n내용: {result.Message}");
+                }
+            }
+            catch (OperationCanceledException)
+                when (IsClosingOrClosed || _lifetimeCts.IsCancellationRequested)
+            {
+                Debug.WriteLine("[DeviceWindow] paint battle command cancelled by window close.");
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[DeviceWindow] paint battle command error: {ex}");
+                if (!IsClosingOrClosed)
+                    SafeShowError($"액티비티 실행 중 오류가 발생했습니다.\n{ex.Message}");
             }
             finally
             {

@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Diagnostics;
-using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
@@ -17,6 +16,7 @@ namespace MultiQuest_Management
     public partial class App : Application
     {
         private static Mutex? _singleInstanceMutex;
+        private static bool _ownsSingleInstanceMutex;
         private const string MutexName = "MultiQuest_Management_SingleInstance_Mutex_v1";
 
         [DllImport("user32.dll")]
@@ -60,99 +60,41 @@ namespace MultiQuest_Management
                     $"[UnobservedTaskException] {ex.Exception?.GetType().FullName}: {ex.Exception?.Message}");
             };
 
-            bool createdNew;
             try
             {
-                // 처음엔 소유권을 얻으면서 생성 시도
-                _singleInstanceMutex = new Mutex(true, MutexName, out createdNew);
+                // Mutex 객체의 존재 여부가 아니라 실제 소유권으로 중복 실행을 판정합니다.
+                _singleInstanceMutex = new Mutex(false, MutexName);
+                _ownsSingleInstanceMutex = TryAcquireSingleInstanceMutex(0);
             }
-            catch (AbandonedMutexException)
+            catch (Exception ex)
             {
-                // 이전 인스턴스가 비정상 종료되어 Mutex가 abandoned 상태 → 소유권 획득 성공으로 처리
-                createdNew = true;
-            }
-            catch
-            {
-                createdNew = false;
+                System.Windows.MessageBox.Show(
+                    $"단일 실행 잠금을 확인하지 못했습니다.\n{ex.Message}",
+                    "시작 오류", MessageBoxButton.OK, MessageBoxImage.Error);
+                Shutdown();
+                return;
             }
 
-            if (!createdNew)
+            if (!_ownsSingleInstanceMutex)
             {
-                // 같은 이름의 프로세스(이전 인스턴스) 검사
-                var current = Process.GetCurrentProcess();
-
-                // 만약 이전 인스턴스가 정상적으로 종료 중일 가능성이 있으므로 짧게 대기해본다.
-                // (예: 사용자가 창을 닫았지만 백그라운드 정리 때문에 프로세스가 완전히 종료되지 않은 경우)
+                // 이전 창이 종료 중이면 같은 Mutex에서 잠금 해제를 짧게 기다립니다.
                 const int waitMs = 5000;
                 const int pollIntervalMs = 200;
                 var sw = Stopwatch.StartNew();
                 bool restored = false;
 
-                while (sw.ElapsedMilliseconds < waitMs)
+                while (!_ownsSingleInstanceMutex && sw.ElapsedMilliseconds < waitMs)
                 {
-                    var others = Process.GetProcessesByName(current.ProcessName)
-                                        .Where(p => p.Id != current.Id)
-                                        .ToList();
-
-                    // 다른 인스턴스가 없으면 다시 mutex 생성 시도
-                    if (!others.Any())
+                    if (TryActivateExistingWindow())
                     {
-                        try
-                        {
-                            _singleInstanceMutex?.Dispose();
-                        }
-                        catch { }
-
-                        try
-                        {
-                            _singleInstanceMutex = new Mutex(true, MutexName, out createdNew);
-                        }
-                        catch (AbandonedMutexException)
-                        {
-                            // abandoned Mutex → 소유권 획득 성공으로 처리
-                            createdNew = true;
-                        }
-                        catch
-                        {
-                            createdNew = false;
-                        }
-
-                        if (createdNew)
-                        {
-                            // 이제 소유권을 획득했으므로 정상적으로 시작
-                            break;
-                        }
-                    }
-                    else
-                    {
-                        // 존재하는 프로세스 중 창 핸들이 유효한 것을 찾아 복원/포커스 시도
-                        var withWindow = others.FirstOrDefault(p =>
-                        {
-                            try { return p.MainWindowHandle != IntPtr.Zero; }
-                            catch { return false; }
-                        });
-
-                        if (withWindow != null)
-                        {
-                            try
-                            {
-                                var h = withWindow.MainWindowHandle;
-                                ShowWindow(h, SW_RESTORE);
-                                SetForegroundWindow(h);
-                                restored = true;
-                            }
-                            catch { /* 무시 */ }
-
-                            // 다른 인스턴스가 활성 창을 갖고 있으므로 종료
-                            break;
-                        }
+                        restored = true;
+                        break;
                     }
 
-                    Thread.Sleep(pollIntervalMs);
+                    _ownsSingleInstanceMutex = TryAcquireSingleInstanceMutex(pollIntervalMs);
                 }
 
-                // 만약 wait 루프동안 다른 활성 창이 발견되어 포커스한 경우, 그냥 종료
-                if (!createdNew)
+                if (!_ownsSingleInstanceMutex)
                 {
                     // 모호성 제거: WPF MessageBox를 명시적으로 사용
                     if (restored)
@@ -169,7 +111,54 @@ namespace MultiQuest_Management
 
             // UpdateWindow 를 첫 화면으로 표시 (업데이트 체크 후 MainWindow 열림)
             var updateWindow = new UpdateWindow();
+            MainWindow = updateWindow;
+            ShutdownMode = System.Windows.ShutdownMode.OnMainWindowClose;
             updateWindow.Show();
+        }
+
+        private static bool TryAcquireSingleInstanceMutex(int timeoutMs)
+        {
+            try
+            {
+                return _singleInstanceMutex?.WaitOne(timeoutMs) == true;
+            }
+            catch (AbandonedMutexException)
+            {
+                // WaitOne은 이전 소유 스레드가 종료된 경우에도 소유권을 넘겨줍니다.
+                return true;
+            }
+        }
+
+        private static bool TryActivateExistingWindow()
+        {
+            using var current = Process.GetCurrentProcess();
+            Process[] processes = Process.GetProcessesByName(current.ProcessName);
+            try
+            {
+                foreach (Process process in processes)
+                {
+                    try
+                    {
+                        if (process.Id == current.Id || process.HasExited) continue;
+                        IntPtr handle = process.MainWindowHandle;
+                        if (handle == IntPtr.Zero) continue;
+
+                        ShowWindow(handle, SW_RESTORE);
+                        if (SetForegroundWindow(handle)) return true;
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine($"[SingleInstance] Window activation skipped: {ex.Message}");
+                    }
+                }
+
+                return false;
+            }
+            finally
+            {
+                foreach (Process process in processes)
+                    process.Dispose();
+            }
         }
 
         private void Application_Startup(object sender, StartupEventArgs e)
@@ -185,12 +174,12 @@ namespace MultiQuest_Management
                 {
                     try
                     {
-                        // 소유권이 있을 때만 ReleaseMutex 호출 (안정성 확보)
-                        // ReleaseMutex는 소유자가 아닐 경우 예외를 던지므로 try/catch로 감싼다.
-                        _singleInstanceMutex.ReleaseMutex();
+                        if (_ownsSingleInstanceMutex)
+                            _singleInstanceMutex.ReleaseMutex();
                     }
                     catch { /* 무시 */ }
 
+                    _ownsSingleInstanceMutex = false;
                     _singleInstanceMutex.Dispose();
                     _singleInstanceMutex = null;
                 }

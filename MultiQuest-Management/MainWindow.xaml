@@ -304,6 +304,50 @@ ResizeMode="CanResize">
                     </Button.Style>
                 </Button>
 
+                    <!-- XR Garden 버튼 -->
+                    <Button x:Name="BtnXrGarden"
+                            Height="80" Margin="8,4"
+                            Click="BtnXrGarden_Click">
+                        <Button.Effect>
+                            <DropShadowEffect Color="#AAAAAA" Direction="270" ShadowDepth="0" BlurRadius="14" Opacity="0.45"/>
+                        </Button.Effect>
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border CornerRadius="12" ClipToBounds="True">
+                                    <Border x:Name="bg" CornerRadius="12">
+                                        <Border.RenderTransform><ScaleTransform x:Name="scale" ScaleX="1" ScaleY="1"/></Border.RenderTransform>
+                                        <Border.RenderTransformOrigin>0.5,0.5</Border.RenderTransformOrigin>
+                                        <Border.Background>
+                                            <SolidColorBrush Color="#2A3444"/>
+                                        </Border.Background>
+                                    </Border>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bg" Property="Opacity" Value="0.85"/></Trigger>
+                                    <EventTrigger RoutedEvent="Button.PreviewMouseLeftButtonDown">
+                                        <BeginStoryboard><Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleX" To="0.92" Duration="0:0:0.08"/>
+                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleY" To="0.92" Duration="0:0:0.08"/>
+                                        </Storyboard></BeginStoryboard>
+                                    </EventTrigger>
+                                    <EventTrigger RoutedEvent="Button.PreviewMouseLeftButtonUp">
+                                        <BeginStoryboard><Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.12"/>
+                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.12"/>
+                                        </Storyboard></BeginStoryboard>
+                                    </EventTrigger>
+                                    <EventTrigger RoutedEvent="Button.MouseLeave">
+                                        <BeginStoryboard><Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.12"/>
+                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.12"/>
+                                        </Storyboard></BeginStoryboard>
+                                    </EventTrigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                        <TextBlock Text="딸기" Foreground="White" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Button>
+
                 <!-- Maximize/Restore Button -->
                 <Button x:Name="MaximizeRestoreButton" Content="□" 
                         Width="50" Height="40"
@@ -628,6 +672,7 @@ ResizeMode="CanResize">
                 </StackPanel>
 
                 <!-- 사이드 버튼들 (이미지만) -->
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel VerticalAlignment="Top" Margin="8,12,8,0">
                     <!-- Meta Device 버튼 -->
                     <Button x:Name="BtnMetaDevice"
@@ -804,11 +849,29 @@ ResizeMode="CanResize">
                             </ControlTemplate>
                         </Button.Template>
                     </Button>
+                    <Button x:Name="BtnMindStep"
+                            Style="{StaticResource SideMenuBtn}"
+                            Visibility="Collapsed"
+                            ToolTip="액티비티"
+                            AutomationProperties.Name="액티비티"
+                            Height="80" Margin="8,4"
+                            Click="BtnMindStep_Click">
+                        <Border CornerRadius="12"
+                                Width="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Button}}"
+                                Height="80">
+                            <Border.Background>
+                                <ImageBrush ImageSource="pack://application:,,,/Images/ActivityIcon.png"
+                                            Stretch="UniformToFill"
+                                            RenderOptions.BitmapScalingMode="HighQuality"/>
+                            </Border.Background>
+                        </Border>
+                    </Button>
                 </StackPanel>
+                </ScrollViewer>
             </DockPanel>
         </Border>
 
-        <!-- ====== 오른쪽 콘텐츠 영역 ====== -->
+                <!-- ====== 오른쪽 콘텐츠 영역 ====== -->
         <Border Grid.Column="1" Background="#E8650A" CornerRadius="16" Margin="0,8,8,8">
             <Border.Effect>
                 <DropShadowEffect Color="#AAAAAA" Direction="270" ShadowDepth="0" BlurRadius="24" Opacity="0.35"/>
@@ -816,6 +879,90 @@ ResizeMode="CanResize">
             <Grid>
 
                 <!-- ── 패널 1: XR체험프로그램 (앱 아이콘 2×5) ── -->
+                <Border x:Name="PanelMindStep" Visibility="Collapsed"
+                        Background="#111827" CornerRadius="20" Margin="16" Padding="16">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="액티비티" Foreground="White"
+                                   FontSize="28" FontWeight="Bold"
+                                   HorizontalAlignment="Center" Margin="0,16"/>
+                        <UniformGrid Grid.Row="1" Rows="2" Columns="3" VerticalAlignment="Center">
+                            <Button Style="{StaticResource SideMenuBtn}" Tag="0"
+                                    Click="MindStepAppBtn_Click" Height="180" Background="#2563EB">
+                                <Viewbox Stretch="Uniform" Margin="12">
+                                    <TextBlock Text="색깔맞추기" Foreground="White" FontSize="26" FontWeight="Bold"/>
+                                </Viewbox>
+                            </Button>
+                            <Button Style="{StaticResource SideMenuBtn}" Tag="1"
+                                    Click="MindStepAppBtn_Click" Height="180" Background="#7C3AED">
+                                <Viewbox Stretch="Uniform" Margin="12">
+                                    <TextBlock Text="타겟맞추기" Foreground="White" FontSize="26" FontWeight="Bold"/>
+                                </Viewbox>
+                            </Button>
+                            <Button Style="{StaticResource SideMenuBtn}" Tag="2"
+                                    Click="MindStepAppBtn_Click" Height="180" Background="#047857">
+                                <Viewbox Stretch="Uniform" Margin="12">
+                                    <TextBlock Text="강아지와 놀기" Foreground="White" FontSize="26" FontWeight="Bold"/>
+                                </Viewbox>
+                            </Button>
+                            <Button Style="{StaticResource SideMenuBtn}" Tag="3"
+                                    Click="MindStepAppBtn_Click" Height="180" Background="#B45309">
+                                <Viewbox Stretch="Uniform" Margin="12">
+                                    <TextBlock Text="강아지 교감놀이" Foreground="White" FontSize="26" FontWeight="Bold"/>
+                                </Viewbox>
+                            </Button>
+                            <Button Style="{StaticResource SideMenuBtn}" Tag="4"
+                                    Click="MindStepAppBtn_Click" Height="180" Background="#BE185D">
+                                <Viewbox Stretch="Uniform" Margin="12">
+                                    <TextBlock Text="페인트 놀이" Foreground="White" FontSize="26" FontWeight="Bold"/>
+                                </Viewbox>
+                            </Button>
+                            <Button Style="{StaticResource SideMenuBtn}" Tag="5"
+                                    Click="MindStepAppBtn_Click" Height="180" Background="#9333EA">
+                                <Viewbox Stretch="Uniform" Margin="12">
+                                    <TextBlock Text="페인트 대결" Foreground="White" FontSize="26" FontWeight="Bold"/>
+                                </Viewbox>
+                            </Button>
+                        </UniformGrid>
+
+                        <Border x:Name="ActivityPaintBattleOverlay"
+                                Grid.Row="1"
+                                Background="#CC000000"
+                                CornerRadius="16"
+                                Margin="10"
+                                Visibility="Collapsed">
+                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Width="520">
+                                <TextBlock Text="페인트 대결 난이도 선택"
+                                           Foreground="White"
+                                           FontSize="28"
+                                           FontWeight="Bold"
+                                           HorizontalAlignment="Center"
+                                           Margin="0,0,0,14"/>
+                                <UniformGrid Rows="1" Columns="3">
+                                    <Button Style="{StaticResource SideMenuBtn}" Tag="0"
+                                            Click="ActivityPaintBattleLevelBtn_Click"
+                                            Height="120" Background="#2563EB">
+                                        <TextBlock Text="쉬움" Foreground="White" FontSize="28" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Button>
+                                    <Button Style="{StaticResource SideMenuBtn}" Tag="1"
+                                            Click="ActivityPaintBattleLevelBtn_Click"
+                                            Height="120" Background="#047857">
+                                        <TextBlock Text="보통" Foreground="White" FontSize="28" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Button>
+                                    <Button Style="{StaticResource SideMenuBtn}" Tag="2"
+                                            Click="ActivityPaintBattleLevelBtn_Click"
+                                            Height="120" Background="#B45309">
+                                        <TextBlock Text="어려움" Foreground="White" FontSize="28" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Button>
+                                </UniformGrid>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </Border>
+
                 <Border x:Name="PanelXrExperience" Visibility="Collapsed"
                         Background="#E8650A" CornerRadius="0" Margin="12">
                     <Border Background="#111827" CornerRadius="20" Margin="4" Padding="16">
@@ -1068,6 +1215,167 @@ ResizeMode="CanResize">
                             <Viewbox Stretch="Uniform" Margin="6">
                                 <Button Style="{StaticResource AppIconBtn}" Click="EnglishAppBtn_Click" Tag="9" Width="160" Height="160">
                                     <Button.Background><ImageBrush ImageSource="/Images/Storywing_Icon10.png" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background>
+                                </Button>
+                            </Viewbox>
+                        </UniformGrid>
+                    </Border>
+                </Border>
+
+                <!-- ── 패널 3.1: XR Garden(가든)프로그램 ── -->
+                <!-- Tag=0~2 클릭 시 stage 변수(0~2) 전달 (0=딸기, 1=당근, 2=블루베리) -->
+                <Border x:Name="PanelXrGarden" Visibility="Collapsed"
+                        Background="#E8650A" CornerRadius="0" Margin="12">
+                    <Border Background="#111827" CornerRadius="20" Margin="4" Padding="16">
+                        <UniformGrid Rows="1" Columns="3" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Viewbox Stretch="Uniform" Margin="10" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Button Click="GardenAppBtn_Click" Tag="0" Width="100" Height="100"
+                                        Cursor="Hand" Foreground="White">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="bg" CornerRadius="16"
+                                                    Background="#D6304C"
+                                                    BorderBrush="White" BorderThickness="2">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="bg" Property="Opacity" Value="0.85"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                    <TextBlock Text="딸기" Foreground="White" FontSize="18" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Button>
+                            </Viewbox>
+                            <Viewbox Stretch="Uniform" Margin="10" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Button Click="GardenAppBtn_Click" Tag="1" Width="100" Height="100"
+                                        Cursor="Hand" Foreground="White">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="bg" CornerRadius="16"
+                                                    Background="#FF8C1A"
+                                                    BorderBrush="White" BorderThickness="2">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="bg" Property="Opacity" Value="0.85"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                    <TextBlock Text="당근" Foreground="White" FontSize="18" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Button>
+                            </Viewbox>
+                            <Viewbox Stretch="Uniform" Margin="10" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Button Click="GardenAppBtn_Click" Tag="2" Width="100" Height="100"
+                                        Cursor="Hand" Foreground="White">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="bg" CornerRadius="16"
+                                                    Background="#2B4CD6"
+                                                    BorderBrush="White" BorderThickness="2">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="bg" Property="Opacity" Value="0.85"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                    <TextBlock Text="블루베리" Foreground="White" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Button>
+                            </Viewbox>
+                        </UniformGrid>
+                    </Border>
+                </Border>
+
+                <!-- ── 패널 3.2: XR BrainPop(두뇌 트레이닝) 시작 단계 선택 ── -->
+                <!-- Tag=0~3 클릭 시 stage 변수(0~3) 전달 -->
+                <!-- 0=인지 운동, 1=감각 운동, 2=반응 운동, 3=반응 적응 운동 -->
+                <Border x:Name="PanelXrBrain" Visibility="Collapsed"
+                        Background="#6D28D9" CornerRadius="0" Margin="12">
+                    <Border Background="#111827" CornerRadius="20" Margin="4" Padding="16">
+                        <UniformGrid Rows="1" Columns="4" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Viewbox Stretch="Uniform" Margin="10" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Button Click="BrainAppBtn_Click" Tag="0" Width="110" Height="110"
+                                        Cursor="Hand" Foreground="White">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="bg" CornerRadius="16"
+                                                    Background="#7C3AED"
+                                                    BorderBrush="White" BorderThickness="2">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="bg" Property="Opacity" Value="0.85"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                    <TextBlock Text="인지 운동" Foreground="White" FontSize="16" FontWeight="Bold" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Button>
+                            </Viewbox>
+                            <Viewbox Stretch="Uniform" Margin="10" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Button Click="BrainAppBtn_Click" Tag="1" Width="110" Height="110"
+                                        Cursor="Hand" Foreground="White">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="bg" CornerRadius="16"
+                                                    Background="#2563EB"
+                                                    BorderBrush="White" BorderThickness="2">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="bg" Property="Opacity" Value="0.85"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                    <TextBlock Text="감각 운동" Foreground="White" FontSize="16" FontWeight="Bold" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Button>
+                            </Viewbox>
+                            <Viewbox Stretch="Uniform" Margin="10" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Button Click="BrainAppBtn_Click" Tag="2" Width="110" Height="110"
+                                        Cursor="Hand" Foreground="White">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="bg" CornerRadius="16"
+                                                    Background="#0891B2"
+                                                    BorderBrush="White" BorderThickness="2">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="bg" Property="Opacity" Value="0.85"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                    <TextBlock Text="반응 운동" Foreground="White" FontSize="16" FontWeight="Bold" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Button>
+                            </Viewbox>
+                            <Viewbox Stretch="Uniform" Margin="10" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Button Click="BrainAppBtn_Click" Tag="3" Width="110" Height="110"
+                                        Cursor="Hand" Foreground="White">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="bg" CornerRadius="16"
+                                                    Background="#059669"
+                                                    BorderBrush="White" BorderThickness="2">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="bg" Property="Opacity" Value="0.85"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                    <TextBlock Text="반응 적응 운동" Foreground="White" FontSize="15" FontWeight="Bold" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                 </Button>
                             </Viewbox>
                         </UniformGrid>

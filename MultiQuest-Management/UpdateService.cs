@@ -33,6 +33,7 @@ namespace MultiQuest_Management
         // Edition values stored in edition.txt
         public const string EditionBasic = "basic";
         public const string EditionFull  = "full";
+        private const string FeatureActivity = "activity";
 
         private static readonly HttpClient _http = new HttpClient
         {
@@ -47,19 +48,37 @@ namespace MultiQuest_Management
         public static string LocalEditionPath =>
             Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "edition.txt");
 
-        // Returns "basic" or "full" (defaults to "basic" if file missing)
+        // Base edition controls updates; comma/newline-separated features are independent.
         public static string GetLocalEdition()
+        {
+            foreach (string token in ReadEditionTokens())
+            {
+                if (token == EditionFull || token == EditionBasic)
+                    return token;
+            }
+
+            return EditionBasic;
+        }
+
+        public static bool IsActivityEnabled()
+        {
+            return Array.Exists(ReadEditionTokens(), token => token == FeatureActivity);
+        }
+
+        private static string[] ReadEditionTokens()
         {
             try
             {
                 if (File.Exists(LocalEditionPath))
                 {
-                    var val = File.ReadAllText(LocalEditionPath).Trim().ToLowerInvariant();
-                    if (val == EditionFull) return EditionFull;
+                    return File.ReadAllText(LocalEditionPath)
+                        .ToLowerInvariant()
+                        .Split(new[] { ',', '\r', '\n' },
+                            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
                 }
             }
             catch { }
-            return EditionBasic;
+            return Array.Empty<string>();
         }
 
         // Returns local version string, or "0.0.0" if file not found

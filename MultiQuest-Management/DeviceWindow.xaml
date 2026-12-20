@@ -325,13 +325,11 @@
                        BorderBrush="{x:Null}"/>
 
                 <!-- 앱 종류 탭 -->
-                <UniformGrid Grid.Row="1"
-                             Rows="1"
-                             Columns="3"
-                             Margin="0,6,0,8">
+                <WrapPanel Grid.Row="1"
+                           Margin="0,6,0,8">
 
                     <Button x:Name="DeviceAppsTabButton"
-                            Content="일반"
+                            Content="체험"
                             Style="{StaticResource NeonMini}"
                             Margin="2"
                             Click="DeviceAppsTab_Click"/>
@@ -347,7 +345,27 @@
                             Style="{StaticResource NeonMini}"
                             Margin="2"
                             Click="DeviceEnglishTab_Click"/>
-                </UniformGrid>
+
+                    <Button x:Name="DeviceMindStepTabButton"
+                            Content="액티비티"
+                            Visibility="Collapsed"
+                            MinWidth="100"
+                            Style="{StaticResource NeonMini}"
+                            Margin="2"
+                            Click="DeviceMindStepTab_Click"/>
+
+                    <Button x:Name="DeviceGardenTabButton"
+                            Content="가든"
+                            Style="{StaticResource NeonMini}"
+                            Margin="2"
+                            Click="DeviceGardenTab_Click"/>
+
+                    <Button x:Name="DeviceBrainTabButton"
+                            Content="두뇌"
+                            Style="{StaticResource NeonMini}"
+                            Margin="2"
+                            Click="DeviceBrainTab_Click"/>
+                </WrapPanel>
 
                 <!-- 선택 패널 -->
                 <Border Grid.Row="2"
@@ -357,6 +375,78 @@
                     <Grid>
 
                         <!-- 일반 XR 앱 -->
+                        <Grid x:Name="DeviceMindStepPanel" Visibility="Collapsed">
+                            <Grid>
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="액티비티" Style="{StaticResource HeaderText}"
+                                                   FontSize="20" HorizontalAlignment="Center" Margin="0,0,0,16"/>
+                                        <Button Content="색깔맞추기" Tag="0"
+                                                Style="{StaticResource NeonButton}"
+                                                Height="80" Margin="0,6"
+                                                Click="DeviceMindStepScene_Click"/>
+                                        <Button Content="타겟맞추기" Tag="1"
+                                                Style="{StaticResource NeonButton}"
+                                                Height="80" Margin="0,6"
+                                                Click="DeviceMindStepScene_Click"/>
+                                        <Button Content="강아지와 놀기" Tag="2"
+                                                Style="{StaticResource NeonButton}"
+                                                Height="80" Margin="0,6"
+                                                Click="DeviceMindStepScene_Click"/>
+                                        <Button Content="강아지 교감놀이" Tag="3"
+                                                Style="{StaticResource NeonButton}"
+                                                Height="80" Margin="0,6"
+                                                Click="DeviceMindStepScene_Click"/>
+                                        <Button Content="페인트 놀이" Tag="4"
+                                                Style="{StaticResource NeonButton}"
+                                                Height="80" Margin="0,6"
+                                                Click="DeviceMindStepScene_Click"/>
+                                        <Button Content="페인트 대결" Tag="5"
+                                                Style="{StaticResource NeonButton}"
+                                                Height="80" Margin="0,6"
+                                                Click="DevicePaintBattle_Click"/>
+                                    </StackPanel>
+                                </ScrollViewer>
+
+                                <Border x:Name="DevicePaintBattleLevelPanel"
+                                        Visibility="Collapsed"
+                                        Panel.ZIndex="10"
+                                        Background="#CC000000"
+                                        CornerRadius="12"
+                                        Margin="12">
+                                    <Border Width="300"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"
+                                            Background="#241D3A"
+                                            BorderBrush="#5D4B96"
+                                            BorderThickness="1"
+                                            CornerRadius="10"
+                                            Padding="10">
+                                        <StackPanel>
+                                            <TextBlock Text="페인트 대결 난이도"
+                                                       Foreground="White"
+                                                       FontSize="16"
+                                                       FontWeight="SemiBold"
+                                                       HorizontalAlignment="Center"
+                                                       Margin="0,0,0,8"/>
+                                            <Button Content="쉬움" Tag="0"
+                                                    Style="{StaticResource NeonButton}"
+                                                    Height="64" Margin="0,4"
+                                                    Click="DevicePaintBattleLevel_Click"/>
+                                            <Button Content="보통" Tag="1"
+                                                    Style="{StaticResource NeonButton}"
+                                                    Height="64" Margin="0,4"
+                                                    Click="DevicePaintBattleLevel_Click"/>
+                                            <Button Content="어려움" Tag="2"
+                                                    Style="{StaticResource NeonButton}"
+                                                    Height="64" Margin="0,4"
+                                                    Click="DevicePaintBattleLevel_Click"/>
+                                        </StackPanel>
+                                    </Border>
+                                </Border>
+                            </Grid>
+                        </Grid>
+
                         <Grid x:Name="DeviceExperiencePanel"
                               Visibility="Visible">
 
@@ -553,11 +643,217 @@
                         <!-- 영어 앱 -->
                         <Grid x:Name="DeviceEnglishPanel"
                               Visibility="Collapsed">
-                            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                <UniformGrid x:Name="DeviceEnglishStageGrid"
-                                             Columns="4"
-                                             Margin="4"/>
-                            </ScrollViewer>
+
+                            <Grid x:Name="DeviceEnglishStageGrid"
+                                  Width="190"
+                                  Height="475">
+
+                                <Grid.RowDefinitions>
+                                    <RowDefinition/>
+                                    <RowDefinition/>
+                                    <RowDefinition/>
+                                    <RowDefinition/>
+                                    <RowDefinition/>
+                                </Grid.RowDefinitions>
+
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition/>
+                                    <ColumnDefinition/>
+                                </Grid.ColumnDefinitions>
+
+                                <!-- Stage 버튼들은 코드에서 동적으로 생성됩니다 -->
+
+                            </Grid>
+                        </Grid>
+
+                        <!-- 가든(SmartFarm) 앱 -->
+                        <Grid x:Name="DeviceGardenPanel"
+                              Visibility="Collapsed">
+
+                            <UniformGrid Rows="1"
+                                         Columns="3"
+                                         HorizontalAlignment="Center"
+                                         VerticalAlignment="Center">
+
+                                <Viewbox Stretch="Uniform" Margin="10"
+                                         HorizontalAlignment="Center"
+                                         VerticalAlignment="Center">
+                                    <Button Click="DeviceGardenBtn_Click" Tag="0"
+                                            Width="100" Height="100"
+                                            Cursor="Hand" Foreground="White">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border x:Name="bg" CornerRadius="16"
+                                                        Background="#D6304C"
+                                                        BorderBrush="White" BorderThickness="2">
+                                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="bg" Property="Opacity" Value="0.85"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                        <TextBlock Text="딸기" Foreground="White" FontSize="18" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Button>
+                                </Viewbox>
+
+                                <Viewbox Stretch="Uniform" Margin="10"
+                                         HorizontalAlignment="Center"
+                                         VerticalAlignment="Center">
+                                    <Button Click="DeviceGardenBtn_Click" Tag="1"
+                                            Width="100" Height="100"
+                                            Cursor="Hand" Foreground="White">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border x:Name="bg" CornerRadius="16"
+                                                        Background="#FF8C1A"
+                                                        BorderBrush="White" BorderThickness="2">
+                                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="bg" Property="Opacity" Value="0.85"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                        <TextBlock Text="당근" Foreground="White" FontSize="18" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Button>
+                                </Viewbox>
+
+                                <Viewbox Stretch="Uniform" Margin="10"
+                                         HorizontalAlignment="Center"
+                                         VerticalAlignment="Center">
+                                    <Button Click="DeviceGardenBtn_Click" Tag="2"
+                                            Width="100" Height="100"
+                                            Cursor="Hand" Foreground="White">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border x:Name="bg" CornerRadius="16"
+                                                        Background="#2B4CD6"
+                                                        BorderBrush="White" BorderThickness="2">
+                                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="bg" Property="Opacity" Value="0.85"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                        <TextBlock Text="블루베리" Foreground="White" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Button>
+                                </Viewbox>
+                            </UniformGrid>
+                        </Grid>
+
+                        <!-- BrainPop(두뇌 트레이닝) 앱 -->
+                        <Grid x:Name="DeviceBrainPanel"
+                              Visibility="Collapsed">
+
+                            <UniformGrid Rows="2"
+                                         Columns="2"
+                                         HorizontalAlignment="Center"
+                                         VerticalAlignment="Center">
+
+                                <Viewbox Stretch="Uniform" Margin="8"
+                                         HorizontalAlignment="Center"
+                                         VerticalAlignment="Center">
+                                    <Button Click="DeviceBrainBtn_Click" Tag="0"
+                                            Width="110" Height="110"
+                                            Cursor="Hand" Foreground="White">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border x:Name="bg" CornerRadius="16"
+                                                        Background="#7C3AED"
+                                                        BorderBrush="White" BorderThickness="2">
+                                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="bg" Property="Opacity" Value="0.85"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                        <TextBlock Text="인지 운동" Foreground="White" FontSize="16" FontWeight="Bold" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Button>
+                                </Viewbox>
+
+                                <Viewbox Stretch="Uniform" Margin="8"
+                                         HorizontalAlignment="Center"
+                                         VerticalAlignment="Center">
+                                    <Button Click="DeviceBrainBtn_Click" Tag="1"
+                                            Width="110" Height="110"
+                                            Cursor="Hand" Foreground="White">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border x:Name="bg" CornerRadius="16"
+                                                        Background="#2563EB"
+                                                        BorderBrush="White" BorderThickness="2">
+                                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="bg" Property="Opacity" Value="0.85"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                        <TextBlock Text="감각 운동" Foreground="White" FontSize="16" FontWeight="Bold" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Button>
+                                </Viewbox>
+
+                                <Viewbox Stretch="Uniform" Margin="8"
+                                         HorizontalAlignment="Center"
+                                         VerticalAlignment="Center">
+                                    <Button Click="DeviceBrainBtn_Click" Tag="2"
+                                            Width="110" Height="110"
+                                            Cursor="Hand" Foreground="White">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border x:Name="bg" CornerRadius="16"
+                                                        Background="#0891B2"
+                                                        BorderBrush="White" BorderThickness="2">
+                                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="bg" Property="Opacity" Value="0.85"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                        <TextBlock Text="반응 운동" Foreground="White" FontSize="16" FontWeight="Bold" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Button>
+                                </Viewbox>
+
+                                <Viewbox Stretch="Uniform" Margin="8"
+                                         HorizontalAlignment="Center"
+                                         VerticalAlignment="Center">
+                                    <Button Click="DeviceBrainBtn_Click" Tag="3"
+                                            Width="110" Height="110"
+                                            Cursor="Hand" Foreground="White">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border x:Name="bg" CornerRadius="16"
+                                                        Background="#059669"
+                                                        BorderBrush="White" BorderThickness="2">
+                                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="bg" Property="Opacity" Value="0.85"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                        <TextBlock Text="반응 적응 운동" Foreground="White" FontSize="15" FontWeight="Bold" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Button>
+                                </Viewbox>
+                            </UniformGrid>
                         </Grid>
 
                     </Grid>

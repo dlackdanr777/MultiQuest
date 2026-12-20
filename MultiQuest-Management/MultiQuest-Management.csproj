@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <None Remove="BrainPop.png" />
+    <None Remove="Images\ActivityIcon.png" />
     <None Remove="Images\alphatong.png" />
     <None Remove="Images\Battery.png" />
     <None Remove="Images\BrainPop.png" />
@@ -59,6 +60,9 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Content Include="Images\ActivityIcon.png">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
     <Content Include="Images\Button.png">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
@@ -183,6 +187,8 @@
     <Content Include="Images\WorldMap.png">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
+    <None Remove="Images\ActivityIcon.png" />
+    <Resource Include="Images\ActivityIcon.png" />
     <Resource Include="Images\alphatong.png" />
     <Resource Include="Images\Jurassic.png" />
     <Resource Include="Images\MultiScreen.png" />

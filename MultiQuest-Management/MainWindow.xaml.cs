@@ -32,11 +32,18 @@ namespace MultiQuest_Management
 {
     public partial class MainWindow : Window
     {
+        private const int PaintBattleScene = 5;
+        private FrameworkElement ActivityPaintBattleOverlayElement =>
+            FindName("ActivityPaintBattleOverlay") as FrameworkElement;
+
         public event Action<Device> AddDeviceEvent;
         public ObservableCollection<Device> Devices { get; set; } = new();
 
         private DispatcherTimer _statusCheckTimer;
         private DispatcherTimer _qualityInfoTimer;
+        private static readonly string[] MindStepPackages =
+            { "com.StoryWing.XRMindSteps" };
+
         // 각 콘텐츠별 패키지 후보 목록 (XAML 버튼 Tag와 인덱스 동일)
         // 앞에 있는 패키지부터 순서대로 실행 시도하며, 설치된 것이 있으면 실행
         private readonly string[][] _pkgNames =
@@ -115,6 +122,9 @@ namespace MultiQuest_Management
         // 프로파일 자동 감지 모드
         private bool _profileAutoMode = true;
         private DispatcherTimer _profileAutoTimer;
+        private Task _initialProfileTask = Task.CompletedTask;
+        private bool _initialProfileStarted;
+        private int _profileSelectionVersion;
 
         // 자동 감지용 측정값 (이동 평균)
         private double _avgBufferingRate = 0.0;   // 전체 스트림 평균 버퍼링률 (0~1)
@@ -122,7 +132,7 @@ namespace MultiQuest_Management
 
         // CPU 측정용
         private System.Diagnostics.PerformanceCounter _cpuCounter;
-        private volatile float _lastCpuSample = 0f;   // 백그라운드 스레드가 기록, UI 스레드가 읽음
+        private volatile float _lastCpuSample = float.NaN;   // 백그라운드 스레드가 기록, UI 스레드가 읽음
         private System.Threading.Timer _cpuSampleTimer; // 백그라운드 CPU 폴링 전용
 
         // Device scanning flag
@@ -191,6 +201,209 @@ namespace MultiQuest_Management
             public string OperationId { get; init; }
             public int Attempts { get; init; }
             public long ElapsedMs { get; init; }
+        }
+
+        // Show the Garden (SmartFarm) panel and hide other XR panels.
+        public void ShowGardenPanel()
+        {
+            try
+            {
+                if (!Dispatcher.CheckAccess())
+                {
+                    Dispatcher.Invoke(() => ShowGardenPanel());
+                    return;
+                }
+
+                if (PanelXrGarden != null)
+                    PanelXrGarden.Visibility = Visibility.Visible;
+
+                PanelMindStep.Visibility = Visibility.Collapsed;
+
+                if (PanelXrBrain != null)
+                    PanelXrBrain.Visibility = Visibility.Collapsed;
+
+                if (PanelXrExperience != null)
+                    PanelXrExperience.Visibility = Visibility.Collapsed;
+
+                if (PanelXrCoding != null)
+                    PanelXrCoding.Visibility = Visibility.Collapsed;
+
+                if (PanelXrEnglish != null)
+                    PanelXrEnglish.Visibility = Visibility.Collapsed;
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[ShowGardenPanel] error: {ex}");
+            }
+        }
+
+        // Show the BrainPop (두뇌 트레이닝) panel and hide other XR panels.
+        public void ShowBrainPanel()
+        {
+            try
+            {
+                if (!Dispatcher.CheckAccess())
+                {
+                    Dispatcher.Invoke(() => ShowBrainPanel());
+                    return;
+                }
+
+                if (PanelXrBrain != null)
+                    PanelXrBrain.Visibility = Visibility.Visible;
+
+                PanelMindStep.Visibility = Visibility.Collapsed;
+
+                if (PanelXrGarden != null)
+                    PanelXrGarden.Visibility = Visibility.Collapsed;
+
+                if (PanelXrExperience != null)
+                    PanelXrExperience.Visibility = Visibility.Collapsed;
+
+                if (PanelXrCoding != null)
+                    PanelXrCoding.Visibility = Visibility.Collapsed;
+
+                if (PanelXrEnglish != null)
+                    PanelXrEnglish.Visibility = Visibility.Collapsed;
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[ShowBrainPanel] error: {ex}");
+            }
+        }
+
+        // ====================== Garden 앱 전용 버튼 ======================
+        // XR 사이드 버튼에서 Garden을 선택하면 Garden 패널을 표시합니다.
+        private void BtnXrGarden_Click(object sender, RoutedEventArgs e)
+        {
+            PlayClickSound();
+
+            PanelMetaDevice.Visibility = Visibility.Collapsed;
+            PanelXrExperience.Visibility = Visibility.Collapsed;
+            PanelXrCoding.Visibility = Visibility.Collapsed;
+            PanelXrEnglish.Visibility = Visibility.Collapsed;
+
+            ShowGardenPanel();
+
+            SetSideButtonActive(BtnXrGarden);
+        }
+
+        // Garden 아이콘 클릭 → stage(Tag) 전달 (0=딸기,1=당근,2=블루베리)
+        private async void GardenAppBtn_Click(object sender, RoutedEventArgs e)
+        {
+            PlayClickSound();
+            if (sender is not Button btn) return;
+            if (!int.TryParse(btn.Tag as string, out int tag) || tag < 0) return;
+
+            await StartGardenAppAsync(tag);
+        }
+
+        // ====================== BrainPop 앱 전용 버튼 ======================
+        // BrainPop 아이콘 클릭 → stage(Tag) 전달 (0=인지, 1=감각, 2=반응, 3=반응적응)
+        private async void BrainAppBtn_Click(object sender, RoutedEventArgs e)
+        {
+            PlayClickSound();
+            if (sender is not Button btn) return;
+            if (!int.TryParse(btn.Tag as string, out int tag) || tag < 0) return;
+
+            await StartBrainAppAsync(tag);
+        }
+
+        // 선택된 두뇌 트레이닝 stage를 모든 연결 기기에 전달하고 앱 실행
+        private async Task StartBrainAppAsync(int stage)
+        {
+            var targetDevices = Devices
+                .Where(device => device != null && !string.IsNullOrWhiteSpace(device.AgentHost))
+                .Take(16)
+                .ToList();
+
+            if (targetDevices.Count == 0)
+            {
+                ShowMsg("Agent로 연결된 기기가 없습니다. 먼저 Agent 검색을 실행하세요.");
+                return;
+            }
+
+            PanelMetaDevice.Visibility = Visibility.Visible;
+            PanelXrExperience.Visibility = Visibility.Collapsed;
+            PanelXrCoding.Visibility = Visibility.Collapsed;
+            PanelXrEnglish.Visibility = Visibility.Collapsed;
+            if (PanelXrGarden != null) PanelXrGarden.Visibility = Visibility.Collapsed;
+            if (PanelXrBrain != null) PanelXrBrain.Visibility = Visibility.Collapsed;
+            SetSideButtonActive(BtnMetaDevice);
+
+            string[] candidates = _pkgNames[6];
+
+            var extras = new Dictionary<string, object>
+            {
+                ["stage"] = stage,
+                ["level"] = stage,
+                ["contentType"] = "braintraining"
+            };
+
+            await ExecuteReliableContentFleetAsync(
+                targetDevices,
+                candidates,
+                command: "set_content",
+                payload: extras,
+                resultTitle: $"BrainPop 앱: {GetBrainStageLabel(stage)}");
+        }
+
+        /// <summary>
+        /// BrainTrainingChapter의 startStage(0~3) 표시 이름입니다.
+        /// </summary>
+        internal static string GetBrainStageLabel(int stage)
+        {
+            return stage switch
+            {
+                0 => "인지 운동",
+                1 => "감각 운동",
+                2 => "반응 운동",
+                _ => "반응 적응 운동"
+            };
+        }
+
+        // 선택된 stage를 모든 연결 기기에 전달하고 앱 실행
+        private async Task StartGardenAppAsync(int stage)
+        {            var targetDevices = Devices
+                .Where(device => device != null && !string.IsNullOrWhiteSpace(device.AgentHost))
+                .Take(16)
+                .ToList();
+
+            if (targetDevices.Count == 0)
+            {
+                ShowMsg("Agent로 연결된 기기가 없습니다. 먼저 Agent 검색을 실행하세요.");
+                return;
+            }
+
+            PanelMetaDevice.Visibility = Visibility.Visible;
+            PanelXrExperience.Visibility = Visibility.Collapsed;
+            PanelXrCoding.Visibility = Visibility.Collapsed;
+            PanelXrEnglish.Visibility = Visibility.Collapsed;
+            if (PanelXrGarden != null) PanelXrGarden.Visibility = Visibility.Collapsed;
+            if (PanelXrBrain != null) PanelXrBrain.Visibility = Visibility.Collapsed;
+            SetSideButtonActive(BtnMetaDevice);
+
+            string[] candidates = _pkgNames[7];
+
+            string plant = stage switch
+            {
+                0 => "strawberry",
+                1 => "carrot",
+                _ => "blueberry"
+            };
+
+            var extras = new Dictionary<string, object>
+            {
+                ["stage"] = stage,
+                ["plant"] = plant,
+                ["contentType"] = "garden"
+            };
+
+            await ExecuteReliableContentFleetAsync(
+                targetDevices,
+                candidates,
+                command: "set_content",
+                payload: extras,
+                resultTitle: $"Garden 앱: {(plant)}");
         }
 
         private sealed class ContentDispatchResult
@@ -324,10 +537,20 @@ namespace MultiQuest_Management
 
         private void ApplyEditionVisibility()
         {
-            bool isFull = UpdateService.GetLocalEdition() == UpdateService.EditionFull;
+            string edition = UpdateService.GetLocalEdition();
+            bool isFull = edition == UpdateService.EditionFull;
+            bool activityEnabled = UpdateService.IsActivityEnabled();
             var vis = isFull ? Visibility.Visible : Visibility.Collapsed;
             BtnXrCoding.Visibility = vis;
             BtnXrEnglish.Visibility = vis;
+            BtnMindStep.Visibility = activityEnabled
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+            if (BtnMindStep.Visibility != Visibility.Visible)
+                PanelMindStep.Visibility = Visibility.Collapsed;
+
+            Debug.WriteLine($"[Edition] path={UpdateService.LocalEditionPath} " +
+                $"edition={edition} Activity={activityEnabled}");
         }
 
 
@@ -1008,19 +1231,54 @@ namespace MultiQuest_Management
 
         // ====================== 프로파일 자동 감지 ======================
 
+        private async Task DetectInitialProfileAsync()
+        {
+            int version = ++_profileSelectionVersion;
+            TxtProfileHint.Text = "CPU · 네트워크 초기 측정 중 (최대 2.5초)";
+            using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(2_500));
+            CancellationToken token = cancellation.Token;
+            StartupProfileProbe.Result result;
+
+            try
+            {
+                result = await Task.Run(
+                    () => StartupProfileProbe.MeasureAsync(token), token)
+                    .WaitAsync(TimeSpan.FromMilliseconds(2_500));
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[InitialProfile] fallback: {ex.Message}");
+                result = StartupProfileProbe.Fallback;
+            }
+            finally
+            {
+                cancellation.Cancel();
+            }
+
+            if (_isShuttingDown || !_profileAutoMode || version != _profileSelectionVersion)
+                return;
+
+            if (result.CpuPercent.HasValue)
+                _cpuUsage = result.CpuPercent.Value;
+
+            ApplyProfile(result.Profile);
+            TxtProfileHint.Text = result.Hint;
+            Debug.WriteLine($"[InitialProfile] {result.Hint} → {result.Profile}");
+        }
+
         /// <summary>
         /// 15초마다 네트워크/CPU 상태를 측정하여 프로파일을 자동 결정합니다.
         /// 수동 모드(_profileAutoMode == false)일 때는 동작하지 않습니다.
         /// </summary>
         private void ProfileAutoTimer_Tick(object? sender, EventArgs e)
         {
-            if (!_profileAutoMode) return;
+            if (!_profileAutoMode || _isShuttingDown || !_initialProfileTask.IsCompleted) return;
 
             try
             {
                 // 1) CPU 측정 — 항상 EMA 적용 (초기 스파이크 무시)
-                double cpu = 0;
-                try { cpu = _cpuCounter?.NextValue() ?? 0; } catch { }
+                double cpu = _lastCpuSample;
+                if (!double.IsFinite(cpu)) return;
                 _cpuUsage = _cpuUsage < 0.01
                     ? cpu                             // 첫 샘플
                     : _cpuUsage * 0.5 + cpu * 0.5;   // EMA α=0.5 (빠른 반응 → CPU 급등 즉시 감지)
@@ -1048,6 +1306,10 @@ namespace MultiQuest_Management
 
                 // 3) 프로파일 결정
                 var decided = DecideProfile(_cpuUsage, _avgBufferingRate, totalStreams);
+
+                // No mature stream data is not evidence of a good network. Keep the initial choice.
+                if (count == 0 && decided != RtspOperationProfile.Stability)
+                    return;
 
                 // hint: bufRate를 "이벤트/분"으로 표시하면 직관적
                 string hint = $"CPU {_cpuUsage:F0}%  버퍼 {_avgBufferingRate * 60:F1}/분  {totalStreams}대";
@@ -1173,18 +1435,21 @@ namespace MultiQuest_Management
 
         private void ProfileStability_Click(object sender, RoutedEventArgs e)
         {
+            _profileSelectionVersion++;
             _profileAutoMode = false;
             ApplyProfile(RtspOperationProfile.Stability);
         }
 
         private void ProfileBalanced_Click(object sender, RoutedEventArgs e)
         {
+            _profileSelectionVersion++;
             _profileAutoMode = false;
             ApplyProfile(RtspOperationProfile.Balanced);
         }
 
         private void ProfileQuality_Click(object sender, RoutedEventArgs e)
         {
+            _profileSelectionVersion++;
             _profileAutoMode = false;
             ApplyProfile(RtspOperationProfile.Quality);
         }
@@ -1195,6 +1460,7 @@ namespace MultiQuest_Management
             _avgBufferingRate = 0.0;
             _cpuUsage = 0.0;
             UpdateProfileUI();
+            _initialProfileTask = DetectInitialProfileAsync();
         }
 
         // ====================== 앱 버튼들 ======================
@@ -1260,6 +1526,7 @@ namespace MultiQuest_Management
                 if (result.Success)
                 {
                     device.MirrorError = null;
+
                     return true;
                 }
 
@@ -1491,6 +1758,117 @@ namespace MultiQuest_Management
                 cancellationToken);
         }
 
+        /// <summary>
+        /// DeviceWindow 또는 MainWindow에서 Garden(가든) 앱에
+        /// stage 정보를 전달하고 앱을 실행합니다.
+        ///
+        /// stage: 0=딸기, 1=당근
+        /// </summary>
+        public Task<DeviceContentLaunchResult> StartGardenAppForDeviceAsync(
+            Device device,
+            int stage,
+            CancellationToken cancellationToken = default)
+        {
+            if (stage < 0 || stage > 2)
+            {
+                return Task.FromResult(
+                    CreateDeviceContentFailure(
+                        "INVALID_GARDEN_STAGE",
+                        "가든 Stage는 0~2 범위여야 합니다."));
+            }
+
+            if (device == null)
+            {
+                return Task.FromResult(
+                    CreateDeviceContentFailure(
+                        "INVALID_DEVICE",
+                        "기기 정보가 없습니다."));
+            }
+
+            if (string.IsNullOrWhiteSpace(device.AgentHost))
+            {
+                return Task.FromResult(
+                    CreateDeviceContentFailure(
+                        "NO_AGENT_HOST",
+                        "Agent로 연결되어 있지 않습니다."));
+            }
+
+            string[] candidates = _pkgNames[7]; // SmartFarm / Garden candidate packages
+
+            string plant = stage switch
+            {
+                0 => "strawberry",
+                1 => "carrot",
+                _ => "blueberry"
+            };
+
+            var extras = new Dictionary<string, object>
+            {
+                ["stage"] = stage,
+                ["plant"] = plant,
+                ["contentType"] = "garden"
+            };
+
+            return ExecuteSingleDeviceContentAsync(
+                device,
+                candidates,
+                command: "set_content",
+                payload: extras,
+                cancellationToken);
+        }
+
+        /// <summary>
+        /// DeviceWindow에서 선택한 한 대의 Quest에
+        /// BrainPop(두뇌 트레이닝) 시작 stage를 전달하고 앱을 실행합니다.
+        ///
+        /// stage: 0=인지 운동, 1=감각 운동, 2=반응 운동, 3=반응 적응 운동
+        /// </summary>
+        public Task<DeviceContentLaunchResult> StartBrainAppForDeviceAsync(
+            Device device,
+            int stage,
+            CancellationToken cancellationToken = default)
+        {
+            if (stage < 0 || stage > 3)
+            {
+                return Task.FromResult(
+                    CreateDeviceContentFailure(
+                        "INVALID_BRAIN_STAGE",
+                        "두뇌 트레이닝 Stage는 0~3 범위여야 합니다."));
+            }
+
+            if (device == null)
+            {
+                return Task.FromResult(
+                    CreateDeviceContentFailure(
+                        "INVALID_DEVICE",
+                        "기기 정보가 없습니다."));
+            }
+
+            if (string.IsNullOrWhiteSpace(device.AgentHost))
+            {
+                return Task.FromResult(
+                    CreateDeviceContentFailure(
+                        "NO_AGENT_HOST",
+                        "Agent로 연결되어 있지 않습니다."));
+            }
+
+            string[] candidates = _pkgNames[6]; // BrainPop / XR_BrainTraining
+
+            var extras = new Dictionary<string, object>
+            {
+                ["stage"] = stage,
+                ["level"] = stage,
+                ["contentType"] = "braintraining"
+            };
+
+            return ExecuteSingleDeviceContentAsync(
+                device,
+                candidates,
+                command: "set_content",
+                payload: extras,
+                cancellationToken);
+        }
+
         private async Task<DeviceContentLaunchResult> ExecuteSingleDeviceContentAsync(
             Device device,
             string[] candidates,
@@ -1501,8 +1879,6 @@ namespace MultiQuest_Management
             using var timeoutCts =
                 CancellationTokenSource.CreateLinkedTokenSource(
                     cancellationToken);
-
-            timeoutCts.CancelAfter(IndividualContentTotalTimeoutMs);
 
             var results = new ConcurrentBag<ContentDispatchResult>();
 
@@ -2252,6 +2628,16 @@ namespace MultiQuest_Management
             var button = sender as Button;
             var device = button?.DataContext as Device;
             if (!TryGetPkgIndex(sender, out int index)) { this.IsEnabled = true; return; }
+
+            // SmartFarm(가든) 앱은 즉시 실행하지 않고 딸기/당근 선택 UI만 표시합니다.
+            // 실제 실행은 GardenAppBtn_Click(딸기/당근 버튼)에서 stage 값과 함께 이루어집니다.
+            if (index == 7)
+            {
+                ShowGardenPanel();
+                SetSideButtonActive(BtnXrGarden);
+                return;
+            }
+
             StartApp(device, index);
         }
 
@@ -2285,6 +2671,23 @@ namespace MultiQuest_Management
                 ShowMsg(
                     "Agent로 연결된 기기가 없습니다. " +
                     "먼저 Agent 검색을 실행하세요.");
+                return;
+            }
+
+            // SmartFarm(가든) 앱은 즉시 실행하지 않고 딸기/당근/블루베리 선택 UI만 표시합니다.
+            // 실제 실행은 GardenAppBtn_Click에서 stage 값과 함께 이루어집니다.
+            if (index == 7)
+            {
+                ShowGardenPanel();
+                SetSideButtonActive(BtnXrGarden);
+                return;
+            }
+
+            // BrainPop(두뇌 트레이닝) 앱도 시작 stage 선택이 필요합니다.
+            // 실제 실행은 BrainAppBtn_Click에서 stage 값과 함께 이루어집니다.
+            if (index == 6)
+            {
+                ShowBrainPanel();
                 return;
             }
 
@@ -3462,12 +3865,14 @@ namespace MultiQuest_Management
 
             // RTSP VideoView Airspace 문제 해결: PanelMetaDevice를 숨겨서 VideoView가 오버레이 위에 표시되지 않도록 함
             PanelMetaDevice.Visibility = Visibility.Collapsed;
+            PanelMindStep.Visibility = Visibility.Collapsed;
 
             SearchOverlay.Visibility = Visibility.Visible;
             BtnMetaDevice.IsEnabled = false;
             BtnXrExperience.IsEnabled = false;
             BtnXrCoding.IsEnabled = false;
             BtnXrEnglish.IsEnabled = false;
+            BtnMindStep.IsEnabled = false;
             if (_spinnerTimer == null)
             {
                 _spinnerTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
@@ -3494,6 +3899,7 @@ namespace MultiQuest_Management
             BtnXrExperience.IsEnabled = true;
             BtnXrCoding.IsEnabled = true;
             BtnXrEnglish.IsEnabled = true;
+            BtnMindStep.IsEnabled = true;
         }
 
 
@@ -3580,6 +3986,8 @@ namespace MultiQuest_Management
                     return;
                 }
 
+                await _initialProfileTask;
+                if (_isShuttingDown) return;
                 ApplyRtspAgentsToDeviceTiles(rtspAgents);
 
                 PanelMetaDevice.Visibility = Visibility.Visible;
@@ -4587,6 +4995,13 @@ namespace MultiQuest_Management
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
+            if (!_initialProfileStarted)
+            {
+                _initialProfileStarted = true;
+                if (_profileAutoMode)
+                    _initialProfileTask = DetectInitialProfileAsync();
+            }
+
             // Window가 완전히 로드된 후 최대화 (작업 영역에 맞게)
             MaximizeToWorkArea();
         }
@@ -4805,10 +5220,16 @@ namespace MultiQuest_Management
             BtnXrExperience.Background = ReferenceEquals(active, BtnXrExperience) ? _sideActive : _sideNormal;
             BtnXrCoding.Background = ReferenceEquals(active, BtnXrCoding) ? _sideActive : _sideNormal;
             BtnXrEnglish.Background = ReferenceEquals(active, BtnXrEnglish) ? _sideActive : _sideNormal;
+            BtnMindStep.Background = ReferenceEquals(active, BtnMindStep) ? _sideActive : _sideNormal;
+            PanelMindStep.Visibility = ReferenceEquals(active, BtnMindStep)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
         }
 
         private void BtnMetaDevice_Click(object sender, RoutedEventArgs e)
         {
+            if (ActivityPaintBattleOverlayElement != null)
+                ActivityPaintBattleOverlayElement.Visibility = Visibility.Collapsed;
             PanelMetaDevice.Visibility = Visibility.Visible;
             PanelXrExperience.Visibility = Visibility.Collapsed;
             PanelXrCoding.Visibility = Visibility.Collapsed;
@@ -4818,6 +5239,8 @@ namespace MultiQuest_Management
 
         private void BtnXrExperience_Click(object sender, RoutedEventArgs e)
         {
+            if (ActivityPaintBattleOverlayElement != null)
+                ActivityPaintBattleOverlayElement.Visibility = Visibility.Collapsed;
             PanelMetaDevice.Visibility = Visibility.Collapsed;
             PanelXrExperience.Visibility = Visibility.Visible;
             PanelXrCoding.Visibility = Visibility.Collapsed;
@@ -4827,6 +5250,8 @@ namespace MultiQuest_Management
 
         private void BtnXrCoding_Click(object sender, RoutedEventArgs e)
         {
+            if (ActivityPaintBattleOverlayElement != null)
+                ActivityPaintBattleOverlayElement.Visibility = Visibility.Collapsed;
             PanelMetaDevice.Visibility = Visibility.Collapsed;
             PanelXrExperience.Visibility = Visibility.Collapsed;
             PanelXrCoding.Visibility = Visibility.Visible;
@@ -4836,11 +5261,173 @@ namespace MultiQuest_Management
 
         private void BtnXrEnglish_Click(object sender, RoutedEventArgs e)
         {
+            if (ActivityPaintBattleOverlayElement != null)
+                ActivityPaintBattleOverlayElement.Visibility = Visibility.Collapsed;
             PanelMetaDevice.Visibility = Visibility.Collapsed;
             PanelXrExperience.Visibility = Visibility.Collapsed;
             PanelXrCoding.Visibility = Visibility.Collapsed;
             PanelXrEnglish.Visibility = Visibility.Visible;
             SetSideButtonActive(BtnXrEnglish);
+        }
+
+        private void BtnMindStep_Click(object sender, RoutedEventArgs e)
+        {
+            if (!UpdateService.IsActivityEnabled()) return;
+            PlayClickSound();
+            if (ActivityPaintBattleOverlayElement != null)
+                ActivityPaintBattleOverlayElement.Visibility = Visibility.Collapsed;
+            PanelMetaDevice.Visibility = Visibility.Collapsed;
+            PanelXrExperience.Visibility = Visibility.Collapsed;
+            PanelXrCoding.Visibility = Visibility.Collapsed;
+            PanelXrEnglish.Visibility = Visibility.Collapsed;
+            if (PanelXrGarden != null) PanelXrGarden.Visibility = Visibility.Collapsed;
+            if (PanelXrBrain != null) PanelXrBrain.Visibility = Visibility.Collapsed;
+            SetSideButtonActive(BtnMindStep);
+        }
+
+        private async void MindStepAppBtn_Click(object sender, RoutedEventArgs e)
+        {
+            if (!UpdateService.IsActivityEnabled()) return;
+            PlayClickSound();
+            if (sender is not Button button) return;
+            if (!int.TryParse(button.Tag as string, out int scene) || scene < 0 || scene > PaintBattleScene) return;
+
+            if (scene == PaintBattleScene)
+            {
+                if (ActivityPaintBattleOverlayElement != null)
+                    ActivityPaintBattleOverlayElement.Visibility = Visibility.Visible;
+                return;
+            }
+
+            if (ActivityPaintBattleOverlayElement != null)
+                ActivityPaintBattleOverlayElement.Visibility = Visibility.Collapsed;
+
+            await DispatchActivitySceneToFleetAsync(scene, null);
+        }
+
+        private async void ActivityPaintBattleLevelBtn_Click(object sender, RoutedEventArgs e)
+        {
+            if (!UpdateService.IsActivityEnabled()) return;
+            PlayClickSound();
+            if (sender is not Button button) return;
+            if (!int.TryParse(button.Tag as string, out int level) || level < 0 || level > 2) return;
+
+            if (ActivityPaintBattleOverlayElement != null)
+                ActivityPaintBattleOverlayElement.Visibility = Visibility.Collapsed;
+
+            await DispatchActivitySceneToFleetAsync(PaintBattleScene, level);
+        }
+
+        private async Task DispatchActivitySceneToFleetAsync(int scene, int? level)
+        {
+            if (scene < 0 || scene > PaintBattleScene) return;
+
+            var targetDevices = Devices
+                .Where(device => device != null && !string.IsNullOrWhiteSpace(device.AgentHost))
+                .Take(16)
+                .ToList();
+
+            if (targetDevices.Count == 0)
+            {
+                ShowMsg("Agent로 연결된 기기가 없습니다. 먼저 Agent 검색을 실행하세요.");
+                return;
+            }
+
+            await ExecuteReliableContentFleetAsync(
+                targetDevices,
+                MindStepPackages,
+                command: "set_content",
+                payload: CreateMindStepPayload(scene, level),
+                resultTitle: $"액티비티: {GetMindStepSceneLabel(scene)}");
+
+            if (!_isShuttingDown && !_isFleetLaunchRunning)
+                NavigateToMultiScreenPanel();
+        }
+
+        public void NavigateToMultiScreenPanel()
+        {
+            if (_isShuttingDown || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+                return;
+
+            if (!Dispatcher.CheckAccess())
+            {
+                Dispatcher.BeginInvoke((Action)NavigateToMultiScreenPanel);
+                return;
+            }
+
+            if (ActivityPaintBattleOverlayElement != null)
+                ActivityPaintBattleOverlayElement.Visibility = Visibility.Collapsed;
+
+            PanelMetaDevice.Visibility = Visibility.Visible;
+            PanelXrExperience.Visibility = Visibility.Collapsed;
+            PanelXrCoding.Visibility = Visibility.Collapsed;
+            PanelXrEnglish.Visibility = Visibility.Collapsed;
+            if (PanelMindStep != null)
+                PanelMindStep.Visibility = Visibility.Collapsed;
+
+            SetSideButtonActive(BtnMetaDevice);
+            Activate();
+        }
+
+        internal static string GetMindStepSceneLabel(int scene)
+        {
+            return scene switch
+            {
+                0 => "색깔맞추기",
+                1 => "타겟맞추기",
+                2 => "강아지와 놀기",
+                3 => "강아지 교감놀이",
+                4 => "페인트 놀이",
+                5 => "페인트 대결",
+                _ => throw new ArgumentOutOfRangeException(nameof(scene))
+            };
+        }
+
+        private static Dictionary<string, object> CreateMindStepPayload(int scene, int? level = null)
+        {
+            int normalizedLevel = level ?? scene;
+
+            return new Dictionary<string, object>
+            {
+                ["scene"] = scene,
+                ["stage"] = scene,
+                ["level"] = normalizedLevel,
+                ["lesson"] = -1,
+                ["unit"] = -1,
+                ["contentType"] = "mindsteps"
+            };
+        }
+
+        public Task<DeviceContentLaunchResult> StartMindStepAppForDeviceAsync(
+            Device device,
+            int scene,
+            int? level = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (!UpdateService.IsActivityEnabled())
+            {
+                return Task.FromResult(CreateDeviceContentFailure(
+                    "FEATURE_NOT_ENABLED", "edition.txt에 Activity 옵션이 있어야 사용할 수 있습니다."));
+            }
+
+            if (scene < 0 || scene > PaintBattleScene)
+            {
+                return Task.FromResult(CreateDeviceContentFailure(
+                    "INVALID_MINDSTEP_SCENE", "액티비티 Scene은 0~5 범위여야 합니다."));
+            }
+
+            if (device == null || string.IsNullOrWhiteSpace(device.AgentHost))
+            {
+                return Task.FromResult(CreateDeviceContentFailure(
+                    "INVALID_DEVICE", "Agent로 연결된 기기가 없습니다."));
+            }
+
+            return ExecuteSingleDeviceContentAsync(
+                device,
+                MindStepPackages,
+                command: "set_content",
+                payload: CreateMindStepPayload(scene, level),
+                cancellationToken: cancellationToken);
         }
 
         // ====================== 영어 앱 전용 버튼 ======================

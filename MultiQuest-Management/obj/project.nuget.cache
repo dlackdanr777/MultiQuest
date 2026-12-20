@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "dgSpecHash": "bN17C6We7+k=",
+  "dgSpecHash": "IwfS7VVlP2g=",
   "success": true,
-  "projectFilePath": "F:\\WPF\\MultiQuest\\MultiQuest-Management\\MultiQuest-Management.csproj",
+  "projectFilePath": "H:\\Job\\WPF\\MultiQuest\\MultiQuest-Management\\MultiQuest-Management.csproj",
   "expectedPackageFiles": [
     "C:\\Users\\muks\\.nuget\\packages\\libvlcsharp\\3.10.0\\libvlcsharp.3.10.0.nupkg.sha512",
     "C:\\Users\\muks\\.nuget\\packages\\libvlcsharp.wpf\\3.10.0\\libvlcsharp.wpf.3.10.0.nupkg.sha512",

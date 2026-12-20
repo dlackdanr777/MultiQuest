@@ -1,12 +1,54 @@
 {
   "Version": 1,
-  "WorkspaceRootPath": "F:\\WPF\\MultiQuest\\",
-  "Documents": [],
+  "WorkspaceRootPath": "E:\\WPF\\MultiQuest\\",
+  "Documents": [
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|E:\\WPF\\MultiQuest\\MultiQuest-Management\\RtspMirrorWindow.xaml||{FA3CD31E-987B-443A-9B81-186104E8DAC1}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:MultiQuest-Management\\RtspMirrorWindow.xaml||{FA3CD31E-987B-443A-9B81-186104E8DAC1}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|E:\\WPF\\MultiQuest\\MultiQuest-Management\\AddDeviceWindow.xaml||{FA3CD31E-987B-443A-9B81-186104E8DAC1}",
+      "RelativeMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|solutionrelative:MultiQuest-Management\\AddDeviceWindow.xaml||{FA3CD31E-987B-443A-9B81-186104E8DAC1}"
+    }
+  ],
   "DocumentGroupContainers": [
     {
       "Orientation": 0,
       "VerticalTabListWidth": 256,
-      "DocumentGroups": []
+      "DocumentGroups": [
+        {
+          "DockedWidth": 200,
+          "SelectedChildIndex": 0,
+          "Children": [
+            {
+              "$type": "Document",
+              "DocumentIndex": 0,
+              "Title": "RtspMirrorWindow.xaml",
+              "DocumentMoniker": "E:\\WPF\\MultiQuest\\MultiQuest-Management\\RtspMirrorWindow.xaml",
+              "RelativeDocumentMoniker": "MultiQuest-Management\\RtspMirrorWindow.xaml",
+              "ToolTip": "E:\\WPF\\MultiQuest\\MultiQuest-Management\\RtspMirrorWindow.xaml",
+              "RelativeToolTip": "MultiQuest-Management\\RtspMirrorWindow.xaml",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.003549|",
+              "WhenOpened": "2026-12-20T11:40:35.684Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 1,
+              "Title": "AddDeviceWindow.xaml",
+              "DocumentMoniker": "E:\\WPF\\MultiQuest\\MultiQuest-Management\\AddDeviceWindow.xaml",
+              "RelativeDocumentMoniker": "MultiQuest-Management\\AddDeviceWindow.xaml",
+              "ToolTip": "E:\\WPF\\MultiQuest\\MultiQuest-Management\\AddDeviceWindow.xaml",
+              "RelativeToolTip": "MultiQuest-Management\\AddDeviceWindow.xaml",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.003549|",
+              "WhenOpened": "2026-12-20T11:40:28.697Z",
+              "EditorCaption": ""
+            }
+          ]
+        }
+      ]
     }
   ]
 }
