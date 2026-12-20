@@ -25,10 +25,15 @@ namespace MultiQuest_Management
         [DllImport("user32.dll")]
         private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
 
+        [DllImport("user32.dll")]
+        private static extern bool IsWindowEnabled(IntPtr hWnd);
+
         private const int SW_RESTORE = 9;
 
         protected override void OnStartup(StartupEventArgs e)
         {
+            StartupTimeline.Record("app-onstartup-enter");
+
             // 전역 예외 핸들러 등록 — 0xe0434352 오류 원인 파악용
             this.DispatcherUnhandledException += (s, ex) =>
             {
@@ -64,7 +69,11 @@ namespace MultiQuest_Management
             {
                 // Mutex 객체의 존재 여부가 아니라 실제 소유권으로 중복 실행을 판정합니다.
                 _singleInstanceMutex = new Mutex(false, MutexName);
+                StartupTimeline.Record("mutex-acquire-start");
                 _ownsSingleInstanceMutex = TryAcquireSingleInstanceMutex(0);
+                StartupTimeline.Record(
+                    "mutex-acquire-complete",
+                    _ownsSingleInstanceMutex ? "acquired" : "busy");
             }
             catch (Exception ex)
             {
@@ -77,30 +86,43 @@ namespace MultiQuest_Management
 
             if (!_ownsSingleInstanceMutex)
             {
-                // 이전 창이 종료 중이면 같은 Mutex에서 잠금 해제를 짧게 기다립니다.
                 const int waitMs = 5000;
-                const int pollIntervalMs = 200;
-                var sw = Stopwatch.StartNew();
-                bool restored = false;
 
-                while (!_ownsSingleInstanceMutex && sw.ElapsedMilliseconds < waitMs)
+                StartupTimeline.Record("existing-instance-check-start");
+                if (TryActivateExistingWindow())
                 {
-                    if (TryActivateExistingWindow())
-                    {
-                        restored = true;
-                        break;
-                    }
-
-                    _ownsSingleInstanceMutex = TryAcquireSingleInstanceMutex(pollIntervalMs);
+                    StartupTimeline.Record(
+                        "existing-instance-check-complete",
+                        "running-window-activated");
+                    Shutdown();
+                    return;
                 }
+
+                StartupTimeline.Record("mutex-wait-start", $"{waitMs}ms");
+                _ownsSingleInstanceMutex =
+                    TryAcquireSingleInstanceMutex(waitMs);
+                StartupTimeline.Record(
+                    "mutex-wait-complete",
+                    _ownsSingleInstanceMutex
+                        ? "previous-instance-exited"
+                        : "still-owned");
 
                 if (!_ownsSingleInstanceMutex)
                 {
-                    // 모호성 제거: WPF MessageBox를 명시적으로 사용
-                    if (restored)
-                        System.Windows.MessageBox.Show("이미 실행 중인 창을 활성화했습니다.", "중복 실행", MessageBoxButton.OK, MessageBoxImage.Information);
-                    else
-                        System.Windows.MessageBox.Show("프로그램이 이미 실행 중이거나 이전 인스턴스가 종료 중입니다. 잠시 후 다시 시도하세요.", "중복 실행", MessageBoxButton.OK, MessageBoxImage.Information);
+                    bool activated = TryActivateExistingWindow();
+                    StartupTimeline.Record(
+                        "existing-instance-check-complete",
+                        activated
+                            ? "running-window-activated-after-wait"
+                            : "terminating-or-unavailable");
+
+                    System.Windows.MessageBox.Show(
+                        activated
+                            ? "이미 실행 중인 창을 활성화했습니다."
+                            : "이전 관리자 프로그램이 아직 종료 중입니다. 잠시 후 다시 시도하세요.",
+                        "중복 실행",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
 
                     Shutdown();
                     return;
@@ -108,11 +130,15 @@ namespace MultiQuest_Management
             }
 
             base.OnStartup(e);
+            StartupTimeline.Record("app-initialization-complete");
 
             // UpdateWindow 를 첫 화면으로 표시 (업데이트 체크 후 MainWindow 열림)
+            StartupTimeline.Record("update-window-constructor-start");
             var updateWindow = new UpdateWindow();
+            StartupTimeline.Record("update-window-constructor-complete");
             MainWindow = updateWindow;
             ShutdownMode = System.Windows.ShutdownMode.OnMainWindowClose;
+            StartupTimeline.Record("update-window-show-call");
             updateWindow.Show();
         }
 
@@ -142,9 +168,12 @@ namespace MultiQuest_Management
                         if (process.Id == current.Id || process.HasExited) continue;
                         IntPtr handle = process.MainWindowHandle;
                         if (handle == IntPtr.Zero) continue;
+                        if (!IsWindowEnabled(handle))
+                            continue;
 
                         ShowWindow(handle, SW_RESTORE);
-                        if (SetForegroundWindow(handle)) return true;
+                        SetForegroundWindow(handle);
+                        return true;
                     }
                     catch (Exception ex)
                     {

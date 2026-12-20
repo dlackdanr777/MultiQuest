@@ -96,8 +96,9 @@ namespace MultiQuest_Management
 
         private const int AgentNameRestoreCooldownSeconds = 30;
 
-        private LibVLC _rtspLibVlc;
-        private RtspQualityManager _rtspQualityManager;
+        private LibVLC _rtspLibVlc = null!;
+        private RtspQualityManager _rtspQualityManager = null!;
+        private Task? _rtspInitializationTask;
         private readonly CancellationTokenSource _recoveryLifetimeCts = new();
         private bool _closeAfterRegistryFlush;
         private long _agentStatusRequestSequence;
@@ -147,6 +148,20 @@ namespace MultiQuest_Management
 
         // Device scanning flag
         private bool _isScanning;
+        private readonly SemaphoreSlim _agentDiscoveryGate =
+            new(1, 1);
+        private readonly SemaphoreSlim _automaticDiscoveryWake =
+            new(0, 1);
+        private readonly ConcurrentQueue<(
+            QuestAgentInfo Agent,
+            int NetworkGeneration)> _pendingAutomaticAgents = new();
+        private readonly AgentDiscoveryBackoff _automaticDiscoveryBackoff =
+            new();
+        private DispatcherTimer? _automaticDiscoveryUiTimer;
+        private Task _automaticDiscoveryTask = Task.CompletedTask;
+        private int _automaticDiscoveryNetworkGeneration;
+        private int _firstAgentDiscoveryRecorded;
+        private int _firstAgentConnectionRecorded;
 
         // 전체 앱 빠른 실행 모드:
         // 16대에 명령을 동시에 전송하고, UI 결과는 3.8초 안에 반환합니다.
@@ -474,24 +489,10 @@ namespace MultiQuest_Management
 
         public MainWindow()
         {
+            StartupTimeline.Record("main-window-constructor-start");
             // EnsureAdbRunning removed - ADB not needed
             InitializeComponent();
-
-            Core.Initialize();
-
-            _rtspLibVlc = new LibVLC(
-                "--no-audio",
-                "--rtsp-tcp",
-                "--network-caching=1000",
-                "--live-caching=1000",
-                "--clock-jitter=0",
-                "--drop-late-frames",
-                "--skip-frames",
-                "--verbose=-1",        // VLC 내부 로그 완전 제거 (로그 콜백 코스트 제거)
-                "--no-stats"           // 추가 통계 처리 스레드 비활성교화
-            );
-
-            _rtspQualityManager = new RtspQualityManager();
+            StartupTimeline.Record("main-window-initializecomponent-complete");
 
             // WindowState는 Window_Loaded에서 설정
             DataContext = this;
@@ -504,6 +505,8 @@ namespace MultiQuest_Management
             this.StateChanged += Window_StateChanged;
             this.SourceInitialized += Window_SourceInitialized;
             this.Loaded += Window_Loaded;
+            this.ContentRendered += Window_ContentRendered;
+            this.Closed += OnClose;
 
             // 통합 상태 체크 타이머: 배터리, RTSP, 오프라인 감지 (3초 주기)
             _statusCheckTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
@@ -528,26 +531,127 @@ namespace MultiQuest_Management
             _profileAutoTimer.Tick += ProfileAutoTimer_Tick;
             _profileAutoTimer.Start();
 
-            // CPU 카운터 초기화 (실패해도 무시)
-            try
-            {
-                _cpuCounter = new System.Diagnostics.PerformanceCounter(
-                    "Processor", "% Processor Time", "_Total");
-                _cpuCounter.NextValue(); // 첫 호출은 0이므로 워밍업
-            }
-            catch { _cpuCounter = null; }
-
             // 초기 UI 반영
             UpdateProfileUI();
 
-            // CPU 측정 루프: 백그라운드 스레드에서 2초마다 샘플링 → UI 스레드에서 읽기만 함
-            if (_cpuCounter != null)
+            StartupTimeline.Record("main-window-constructor-complete");
+        }
+
+        private Task EnsureRtspComponentsAsync()
+        {
+            if (_rtspInitializationTask != null)
+                return _rtspInitializationTask;
+
+            _rtspInitializationTask = InitializeRtspComponentsAsync();
+            return _rtspInitializationTask;
+        }
+
+        private async Task InitializeCpuSamplingAsync()
+        {
+            PerformanceCounter? counter = await Task.Run(() =>
             {
-                _cpuSampleTimer = new System.Threading.Timer(_ =>
+                try
                 {
-                    try { _lastCpuSample = _cpuCounter.NextValue(); }
-                    catch { }
-                }, null, 2000, 2000);
+                    var created =
+                        new PerformanceCounter(
+                            "Processor",
+                            "% Processor Time",
+                            "_Total");
+                    created.NextValue();
+                    return created;
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine(
+                        $"[InitialCpuSampling] unavailable: " +
+                        $"{ex.GetType().Name}");
+                    return null;
+                }
+            });
+
+            if (counter == null)
+                return;
+
+            if (_isShuttingDown)
+            {
+                counter.Dispose();
+                return;
+            }
+
+            _cpuCounter = counter;
+            _cpuSampleTimer = new System.Threading.Timer(
+                _ =>
+                {
+                    if (_isShuttingDown)
+                        return;
+
+                    try
+                    {
+                        _lastCpuSample =
+                            _cpuCounter.NextValue();
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine(
+                            $"[CpuSampling] failed: " +
+                            $"{ex.GetType().Name}");
+                    }
+                },
+                null,
+                2_000,
+                2_000);
+        }
+
+        private async Task InitializeRtspComponentsAsync()
+        {
+            StartupTimeline.Record("main-window-libvlc-initialize-start");
+            CancellationToken token = _recoveryLifetimeCts.Token;
+
+            try
+            {
+                (LibVLC LibVlc, RtspQualityManager Manager) components =
+                    await Task.Run(() =>
+                    {
+                        token.ThrowIfCancellationRequested();
+                        Core.Initialize();
+                        return (
+                            new LibVLC(
+                                "--no-audio",
+                                "--rtsp-tcp",
+                                "--network-caching=1000",
+                                "--live-caching=1000",
+                                "--clock-jitter=0",
+                                "--drop-late-frames",
+                                "--skip-frames",
+                                "--verbose=-1",
+                                "--no-stats"),
+                            new RtspQualityManager());
+                    }, token);
+
+                if (token.IsCancellationRequested)
+                {
+                    components.LibVlc.Dispose();
+                    components.Manager.Dispose();
+                    token.ThrowIfCancellationRequested();
+                }
+
+                _rtspLibVlc = components.LibVlc;
+                _rtspQualityManager = components.Manager;
+                StartupTimeline.Record(
+                    "main-window-libvlc-initialize-complete");
+            }
+            catch (OperationCanceledException)
+            {
+                StartupTimeline.Record(
+                    "main-window-libvlc-initialize-cancelled");
+                throw;
+            }
+            catch (Exception ex)
+            {
+                StartupTimeline.Record(
+                    "main-window-libvlc-initialize-failed",
+                    ex.GetType().Name);
+                throw;
             }
         }
 
@@ -929,6 +1033,7 @@ namespace MultiQuest_Management
                                                     }
                                                 }
                                             }
+
                                         }
 
                                         // frameAgeMs 60초 이상: WPF 타일만 재연결
@@ -4349,9 +4454,14 @@ namespace MultiQuest_Management
             _scanCancelSource = new CancellationTokenSource();
 
             ShowSearchOverlay("MultiQuest Agent 검색 중...");
+            bool discoveryGateAcquired = false;
 
             try
             {
+                await _agentDiscoveryGate.WaitAsync(
+                    _scanCancelSource.Token);
+                discoveryGateAcquired = true;
+
                 var agents = await AgentMdnsDiscovery.DiscoverAsync(
                     mdnsTimeoutMs: 3000,
                     directScanTimeoutMs: 2500,
@@ -4418,6 +4528,7 @@ namespace MultiQuest_Management
                 }
 
                 await _initialProfileTask;
+                await EnsureRtspComponentsAsync();
                 if (_isShuttingDown) return;
                 ApplyRtspAgentsToDeviceTiles(rtspAgents);
 
@@ -4456,6 +4567,9 @@ namespace MultiQuest_Management
             }
             finally
             {
+                if (discoveryGateAcquired)
+                    _agentDiscoveryGate.Release();
+
                 // CancellationTokenSource 정리
                 _scanCancelSource?.Dispose();
                 _scanCancelSource = null;
@@ -4486,12 +4600,15 @@ namespace MultiQuest_Management
             }
         }
 
-        private void ApplyRtspAgentsToDeviceTiles(IReadOnlyList<QuestAgentInfo> agents)
+        private int ApplyRtspAgentsToDeviceTiles(
+            IReadOnlyList<QuestAgentInfo> agents,
+            bool stopMissingAgents = true)
         {
             if (agents == null || agents.Count == 0)
-                return;
+                return 0;
 
             var activeAgentHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var newRtspAgents = new List<QuestAgentInfo>();
             int activeStreamCount = 0;
             var conflictingDeviceIds = agents
                 .Where(x =>
@@ -4616,24 +4733,32 @@ namespace MultiQuest_Management
                         lock (_rtspHealthLock) { _rtspHardRestartCounts.Remove(k); }
                     };
                     device.Rtsp = rtsp;
+                    newRtspAgents.Add(agent);
                 }
 
                 activeStreamCount++;
             }
 
             // 타일을 200ms 간격으로 순차 시작 (20대 동시 IDR/DESCRIBE burst 방지)
-            _ = StartRtspTilesStaggeredAsync(agents, activeStreamCount);
+            _ = StartRtspTilesStaggeredAsync(
+                newRtspAgents,
+                activeStreamCount);
 
-            foreach (var device in Devices.ToList())
+            if (stopMissingAgents)
             {
-                if (string.IsNullOrWhiteSpace(device.AgentHost))
-                    continue;
-
-                if (!activeAgentHosts.Contains(device.AgentHost))
+                foreach (var device in Devices.ToList())
                 {
-                    try { device.Rtsp?.Stop(); } catch { }
+                    if (string.IsNullOrWhiteSpace(device.AgentHost))
+                        continue;
+
+                    if (!activeAgentHosts.Contains(device.AgentHost))
+                    {
+                        try { device.Rtsp?.Stop(); } catch { }
+                    }
                 }
             }
+
+            return activeStreamCount;
         }
 
         private async Task StartRtspTilesStaggeredAsync(
@@ -5015,6 +5140,8 @@ namespace MultiQuest_Management
             try { _fleetContentGate?.Dispose(); } catch { }
             try { _recoveryLifetimeCts.Cancel(); } catch { }
             try { _recoveryLifetimeCts.Dispose(); } catch { }
+            try { _automaticDiscoveryUiTimer?.Stop(); } catch { }
+            try { _automaticDiscoveryWake.Dispose(); } catch { }
 
             // RTSP 정리
             foreach (var device in Devices)
@@ -5036,11 +5163,38 @@ namespace MultiQuest_Management
 
             _isShuttingDown = true;
             _recoveryLifetimeCts.Cancel();
+            _scanCancelSource?.Cancel();
+            _automaticDiscoveryUiTimer?.Stop();
+            try
+            {
+                NetworkChange.NetworkAddressChanged -=
+                    NetworkAddressChanged;
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine(
+                    $"[Discovery] Network callback detach failed: " +
+                    $"{ex.GetType().Name}");
+            }
             e.Cancel = true;
             IsEnabled = false;
 
             try
             {
+                try
+                {
+                    await _automaticDiscoveryTask.WaitAsync(
+                        TimeSpan.FromSeconds(3.5));
+                }
+                catch (TimeoutException)
+                {
+                    Debug.WriteLine(
+                        "[Discovery] Automatic discovery did not finish before shutdown timeout.");
+                }
+                catch (OperationCanceledException)
+                {
+                }
+
                 await _agentNameRecoveryStore
                     .FlushAsync();
             }
@@ -5776,6 +5930,7 @@ namespace MultiQuest_Management
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
+            StartupTimeline.Record("main-window-loaded");
             if (!_initialProfileStarted)
             {
                 _initialProfileStarted = true;
@@ -5785,6 +5940,313 @@ namespace MultiQuest_Management
 
             // Window가 완전히 로드된 후 최대화 (작업 영역에 맞게)
             MaximizeToWorkArea();
+        }
+
+        private void Window_ContentRendered(object? sender, EventArgs e)
+        {
+            ContentRendered -= Window_ContentRendered;
+            StartupTimeline.Record("main-window-content-rendered");
+            _ = StartupTimeline.FlushAsync();
+            _ = EnsureRtspComponentsAsync();
+            _ = InitializeCpuSamplingAsync();
+
+            _automaticDiscoveryUiTimer = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(125)
+            };
+            _automaticDiscoveryUiTimer.Tick +=
+                AutomaticDiscoveryUiTimer_Tick;
+            _automaticDiscoveryUiTimer.Start();
+
+            NetworkChange.NetworkAddressChanged +=
+                NetworkAddressChanged;
+            _automaticDiscoveryTask =
+                AutomaticDiscoveryLoopAsync(
+                    _recoveryLifetimeCts.Token);
+        }
+
+        private void NetworkAddressChanged(object? sender, EventArgs e)
+        {
+            Interlocked.Increment(
+                ref _automaticDiscoveryNetworkGeneration);
+            _automaticDiscoveryBackoff.Reset();
+
+            try
+            {
+                _automaticDiscoveryWake.Release();
+            }
+            catch (SemaphoreFullException)
+            {
+            }
+
+            Debug.WriteLine(
+                "[Discovery] Network address change queued for automatic rediscovery");
+        }
+
+        private async Task AutomaticDiscoveryLoopAsync(
+            CancellationToken cancellationToken)
+        {
+            StartupTimeline.Record("automatic-discovery-loop-start");
+
+            try
+            {
+                while (!cancellationToken.IsCancellationRequested)
+                {
+                    int generation =
+                        Volatile.Read(
+                            ref _automaticDiscoveryNetworkGeneration);
+                    try
+                    {
+                        await RunAutomaticDiscoveryCycleAsync(
+                            generation,
+                            cancellationToken);
+                    }
+                    catch (OperationCanceledException)
+                        when (cancellationToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine(
+                            $"[Discovery] Automatic cycle failed: " +
+                            $"{ex.GetType().Name}: {ex.Message}");
+                    }
+
+                    try
+                    {
+                        bool networkChanged =
+                            await _automaticDiscoveryWake.WaitAsync(
+                                TimeSpan.FromSeconds(5),
+                                cancellationToken);
+                        if (networkChanged)
+                        {
+                            await Task.Delay(
+                                350,
+                                cancellationToken);
+                        }
+                    }
+                    catch (OperationCanceledException)
+                        when (cancellationToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+                when (cancellationToken.IsCancellationRequested)
+            {
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine(
+                    $"[Discovery] Automatic loop failed: " +
+                    $"{ex.GetType().Name}: {ex.Message}");
+            }
+            finally
+            {
+                StartupTimeline.Record("automatic-discovery-loop-stop");
+            }
+        }
+
+        private async Task RunAutomaticDiscoveryCycleAsync(
+            int networkGeneration,
+            CancellationToken cancellationToken)
+        {
+            await _agentDiscoveryGate.WaitAsync(
+                cancellationToken);
+            try
+            {
+                var registrations = _agentNameRecoveryStore
+                    .ExportDocument()
+                    .Registrations
+                    .Where(record =>
+                        AgentIdentity.IsValidDeviceId(
+                            record.DeviceId) &&
+                        !string.IsNullOrWhiteSpace(
+                            record.LastKnownIp))
+                    .Select(record => new RegisteredAgentTarget
+                    {
+                        DeviceId = record.DeviceId,
+                        Host = record.LastKnownIp!,
+                        Port = 18080
+                    })
+                    .ToArray();
+
+                double now = StartupTimeline.MonotonicMilliseconds;
+                RegisteredAgentTarget[] dueTargets = registrations
+                    .Where(target =>
+                        _automaticDiscoveryBackoff.ShouldAttempt(
+                            target.DeviceId,
+                            (long)now))
+                    .ToArray();
+
+                IReadOnlyList<QuestAgentInfo> discovered =
+                    await AgentMdnsDiscovery
+                        .DiscoverAutomaticallyAsync(
+                            dueTargets,
+                            mdnsTimeoutMs: 3_000,
+                            registeredProbeTimeoutMs: 1_000,
+                            onDiscovered: agent =>
+                                QueueAutomaticAgent(
+                                    agent,
+                                    networkGeneration),
+                            cancellationToken);
+
+                if (networkGeneration !=
+                    Volatile.Read(
+                        ref _automaticDiscoveryNetworkGeneration))
+                {
+                    return;
+                }
+
+                foreach (IGrouping<string, QuestAgentInfo> collision in
+                         discovered
+                             .Where(agent =>
+                                 AgentIdentity.IsValidDeviceId(
+                                     agent.DeviceId))
+                             .GroupBy(
+                                 agent => agent.DeviceId,
+                                 StringComparer.OrdinalIgnoreCase)
+                             .Where(group =>
+                                 group.Select(
+                                         NormalizeAgentHost)
+                                     .Distinct(
+                                         StringComparer.OrdinalIgnoreCase)
+                                     .Count() > 1))
+                {
+                    foreach (QuestAgentInfo agent in collision)
+                    {
+                        QueueAutomaticAgent(
+                            agent,
+                            networkGeneration);
+                    }
+                }
+
+                var foundIds = discovered
+                    .Where(agent =>
+                        AgentIdentity.IsValidDeviceId(
+                            agent.DeviceId))
+                    .Select(agent => agent.DeviceId.Trim())
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+                long completedAt =
+                    (long)StartupTimeline.MonotonicMilliseconds;
+                foreach (RegisteredAgentTarget target in dueTargets)
+                {
+                    if (foundIds.Contains(target.DeviceId))
+                        _automaticDiscoveryBackoff.RecordSuccess(
+                            target.DeviceId);
+                    else
+                        _automaticDiscoveryBackoff.RecordFailure(
+                            target.DeviceId,
+                            completedAt);
+                }
+            }
+            finally
+            {
+                _agentDiscoveryGate.Release();
+            }
+        }
+
+        private void QueueAutomaticAgent(
+            QuestAgentInfo agent,
+            int networkGeneration)
+        {
+            if (agent == null ||
+                !AgentIdentity.IsValidDeviceId(agent.DeviceId) ||
+                networkGeneration !=
+                    Volatile.Read(
+                        ref _automaticDiscoveryNetworkGeneration) ||
+                string.IsNullOrWhiteSpace(agent.RtspUrl))
+            {
+                return;
+            }
+
+            if (Interlocked.CompareExchange(
+                    ref _firstAgentDiscoveryRecorded,
+                    1,
+                    0) == 0)
+            {
+                StartupTimeline.Record(
+                    "first-agent-discovered",
+                    agent.DeviceId);
+            }
+
+            _pendingAutomaticAgents.Enqueue(
+                (agent, networkGeneration));
+        }
+
+        private async void AutomaticDiscoveryUiTimer_Tick(
+            object? sender,
+            EventArgs e)
+        {
+            if (_isShuttingDown ||
+                _pendingAutomaticAgents.IsEmpty)
+            {
+                return;
+            }
+
+            _automaticDiscoveryUiTimer?.Stop();
+            var batch =
+                new Dictionary<string, QuestAgentInfo>(
+                    StringComparer.OrdinalIgnoreCase);
+
+            while (_pendingAutomaticAgents.TryDequeue(
+                       out (QuestAgentInfo Agent,
+                            int NetworkGeneration) item))
+            {
+                if (item.NetworkGeneration !=
+                    Volatile.Read(
+                        ref _automaticDiscoveryNetworkGeneration))
+                {
+                    continue;
+                }
+
+                string key =
+                    $"{item.Agent.DeviceId}|" +
+                    $"{NormalizeAgentHost(item.Agent)}";
+                batch[key] = item.Agent;
+            }
+
+            try
+            {
+                await EnsureRtspComponentsAsync();
+                if (_isShuttingDown)
+                    return;
+
+                int connectedCount =
+                    ApplyRtspAgentsToDeviceTiles(
+                    batch.Values.ToArray(),
+                    stopMissingAgents: false);
+
+                if (connectedCount > 0 &&
+                    Interlocked.CompareExchange(
+                        ref _firstAgentConnectionRecorded,
+                        1,
+                        0) == 0)
+                {
+                    StartupTimeline.Record(
+                        "first-agent-connected",
+                        $"count={connectedCount}");
+                    _ = StartupTimeline.FlushAsync();
+                }
+            }
+            catch (OperationCanceledException)
+                when (_isShuttingDown)
+            {
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine(
+                    $"[Discovery] Automatic UI apply failed: " +
+                    $"{ex.GetType().Name}: {ex.Message}");
+            }
+            finally
+            {
+                if (!_isShuttingDown)
+                    _automaticDiscoveryUiTimer?.Start();
+            }
         }
 
         private void Window_StateChanged(object sender, EventArgs e)
@@ -7074,46 +7536,127 @@ namespace MultiQuest_Management
         }
     }
 
+    public sealed class RegisteredAgentTarget
+    {
+        public string DeviceId { get; init; } = string.Empty;
+        public string Host { get; init; } = string.Empty;
+        public int Port { get; init; } = 18080;
+    }
+
     // ====================== Agent mDNS Discovery ======================
     public static class AgentMdnsDiscovery
     {
         private const string Service = "_multiquest-agent._tcp.local.";
         private const int FixedStatusPort = 18080;
+        private const int AutomaticMaxConcurrentRequests = 8;
+        private const int ManualMaxConcurrentRequests = 8;
+
+        public static async Task<List<QuestAgentInfo>>
+            DiscoverAutomaticallyAsync(
+                IReadOnlyList<RegisteredAgentTarget> registeredTargets,
+                int mdnsTimeoutMs = 3_000,
+                int registeredProbeTimeoutMs = 1_000,
+                Action<QuestAgentInfo>? onDiscovered = null,
+                CancellationToken cancellationToken = default)
+        {
+            var found = new Dictionary<string, QuestAgentInfo>(
+                StringComparer.OrdinalIgnoreCase);
+            var metrics = new AgentDiscoveryMetrics();
+
+            IReadOnlyList<QuestAgentInfo> registered =
+                await ProbeRegisteredTargetsAsync(
+                    registeredTargets ?? Array.Empty<RegisteredAgentTarget>(),
+                    registeredProbeTimeoutMs,
+                    AutomaticMaxConcurrentRequests,
+                    metrics,
+                    cancellationToken);
+            AddDiscovered(found, registered, onDiscovered);
+
+            HashSet<string> knownHosts = found.Values
+                .Select(NormalizeHost)
+                .Where(host => !string.IsNullOrWhiteSpace(host))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            IReadOnlyList<QuestAgentInfo> mdns =
+                await DiscoverByMdnsAsync(
+                    mdnsTimeoutMs,
+                    knownHosts,
+                    AutomaticMaxConcurrentRequests,
+                    metrics,
+                    cancellationToken);
+            AddDiscovered(found, mdns, onDiscovered);
+
+            HashSet<string> foundIds = found.Values
+                .Where(agent =>
+                    AgentIdentity.IsValidDeviceId(agent.DeviceId))
+                .Select(agent => agent.DeviceId.Trim())
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            RegisteredAgentTarget[] missingTargets =
+                (registeredTargets ?? Array.Empty<RegisteredAgentTarget>())
+                .Where(target =>
+                    AgentIdentity.IsValidDeviceId(target?.DeviceId) &&
+                    !foundIds.Contains(target.DeviceId))
+                .ToArray();
+
+            if (missingTargets.Length > 0)
+            {
+                await Task.Delay(250, cancellationToken);
+                IReadOnlyList<QuestAgentInfo> retried =
+                    await ProbeRegisteredTargetsAsync(
+                        missingTargets,
+                        registeredProbeTimeoutMs,
+                        AutomaticMaxConcurrentRequests,
+                        metrics,
+                        cancellationToken);
+                AddDiscovered(found, retried, onDiscovered);
+            }
+
+            metrics.Log("automatic");
+            return Sort(found.Values);
+        }
 
         public static async Task<List<QuestAgentInfo>> DiscoverAsync(
             int mdnsTimeoutMs = 3000,
             int directScanTimeoutMs = 2500,
             CancellationToken cancellationToken = default)
         {
-            var found = new Dictionary<string, QuestAgentInfo>(StringComparer.OrdinalIgnoreCase);
+            var found = new Dictionary<string, QuestAgentInfo>(
+                StringComparer.OrdinalIgnoreCase);
+            var metrics = new AgentDiscoveryMetrics();
 
-            // 1. mDNS 검색
-            var mdnsAgents = await DiscoverByMdnsAsync(mdnsTimeoutMs, cancellationToken);
-            foreach (var agent in mdnsAgents)
-            {
-                AddUnique(found, agent);
-            }
+            IReadOnlyList<QuestAgentInfo> mdns =
+                await DiscoverByMdnsAsync(
+                    mdnsTimeoutMs,
+                    new HashSet<string>(
+                        StringComparer.OrdinalIgnoreCase),
+                    ManualMaxConcurrentRequests,
+                    metrics,
+                    cancellationToken);
+            AddDiscovered(found, mdns, null);
 
-            // 2. 18080 직접 스캔 fallback
-            // mDNS가 성공했더라도 추가 Agent가 mDNS에 안 잡힐 수 있으므로 fallback도 같이 실행
-            var directAgents = await DiscoverByDirectScanAsync(directScanTimeoutMs, cancellationToken);
-            foreach (var agent in directAgents)
-            {
-                AddUnique(found, agent);
-            }
+            HashSet<string> foundHosts = found.Values
+                .Select(NormalizeHost)
+                .Where(host => !string.IsNullOrWhiteSpace(host))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            IReadOnlyList<QuestAgentInfo> direct =
+                await DiscoverByDirectScanAsync(
+                    directScanTimeoutMs,
+                    foundHosts,
+                    metrics,
+                    cancellationToken);
+            AddDiscovered(found, direct, null);
 
-            return found.Values
-                .OrderBy(x => x.Model)
-                .ThenBy(x => x.Host)
-                .ToList();
+            metrics.Log("manual");
+            return Sort(found.Values);
         }
 
-        private static async Task<List<QuestAgentInfo>> DiscoverByMdnsAsync(
-            int timeoutMs,
-            CancellationToken cancellationToken)
+        private static async Task<IReadOnlyList<QuestAgentInfo>>
+            DiscoverByMdnsAsync(
+                int timeoutMs,
+                IReadOnlySet<string> skippedHosts,
+                int maxConcurrency,
+                AgentDiscoveryMetrics metrics,
+                CancellationToken cancellationToken)
         {
-            var list = new List<QuestAgentInfo>();
-
             IReadOnlyList<IZeroconfHost> responses;
 
             try
@@ -7122,156 +7665,249 @@ namespace MultiQuest_Management
                     Service,
                     scanTime: TimeSpan.FromMilliseconds(timeoutMs));
             }
-            catch
+            catch (OperationCanceledException)
+                when (cancellationToken.IsCancellationRequested)
             {
-                return list;
+                throw;
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine(
+                    $"[Discovery] mDNS resolve failed: " +
+                    $"{ex.GetType().Name}: {ex.Message}");
+                return Array.Empty<QuestAgentInfo>();
             }
 
-            using var http = new HttpClient
-            {
-                Timeout = TimeSpan.FromMilliseconds(1500)
-            };
+            cancellationToken.ThrowIfCancellationRequested();
 
-            foreach (var resp in responses)
+            var targets = new List<(string Host, int Port)>();
+            foreach (IZeroconfHost response in responses)
             {
-                if (cancellationToken.IsCancellationRequested)
-                    break;
-
-                var rec = resp.Services.Values.FirstOrDefault(x => x.Port > 0);
-                if (rec == null)
+                var record = response.Services.Values
+                    .FirstOrDefault(service => service.Port > 0);
+                if (record == null)
                     continue;
 
-                var host = resp.IPAddresses?.FirstOrDefault(ip =>
-                    IPAddress.TryParse(ip, out var parsed) &&
-                    parsed.AddressFamily == AddressFamily.InterNetwork);
-
-                if (string.IsNullOrWhiteSpace(host))
+                string? host = response.IPAddresses?
+                    .FirstOrDefault(ip =>
+                        IPAddress.TryParse(ip, out IPAddress? parsed) &&
+                        parsed != null &&
+                        parsed.AddressFamily == AddressFamily.InterNetwork);
+                if (string.IsNullOrWhiteSpace(host) ||
+                    skippedHosts.Contains(host))
+                {
                     continue;
+                }
 
-                var agent = await ProbeAgentAsync(
-                    http,
-                    host,
-                    rec.Port,
-                    "mDNS",
-                    cancellationToken);
-
-                if (agent != null)
-                    list.Add(agent);
+                targets.Add((host, record.Port));
             }
 
-            return list;
+            return await ProbeTargetsAsync(
+                targets,
+                1_500,
+                maxConcurrency,
+                "mDNS",
+                metrics,
+                cancellationToken);
         }
 
-        private static async Task<List<QuestAgentInfo>> DiscoverByDirectScanAsync(
-            int timeoutMs,
-            CancellationToken cancellationToken)
+        private static async Task<IReadOnlyList<QuestAgentInfo>>
+            ProbeRegisteredTargetsAsync(
+                IReadOnlyList<RegisteredAgentTarget> targets,
+                int timeoutMs,
+                int maxConcurrency,
+                AgentDiscoveryMetrics metrics,
+                CancellationToken cancellationToken)
         {
-            var results = new ConcurrentBag<QuestAgentInfo>();
-            var targets = GetCandidateIps();
+            var endpoints = targets
+                .Where(target =>
+                    target != null &&
+                    !string.IsNullOrWhiteSpace(target.Host) &&
+                    target.Port is > 0 and <= 65535)
+                .GroupBy(
+                    target =>
+                        $"{target.Host.Trim()}:{target.Port}",
+                    StringComparer.OrdinalIgnoreCase)
+                .Select(group => group.First())
+                .Select(target => (
+                    target.Host.Trim(),
+                    target.Port))
+                .ToArray();
 
-            if (targets.Count == 0)
-                return new List<QuestAgentInfo>();
+            return await ProbeTargetsAsync(
+                endpoints,
+                timeoutMs,
+                maxConcurrency,
+                "Registered",
+                metrics,
+                cancellationToken);
+        }
+
+        private static async Task<IReadOnlyList<QuestAgentInfo>>
+            DiscoverByDirectScanAsync(
+                int timeoutMs,
+                IReadOnlySet<string> skippedHosts,
+                AgentDiscoveryMetrics metrics,
+                CancellationToken cancellationToken)
+        {
+            string[] targets = AgentNetworkCandidateBuilder.Build(
+                    AgentNetworkCandidateBuilder.SnapshotActiveAdapters())
+                .Where(host => !skippedHosts.Contains(host))
+                .ToArray();
+
+            if (targets.Length == 0)
+                return Array.Empty<QuestAgentInfo>();
+
+            return await ProbeTargetsAsync(
+                targets
+                    .Select(host => (host, FixedStatusPort))
+                    .ToArray(),
+                Math.Max(500, timeoutMs),
+                ManualMaxConcurrentRequests,
+                "DirectScan:18080",
+                metrics,
+                cancellationToken);
+        }
+
+        private static async Task<IReadOnlyList<QuestAgentInfo>>
+            ProbeTargetsAsync(
+                IReadOnlyList<(string Host, int Port)> targets,
+                int timeoutMs,
+                int maxConcurrency,
+                string source,
+                AgentDiscoveryMetrics metrics,
+                CancellationToken cancellationToken)
+        {
+            var distinctTargets = targets
+                .Where(target =>
+                    !string.IsNullOrWhiteSpace(target.Host) &&
+                    target.Port is > 0 and <= 65535)
+                .GroupBy(
+                    target =>
+                        $"{target.Host}:{target.Port}",
+                    StringComparer.OrdinalIgnoreCase)
+                .Select(group => group.First())
+                .ToArray();
+
+            metrics.BeginTargetSet(
+                targets.Select(
+                    target => $"{target.Host}:{target.Port}"));
+            if (distinctTargets.Length == 0)
+                return Array.Empty<QuestAgentInfo>();
 
             using var http = new HttpClient
             {
-                Timeout = TimeSpan.FromMilliseconds(Math.Max(500, timeoutMs))
+                Timeout = TimeSpan.FromMilliseconds(timeoutMs)
             };
+            using var throttler = new SemaphoreSlim(
+                Math.Max(1, maxConcurrency),
+                Math.Max(1, maxConcurrency));
+            var results = new ConcurrentBag<QuestAgentInfo>();
 
-            using var throttler = new SemaphoreSlim(64);
-
-            var tasks = targets.Select(async ip =>
-            {
-                if (cancellationToken.IsCancellationRequested)
-                    return;
-
-                await throttler.WaitAsync();
-
-                try
+            Task[] tasks = distinctTargets
+                .Select(async target =>
                 {
-                    var agent = await ProbeAgentAsync(
-                        http,
-                        ip,
-                        FixedStatusPort,
-                        "DirectScan:18080",
+                    await throttler.WaitAsync(
                         cancellationToken);
+                    try
+                    {
+                        using IDisposable request =
+                            metrics.RequestScope();
+                        QuestAgentInfo? agent =
+                            await ProbeAgentAsync(
+                                http,
+                                target.Host,
+                                target.Port,
+                                source,
+                                cancellationToken);
+                        if (agent != null)
+                            results.Add(agent);
+                    }
+                    catch (OperationCanceledException)
+                        when (cancellationToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine(
+                            $"[Discovery] Probe failed host=" +
+                            $"{target.Host}:{target.Port} " +
+                            $"{ex.GetType().Name}");
+                    }
+                    finally
+                    {
+                        throttler.Release();
+                    }
+                })
+                .ToArray();
 
-                    if (agent != null)
-                        results.Add(agent);
-                }
-                catch
-                {
-                    // 개별 IP 실패는 무시
-                }
-                finally
-                {
-                    throttler.Release();
-                }
-            }).ToList();
-
-            try
-            {
-                await Task.WhenAll(tasks);
-            }
-            catch
-            {
-                // 전체 스캔 중 일부 실패는 무시
-            }
-
-            return results.ToList();
+            await Task.WhenAll(tasks);
+            return results.ToArray();
         }
 
-        private static async Task<QuestAgentInfo> ProbeAgentAsync(
+        private static async Task<QuestAgentInfo?> ProbeAgentAsync(
             HttpClient http,
             string host,
             int port,
             string source,
             CancellationToken cancellationToken)
         {
-            try
-            {
-                if (cancellationToken.IsCancellationRequested)
-                    return null;
+            string url = $"http://{host}:{port}/status";
+            string json = await http.GetStringAsync(
+                url,
+                cancellationToken);
 
-                string url = $"http://{host}:{port}/status";
-                string json = await http.GetStringAsync(url);
-
-                var info = JsonSerializer.Deserialize<QuestAgentInfo>(
+            QuestAgentInfo? info =
+                JsonSerializer.Deserialize<QuestAgentInfo>(
                     json,
                     new JsonSerializerOptions
                     {
                         PropertyNameCaseInsensitive = true
                     });
-
-                if (info == null)
-                    return null;
-
-                // Agent status JSON이 아닌 다른 HTTP 서버가 잡힌 경우 방지
-                bool looksLikeAgent =
-                    !string.IsNullOrWhiteSpace(info.DeviceId) ||
-                    !string.IsNullOrWhiteSpace(info.RtspUrl) ||
-                    !string.IsNullOrWhiteSpace(info.AgentVersion);
-
-                if (!looksLikeAgent)
-                    return null;
-
-                info.Host = host;
-                info.StatusPort = port;
-                info.DiscoverySource = source;
-
-                if (string.IsNullOrWhiteSpace(info.Ip) || info.Ip == "0.0.0.0")
-                    info.Ip = host;
-
-                return info;
-            }
-            catch
-            {
+            if (info == null)
                 return null;
+
+            bool looksLikeAgent =
+                !string.IsNullOrWhiteSpace(info.DeviceId) ||
+                !string.IsNullOrWhiteSpace(info.RtspUrl) ||
+                !string.IsNullOrWhiteSpace(info.AgentVersion);
+            if (!looksLikeAgent)
+                return null;
+
+            info.Host = host;
+            info.StatusPort = port;
+            info.DiscoverySource = source;
+            if (string.IsNullOrWhiteSpace(info.Ip) ||
+                info.Ip == "0.0.0.0")
+            {
+                info.Ip = host;
+            }
+
+            return info;
+        }
+
+        private static void AddDiscovered(
+            Dictionary<string, QuestAgentInfo> found,
+            IEnumerable<QuestAgentInfo> agents,
+            Action<QuestAgentInfo>? onDiscovered)
+        {
+            foreach (QuestAgentInfo agent in agents)
+            {
+                int previousCount = found.Count;
+                AddUnique(found, agent);
+                if (found.Count != previousCount ||
+                    found.Values.Any(existing =>
+                        ReferenceEquals(existing, agent)))
+                {
+                    onDiscovered?.Invoke(agent);
+                }
             }
         }
 
         private static void AddUnique(
             Dictionary<string, QuestAgentInfo> found,
-            QuestAgentInfo agent)
+            QuestAgentInfo? agent)
         {
             if (agent == null)
                 return;
@@ -7286,7 +7922,8 @@ namespace MultiQuest_Management
             if (validId &&
                 found.TryGetValue(
                     baseKey,
-                    out QuestAgentInfo existingIdentity) &&
+                    out QuestAgentInfo? existingIdentity) &&
+                existingIdentity != null &&
                 !string.Equals(
                     existingIdentity.Host,
                     agent.Host,
@@ -7296,11 +7933,14 @@ namespace MultiQuest_Management
                     $"{baseKey}@{agent.Host}:{agent.StatusPort}";
             }
 
-            // mDNS와 DirectScan이 둘 다 잡히면 mDNS 우선
-            if (found.TryGetValue(key, out var existing))
+            if (found.TryGetValue(key, out QuestAgentInfo? existing))
             {
-                if (existing.DiscoverySource?.StartsWith("DirectScan", StringComparison.OrdinalIgnoreCase) == true &&
-                    agent.DiscoverySource?.Equals("mDNS", StringComparison.OrdinalIgnoreCase) == true)
+                if (existing.DiscoverySource?.StartsWith(
+                        "DirectScan",
+                        StringComparison.OrdinalIgnoreCase) == true &&
+                    agent.DiscoverySource?.Equals(
+                        "mDNS",
+                        StringComparison.OrdinalIgnoreCase) == true)
                 {
                     found[key] = agent;
                 }
@@ -7311,91 +7951,17 @@ namespace MultiQuest_Management
             found[key] = agent;
         }
 
-        private static List<string> GetCandidateIps()
-        {
-            var ips = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static string NormalizeHost(QuestAgentInfo agent) =>
+            AgentIdentity.NormalizeHost(
+                agent?.Host ?? agent?.Ip) ?? string.Empty;
 
-            foreach (var localIp in GetLocalPrivateIPv4Addresses())
-            {
-                var parts = localIp.Split('.');
-                if (parts.Length != 4)
-                    continue;
-
-                string prefix = $"{parts[0]}.{parts[1]}.{parts[2]}.";
-
-                for (int i = 2; i <= 254; i++)
-                {
-                    string candidate = prefix + i;
-
-                    if (!candidate.Equals(localIp, StringComparison.OrdinalIgnoreCase))
-                        ips.Add(candidate);
-                }
-            }
-
-            return ips.ToList();
-        }
-
-        private static List<string> GetLocalPrivateIPv4Addresses()
-        {
-            var result = new List<string>();
-
-            try
-            {
-                foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
-                {
-                    if (ni.OperationalStatus != OperationalStatus.Up)
-                        continue;
-
-                    if (ni.NetworkInterfaceType == NetworkInterfaceType.Loopback)
-                        continue;
-
-                    var props = ni.GetIPProperties();
-
-                    // 게이트웨이가 없는 가상 어댑터/VPN은 우선 제외
-                    bool hasGateway = props.GatewayAddresses.Any(g =>
-                        g.Address.AddressFamily == AddressFamily.InterNetwork &&
-                        !IPAddress.IsLoopback(g.Address));
-
-                    if (!hasGateway)
-                        continue;
-
-                    foreach (var ua in props.UnicastAddresses)
-                    {
-                        if (ua.Address.AddressFamily != AddressFamily.InterNetwork)
-                            continue;
-
-                        if (!IsPrivateIPv4(ua.Address))
-                            continue;
-
-                        result.Add(ua.Address.ToString());
-                    }
-                }
-            }
-            catch
-            {
-            }
-
-            return result.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        }
-
-        private static bool IsPrivateIPv4(IPAddress ip)
-        {
-            var b = ip.GetAddressBytes();
-
-            // 10.0.0.0/8
-            if (b[0] == 10)
-                return true;
-
-            // 172.16.0.0/12
-            if (b[0] == 172 && b[1] >= 16 && b[1] <= 31)
-                return true;
-
-            // 192.168.0.0/16
-            if (b[0] == 192 && b[1] == 168)
-                return true;
-
-            return false;
-        }
+        private static List<QuestAgentInfo> Sort(
+            IEnumerable<QuestAgentInfo> agents) =>
+            agents
+                .OrderBy(agent => agent.DeviceId)
+                .ThenBy(agent => agent.Host)
+                .ToArray()
+                .ToList();
     }
 
     // ====================== Device ======================

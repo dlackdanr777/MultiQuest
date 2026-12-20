@@ -1,4 +1,9 @@
 using System.Text.Json;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Text;
+using System.Collections.Concurrent;
 using MultiQuest_Management;
 
 internal static class Program
@@ -28,7 +33,13 @@ internal static class Program
         ("동시 저장 및 16대 교환", ConcurrentSavesAndSixteenDevices),
         ("내보내기 가져오기 이력 유지", ExportImportPreservesHistory),
         ("잘못된 파일과 중복 ID 충돌", InvalidImportIsSafe),
-        ("프로그램 재시작 후 이력 유지", RestartPreservesRegistry)
+        ("프로그램 재시작 후 이력 유지", RestartPreservesRegistry),
+        ("게이트웨이 없는 내부망 주소 후보", GatewaylessAdapterIsIncluded),
+        ("가상 및 비활성 어댑터 배제", VirtualAndDownAdaptersAreExcluded),
+        ("중복 어댑터 주소 탐색 병합", DuplicateAdapterCandidatesAreMerged),
+        ("검색 실패 백오프와 네트워크 초기화", DiscoveryBackoffAndReset),
+        ("등록 발견 중복 요청 병합", RegisteredDiscoveryMergesDuplicateTargets),
+        ("16대 등록 발견 동시성 제한", SixteenRegisteredAgentsStayBounded)
     ];
 
     private static async Task<int> Main()
@@ -578,6 +589,299 @@ internal static class Program
         finally
         {
             Directory.Delete(directory, true);
+        }
+    }
+
+    private static Task GatewaylessAdapterIsIncluded()
+    {
+        IReadOnlyList<string> candidates =
+            AgentNetworkCandidateBuilder.Build(
+            [
+                new AgentNetworkAdapterSnapshot
+                {
+                    Name = "Wi-Fi",
+                    IsUp = true,
+                    Type = NetworkInterfaceType.Wireless80211,
+                    IPv4Address = "192.168.50.20"
+                }
+            ]);
+
+        Require(
+            candidates.Contains("192.168.50.21"),
+            "기본 게이트웨이 없이도 같은 서브넷 Agent 주소를 탐색해야 합니다.");
+        Require(
+            !candidates.Contains("192.168.50.20"),
+            "자신의 주소는 후보에서 제외해야 합니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task VirtualAndDownAdaptersAreExcluded()
+    {
+        IReadOnlyList<string> candidates =
+            AgentNetworkCandidateBuilder.Build(
+            [
+                new AgentNetworkAdapterSnapshot
+                {
+                    Name = "vEthernet Default Switch",
+                    IsUp = true,
+                    Type = NetworkInterfaceType.Ethernet,
+                    IPv4Address = "10.10.10.20"
+                },
+                new AgentNetworkAdapterSnapshot
+                {
+                    Name = "Wi-Fi",
+                    IsUp = false,
+                    Type = NetworkInterfaceType.Wireless80211,
+                    IPv4Address = "192.168.1.20"
+                }
+            ]);
+
+        Require(
+            candidates.Count == 0,
+            "가상 또는 비활성 어댑터 후보가 생성됐습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task DuplicateAdapterCandidatesAreMerged()
+    {
+        IReadOnlyList<string> candidates =
+            AgentNetworkCandidateBuilder.Build(
+            [
+                new AgentNetworkAdapterSnapshot
+                {
+                    Name = "Wi-Fi",
+                    IsUp = true,
+                    Type = NetworkInterfaceType.Wireless80211,
+                    IPv4Address = "192.168.1.20"
+                },
+                new AgentNetworkAdapterSnapshot
+                {
+                    Name = "Ethernet",
+                    IsUp = true,
+                    Type = NetworkInterfaceType.Ethernet,
+                    IPv4Address = "192.168.1.30"
+                }
+            ]);
+
+        Require(
+            candidates.Distinct(
+                StringComparer.OrdinalIgnoreCase).Count() ==
+            candidates.Count,
+            "중복 후보 주소가 병합되지 않았습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task DiscoveryBackoffAndReset()
+    {
+        var backoff = new AgentDiscoveryBackoff(
+            new long[] { 1_000, 5_000 });
+        backoff.RecordFailure("DEVICE-1", 100);
+        Require(
+            !backoff.ShouldAttempt("DEVICE-1", 999),
+            "첫 실패 백오프 전에 재시도됐습니다.");
+        Require(
+            backoff.ShouldAttempt("DEVICE-1", 1_100),
+            "첫 실패 백오프가 끝나도 재시도되지 않았습니다.");
+
+        backoff.RecordFailure("DEVICE-1", 1_100);
+        Require(
+            !backoff.ShouldAttempt("DEVICE-1", 6_099),
+            "두 번째 실패 백오프가 적용되지 않았습니다.");
+        backoff.Reset();
+        Require(
+            backoff.ShouldAttempt("DEVICE-1", 6_099),
+            "네트워크 변경 시 검색 백오프가 초기화되지 않았습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static async Task RegisteredDiscoveryMergesDuplicateTargets()
+    {
+        using var listener =
+            new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        int port =
+            ((IPEndPoint)listener.LocalEndpoint).Port;
+        int requestCount = 0;
+        string deviceId = "A000000000000001";
+
+        Task serverTask = Task.Run(async () =>
+        {
+            using TcpClient client =
+                await listener.AcceptTcpClientAsync();
+            await using NetworkStream stream =
+                client.GetStream();
+            var buffer = new byte[4096];
+            await stream.ReadAsync(buffer);
+            requestCount++;
+
+            string json =
+                "{\"deviceId\":\"" + deviceId +
+                "\",\"model\":\"Quest-Test\"," +
+                "\"rtspUrl\":\"rtsp://127.0.0.1:8554/live/1\"," +
+                "\"agentVersion\":\"test\",\"statusPort\":" +
+                port + "}";
+            byte[] body =
+                Encoding.UTF8.GetBytes(json);
+            byte[] response =
+                Encoding.ASCII.GetBytes(
+                    "HTTP/1.1 200 OK\r\n" +
+                    "Content-Type: application/json\r\n" +
+                    $"Content-Length: {body.Length}\r\n" +
+                    "Connection: close\r\n\r\n");
+            await stream.WriteAsync(response);
+            await stream.WriteAsync(body);
+        });
+
+        var delivered = new List<QuestAgentInfo>();
+        var target = new RegisteredAgentTarget
+        {
+            DeviceId = deviceId,
+            Host = "127.0.0.1",
+            Port = port
+        };
+        IReadOnlyList<QuestAgentInfo> discovered =
+            await AgentMdnsDiscovery.DiscoverAutomaticallyAsync(
+                new[] { target, target },
+                mdnsTimeoutMs: 1,
+                registeredProbeTimeoutMs: 1_000,
+                delivered.Add);
+        await serverTask.WaitAsync(TimeSpan.FromSeconds(2));
+
+        Require(
+            requestCount == 1,
+            "동일 등록 endpoint가 중복 요청됐습니다.");
+        Require(
+            discovered.Count == 1 &&
+            discovered[0].DeviceId == deviceId,
+            "등록 Agent 응답이 병합 결과에 반영되지 않았습니다.");
+        Require(
+            delivered.Count == 1 &&
+            delivered[0].DeviceId == deviceId,
+            "등록 Agent가 전체 검색 종료 전에 전달되지 않았습니다.");
+    }
+
+    private static async Task SixteenRegisteredAgentsStayBounded()
+    {
+        const int deviceCount = 16;
+        var listeners = Enumerable
+            .Range(0, deviceCount)
+            .Select(_ =>
+            {
+                var server =
+                    new TcpListener(IPAddress.Loopback, 0);
+                server.Start();
+                return server;
+            })
+            .ToArray();
+        int activeRequests = 0;
+        int maximumRequests = 0;
+
+        try
+        {
+            Task[] servers = listeners
+                .Select((listener, index) =>
+                    Task.Run(async () =>
+                    {
+                        using TcpClient client =
+                            await listener.AcceptTcpClientAsync();
+                        int active =
+                            Interlocked.Increment(
+                                ref activeRequests);
+                        int observed =
+                            Volatile.Read(ref maximumRequests);
+                        while (active > observed)
+                        {
+                            int previous =
+                                Interlocked.CompareExchange(
+                                    ref maximumRequests,
+                                    active,
+                                    observed);
+                            if (previous == observed)
+                                break;
+
+                            observed = previous;
+                        }
+
+                        try
+                        {
+                            await Task.Delay(50);
+                            await using NetworkStream stream =
+                                client.GetStream();
+                            var readBuffer = new byte[4096];
+                            await stream.ReadAsync(readBuffer);
+                            int port =
+                                ((IPEndPoint)listener
+                                    .LocalEndpoint).Port;
+                            string deviceId =
+                                $"A{index + 1:D15}";
+                            string json =
+                                "{\"deviceId\":\"" + deviceId +
+                                "\",\"model\":\"Quest-Test\"," +
+                                "\"rtspUrl\":\"rtsp://127.0.0.1:" +
+                                "8554/live/1\"," +
+                                "\"agentVersion\":\"test\"," +
+                                "\"statusPort\":" + port + "}";
+                            byte[] body =
+                                Encoding.UTF8.GetBytes(json);
+                            byte[] header =
+                                Encoding.ASCII.GetBytes(
+                                    "HTTP/1.1 200 OK\r\n" +
+                                    "Content-Type: application/json\r\n" +
+                                    $"Content-Length: {body.Length}\r\n" +
+                                    "Connection: close\r\n\r\n");
+                            await stream.WriteAsync(header);
+                            await stream.WriteAsync(body);
+                        }
+                        finally
+                        {
+                            Interlocked.Decrement(
+                                ref activeRequests);
+                        }
+                    }))
+                .ToArray();
+
+            RegisteredAgentTarget[] targets = listeners
+                .Select((listener, index) =>
+                    new RegisteredAgentTarget
+                    {
+                        DeviceId =
+                            $"A{index + 1:D15}",
+                        Host = "127.0.0.1",
+                        Port =
+                            ((IPEndPoint)listener
+                                .LocalEndpoint).Port
+                    })
+                .ToArray();
+            var delivered =
+                new ConcurrentBag<QuestAgentInfo>();
+
+            IReadOnlyList<QuestAgentInfo> discovered =
+                await AgentMdnsDiscovery
+                    .DiscoverAutomaticallyAsync(
+                        targets,
+                        mdnsTimeoutMs: 1,
+                        registeredProbeTimeoutMs: 2_000,
+                        delivered.Add);
+            await Task.WhenAll(servers)
+                .WaitAsync(TimeSpan.FromSeconds(5));
+
+            Require(
+                discovered.Count == deviceCount,
+                $"16대 기대에 대해 {discovered.Count}대만 발견됐습니다.");
+            Require(
+                delivered.Count == deviceCount,
+                "검증된 응답이 UI 전달 경로에 누락됐습니다.");
+            Require(
+                maximumRequests <= 8,
+                $"동시 요청 상한을 넘었습니다: {maximumRequests}");
+            Require(
+                maximumRequests > 1,
+                "16대 요청이 직렬 실행됐습니다.");
+        }
+        finally
+        {
+            foreach (TcpListener listener in listeners)
+                listener.Stop();
         }
     }
 

@@ -1,5 +1,4 @@
 using System;
-using System;
 using System.IO;
 using System.Net.Http;
 using System.Threading;
@@ -107,7 +106,27 @@ namespace MultiQuest_Management
         {
             string edition    = GetLocalEdition();
             string versionUrl = $"{GetEditionBaseUrl()}/version.txt";
-            string remote     = (await _http.GetStringAsync(versionUrl, token)).Trim();
+            StartupTimeline.Record("update-http-request-start");
+            string remote;
+            try
+            {
+                remote =
+                    (await _http.GetStringAsync(versionUrl, token))
+                    .Trim();
+                StartupTimeline.Record("update-http-request-complete");
+            }
+            catch (OperationCanceledException)
+            {
+                StartupTimeline.Record("update-http-request-cancelled");
+                throw;
+            }
+            catch (Exception ex)
+            {
+                StartupTimeline.Record(
+                    "update-http-request-failed",
+                    ex.GetType().Name);
+                throw;
+            }
             string local      = GetLocalVersion();
 
             bool hasUpdate = Version.TryParse(remote, out var rv) &&

@@ -9,24 +9,53 @@ namespace MultiQuest_Management
 {
     public partial class UpdateWindow : Window
     {
+        private const int InitialCheckGraceMilliseconds = 750;
         private readonly CancellationTokenSource _cts = new();
         private string _installerPath = Path.Combine(Path.GetTempPath(), "MultiQuestSetup.exe");
         private bool _updateReady;
         private bool _launched;
         private bool _isClosing;
         private bool _mainWindowOpened;
+        private bool _flowStarted;
 
         private bool IsStopping =>
             _isClosing || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished;
 
         public UpdateWindow()
         {
+            StartupTimeline.Record("update-window-initializecomponent-start");
             InitializeComponent();
+            StartupTimeline.Record("update-window-initializecomponent-complete");
             SkipBtn.Content    = "\uac74\ub108\ub6f0\uae30";
             ActionBtn.Content  = "\uc5c5\ub370\uc774\ud2b8";
             SkipBtn.Visibility = Visibility.Collapsed;
             StatusText.Text   = "\uc5c5\ub370\uc774\ud2b8 \ud655\uc778 \uc911...";
-            Loaded += async (_, _) => await RunUpdateFlowAsync();
+            Loaded += (_, _) => StartupTimeline.Record("update-window-loaded");
+            ContentRendered += OnContentRendered;
+        }
+
+        private async void OnContentRendered(object? sender, EventArgs e)
+        {
+            ContentRendered -= OnContentRendered;
+            StartupTimeline.Record("update-window-content-rendered");
+            _ = StartupTimeline.FlushAsync();
+
+            if (_flowStarted)
+                return;
+
+            _flowStarted = true;
+            try
+            {
+                await RunUpdateFlowAsync();
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine(
+                    $"[UpdateWindow] Unhandled update flow error: " +
+                    $"{ex.GetType().Name}: {ex.Message}");
+                if (!IsStopping)
+                    LaunchMainWindow(closeUpdateWindow: true);
+            }
         }
 
         private async Task RunUpdateFlowAsync()
@@ -37,8 +66,27 @@ namespace MultiQuest_Management
             try
             {
                 SetStatus("\uc5c5\ub370\uc774\ud2b8 \uc11c\ubc84\uc5d0 \uc5f0\uacb0 \uc911...");
-                var (hasUpdate, remoteVer, edition) = await UpdateService.CheckForUpdateAsync(token);
-                if (IsStopping || _launched) return;
+                Task<(bool hasUpdate, string remoteVersion, string edition)>
+                    checkTask = UpdateService.CheckForUpdateAsync(token);
+                Task delayTask = Task.Delay(
+                    InitialCheckGraceMilliseconds,
+                    token);
+                Task completed = await Task.WhenAny(checkTask, delayTask);
+
+                if (completed == delayTask)
+                {
+                    StartupTimeline.Record(
+                        "update-initial-check-grace-elapsed",
+                        $"{InitialCheckGraceMilliseconds}ms");
+                    LaunchMainWindow(closeUpdateWindow: false);
+                }
+
+                (bool hasUpdate, string remoteVer, string edition) =
+                    await checkTask;
+                StartupTimeline.Record("update-http-result-applied");
+                _ = StartupTimeline.FlushAsync();
+                if (IsStopping)
+                    return;
 
                 string localVer = UpdateService.GetLocalVersion();
                 string editionLabel = edition == UpdateService.EditionFull ? "Full" : "Basic";
@@ -48,11 +96,21 @@ namespace MultiQuest_Management
 
                 if (!hasUpdate)
                 {
-                    SetStatus("\ucd5c\uc2e0 \ubc84\uc804\uc785\ub2c8\ub2e4. \uba54\uc778 \ud654\uba74\uc744 \uc2dc\uc791\ud569\ub2c8\ub2e4...");
+                    SetStatus("\ucd5c\uc2e0 \ubc84\uc804\uc785\ub2c8\ub2e4.");
                     SkipBtn.Visibility = Visibility.Collapsed;
-                    await Task.Delay(1000, token);
-                    LaunchMainWindow();
+                    if (!_mainWindowOpened)
+                        LaunchMainWindow(closeUpdateWindow: true);
+                    else
+                        Close();
                     return;
+                }
+
+                if (_mainWindowOpened)
+                {
+                    Visibility = Visibility.Visible;
+                    ShowInTaskbar = true;
+                    Activate();
+                    _ = StartupTimeline.FlushAsync();
                 }
 
                 SetStatus($"\uc0c8 \ubc84\uc804({remoteVer})\uc774 \uc788\uc2b5\ub2c8\ub2e4. \uc5c5\ub370\uc774\ud2b8\ud558\uc2dc\uaca0\uc2b5\ub2c8\uae4c?");
@@ -67,25 +125,24 @@ namespace MultiQuest_Management
             }
             catch (Exception ex)
             {
-                if (IsStopping || _launched) return;
-                SetStatus($"\uc5c5\ub370\uc774\ud2b8 \ud655\uc778 \uc2e4\ud328: {ex.Message}");
-                VersionText.Text = "\ub124\ud2b8\uc6cc\ud06c \uc624\ub958 \u2014 \uba54\uc778 \ud654\uba74\uc744 \uc2dc\uc791\ud569\ub2c8\ub2e4.";
-                SkipBtn.Visibility = Visibility.Visible;
-                try
-                {
-                    await Task.Delay(2000, token);
-                }
-                catch (OperationCanceledException)
-                {
-                    return;
-                }
-                LaunchMainWindow();
+                if (IsStopping) return;
+                StartupTimeline.Record(
+                    "update-check-failed",
+                    ex.GetType().Name);
+                _ = StartupTimeline.FlushAsync();
+                SetStatus("ÏóÖÎç∞Ïù¥Ìä∏ ÌôïÏù∏ÏùÑ Í±¥ÎÑàÎõ∞Í≥† Î©îÏù∏ ÌôîÎ©¥ÏúºÎ°ú ÏßÑÌñâÌï©ÎãàÎã§.");
+                VersionText.Text =
+                    "ÎÑ§Ìä∏ÏõåÌÅ¨ Ïò§Î•òÍ∞Ä ÏûàÏñ¥ Î°úÏª¨ Agent Í∏∞Îä•ÏúºÎ°ú Í≥ÑÏÜç ÏßÑÌñâÌï©ÎãàÎã§.";
+                if (_mainWindowOpened)
+                    Close();
+                else
+                    LaunchMainWindow(closeUpdateWindow: true);
             }
         }
 
         private async void ActionBtn_Click(object sender, RoutedEventArgs e)
         {
-            if (IsStopping || _launched) return;
+            if (IsStopping) return;
 
             if (_updateReady)
             {
@@ -142,10 +199,11 @@ namespace MultiQuest_Management
 
         private void SkipBtn_Click(object sender, RoutedEventArgs e)
         {
-            if (IsStopping || _launched) return;
+            if (IsStopping) return;
+            StartupTimeline.Record("update-skip-click");
             SkipBtn.IsEnabled = false;
             ActionBtn.IsEnabled = false;
-            SetStatus("∏ﬁ¿Œ »≠∏È¿ª Ω√¿€«’¥œ¥Ÿ...");
+            SetStatus("Î©îÏù∏ ÌôîÎ©¥ÏùÑ ÏãúÏûëÌï©ÎãàÎã§...");
 
             try
             {
@@ -153,7 +211,10 @@ namespace MultiQuest_Management
             }
             catch { }
 
-            LaunchMainWindow();
+            if (_mainWindowOpened)
+                Close();
+            else
+                LaunchMainWindow(closeUpdateWindow: true);
         }
 
         private void SetStatus(string msg) => StatusText.Text = msg;
@@ -194,10 +255,11 @@ namespace MultiQuest_Management
             System.Windows.Application.Current.Shutdown();
         }
 
-        private void LaunchMainWindow()
+        private void LaunchMainWindow(bool closeUpdateWindow)
         {
             if (IsStopping || _launched) return;
             _launched = true;
+            StartupTimeline.Record("main-window-init-requested");
 
             /*
              * MainWindow ª˝º∫ ¡ﬂ øπø‹∞° πﬂª˝«œ∏È(LibVLC √ ±‚»≠ Ω«∆– µÓ)
@@ -226,6 +288,7 @@ namespace MultiQuest_Management
                     return;
                 }
                 app.MainWindow = main;
+                StartupTimeline.Record("main-window-show-call");
                 main.Show();
                 if (IsStopping)
                 {
@@ -234,6 +297,7 @@ namespace MultiQuest_Management
                     return;
                 }
                 _mainWindowOpened = true;
+                StartupTimeline.Record("main-window-created-and-shown");
             }
             catch (Exception ex)
             {
@@ -250,7 +314,7 @@ namespace MultiQuest_Management
 
                 _launched = false;
 
-                SetStatus($"∏ﬁ¿Œ »≠∏È Ω««‡ Ω«∆–: {ex.Message}");
+                SetStatus($"Î©îÏù∏ ÌôîÎ©¥ ÏãúÏûë Ïã§Ìå®: {ex.Message}");
                 SkipBtn.Visibility = Visibility.Visible;
                 SkipBtn.IsEnabled = true;
                 SkipBtn.Content = "¥ŸΩ√ Ω√µµ";
@@ -264,12 +328,19 @@ namespace MultiQuest_Management
                 return;
             }
 
-            // MainWindow∞° ¡§ªÛ¿˚¿∏∑Œ «•Ω√µ» µ⁄ø° UpdateWindow∏¶ ¥›Ω¿¥œ¥Ÿ.
             app.ShutdownMode = previousMode == ShutdownMode.OnExplicitShutdown
                 ? ShutdownMode.OnMainWindowClose
                 : previousMode;
 
-            Close();
+            if (closeUpdateWindow)
+            {
+                Close();
+            }
+            else
+            {
+                Visibility = Visibility.Hidden;
+                ShowInTaskbar = false;
+            }
         }
 
         protected override void OnClosing(System.ComponentModel.CancelEventArgs e)

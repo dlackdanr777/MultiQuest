@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Net;
@@ -51,13 +52,25 @@ namespace MultiQuest_Management
                 cancellationToken.ThrowIfCancellationRequested();
                 try
                 {
+                    HashSet<string> eligibleAddresses =
+                        AgentNetworkCandidateBuilder
+                            .SnapshotActiveAdapters()
+                            .Where(adapter =>
+                                !string.IsNullOrWhiteSpace(
+                                    adapter.IPv4Address))
+                            .Select(adapter => adapter.IPv4Address!)
+                            .ToHashSet(
+                                StringComparer.OrdinalIgnoreCase);
                     var adapters = NetworkInterface.GetAllNetworkInterfaces()
                         .Where(nic => nic.OperationalStatus == OperationalStatus.Up &&
                             (nic.NetworkInterfaceType == NetworkInterfaceType.Ethernet ||
                              nic.NetworkInterfaceType == NetworkInterfaceType.Wireless80211) &&
-                            nic.GetIPProperties().GatewayAddresses.Any(gateway =>
-                                gateway.Address.AddressFamily == AddressFamily.InterNetwork &&
-                                !gateway.Address.Equals(IPAddress.Any)))
+                            nic.GetIPProperties().UnicastAddresses.Any(
+                                address =>
+                                    address.Address.AddressFamily ==
+                                        AddressFamily.InterNetwork &&
+                                    eligibleAddresses.Contains(
+                                        address.Address.ToString())))
                         .OrderBy(nic => nic.Speed)
                         .ToArray();
 
