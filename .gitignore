@@ -1,19 +1,30 @@
 
-# MultiQuest local outputs v1
+# Visual Studio and WPF transient files
 .vs/
 obj/
 *.csproj.user
 *.suo
-*.csproj.Backup.tmp
+*.csproj.Backup*.tmp
 *_wpftmp.csproj
+*.wpftmp.csproj
 TestResults/
 Thumbs.db
 .DS_Store
 /MultiQuest-GitCleanup.cmd
+
+# Build-generated outputs. Keep other files under bin visible so newly added
+# external tools and runtime assets are not silently excluded.
 /MultiQuest-Management/bin/**/MultiQuest-Management.dll
 /MultiQuest-Management/bin/**/MultiQuest-Management.exe
 /MultiQuest-Management/bin/**/MultiQuest-Management.pdb
 /MultiQuest-Management/bin/**/MultiQuest-Management.deps.json
 /MultiQuest-Management/bin/**/MultiQuest-Management.runtimeconfig.json
 /MultiQuest-Management/bin/**/MultiQuest-Management.xml
-/MultiQuest-Management/bin/
+/MultiQuest-Management/bin/**/LibVLCSharp.dll
+/MultiQuest-Management/bin/**/LibVLCSharp.WPF.dll
+/MultiQuest-Management/bin/**/System.Reactive.dll
+/MultiQuest-Management/bin/**/Zeroconf.dll
+/MultiQuest-Management/bin/**/libvlc/
+/MultiQuest-Management/bin/**/Images/
+/MultiQuest-Management/bin/**/version.txt
+/MultiQuest-Management/bin/**/edition.txt
