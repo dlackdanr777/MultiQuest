@@ -1,7 +1,7 @@
 {
-  "version": 3,
+  "version": 4,
   "targets": {
-    "net8.0-windows7.0": {
+    "net8.0-windows": {
       "LibVLCSharp/3.10.0": {
         "type": "package",
         "compile": {
@@ -1775,7 +1775,7 @@
     }
   },
   "projectFileDependencyGroups": {
-    "net8.0-windows7.0": [
+    "net8.0-windows": [
       "LibVLCSharp.WPF >= 3.10.0",
       "VideoLAN.LibVLC.Windows >= 3.0.23.1",
       "Zeroconf >= 3.7.16"
@@ -1788,11 +1788,11 @@
   "project": {
     "version": "1.0.0",
     "restore": {
-      "projectUniqueName": "H:\\Job\\WPF\\MultiQuest\\MultiQuest-Management\\MultiQuest-Management.csproj",
+      "projectUniqueName": "E:\\WPF\\MultiQuest\\MultiQuest-Management\\MultiQuest-Management.csproj",
       "projectName": "MultiQuest-Management",
-      "projectPath": "H:\\Job\\WPF\\MultiQuest\\MultiQuest-Management\\MultiQuest-Management.csproj",
+      "projectPath": "E:\\WPF\\MultiQuest\\MultiQuest-Management\\MultiQuest-Management.csproj",
       "packagesPath": "C:\\Users\\muks\\.nuget\\packages\\",
-      "outputPath": "H:\\Job\\WPF\\MultiQuest\\MultiQuest-Management\\obj\\",
+      "outputPath": "E:\\WPF\\MultiQuest\\MultiQuest-Management\\obj\\",
       "projectStyle": "PackageReference",
       "fallbackFolders": [
         "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
@@ -1810,7 +1810,8 @@
         "https://api.nuget.org/v3/index.json": {}
       },
       "frameworks": {
-        "net8.0-windows7.0": {
+        "net8.0-windows": {
+          "framework": "net8.0-windows7.0",
           "targetAlias": "net8.0-windows",
           "projectReferences": {}
         }
@@ -1825,10 +1826,11 @@
         "auditLevel": "low",
         "auditMode": "direct"
       },
-      "SdkAnalysisLevel": "9.0.300"
+      "SdkAnalysisLevel": "10.0.400"
     },
     "frameworks": {
-      "net8.0-windows7.0": {
+      "net8.0-windows": {
+        "framework": "net8.0-windows7.0",
         "targetAlias": "net8.0-windows",
         "dependencies": {
           "LibVLCSharp.WPF": {
@@ -1855,6 +1857,24 @@
         ],
         "assetTargetFallback": true,
         "warn": true,
+        "downloadDependencies": [
+          {
+            "name": "Microsoft.AspNetCore.App.Ref",
+            "version": "[8.0.34, 8.0.34]"
+          },
+          {
+            "name": "Microsoft.NETCore.App.Host.win-x64",
+            "version": "[8.0.34, 8.0.34]"
+          },
+          {
+            "name": "Microsoft.NETCore.App.Ref",
+            "version": "[8.0.34, 8.0.34]"
+          },
+          {
+            "name": "Microsoft.WindowsDesktop.App.Ref",
+            "version": "[8.0.34, 8.0.34]"
+          }
+        ],
         "frameworkReferences": {
           "Microsoft.NETCore.App": {
             "privateAssets": "all"
@@ -1863,7 +1883,7 @@
             "privateAssets": "none"
           }
         },
-        "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\9.0.314/PortableRuntimeIdentifierGraph.json"
+        "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\10.0.404/PortableRuntimeIdentifierGraph.json"
       }
     }
   }

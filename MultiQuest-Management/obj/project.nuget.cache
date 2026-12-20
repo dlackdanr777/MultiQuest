@@ -1,14 +1,18 @@
 {
   "version": 2,
-  "dgSpecHash": "IwfS7VVlP2g=",
+  "dgSpecHash": "3MNLSnAt4Q4=",
   "success": true,
-  "projectFilePath": "H:\\Job\\WPF\\MultiQuest\\MultiQuest-Management\\MultiQuest-Management.csproj",
+  "projectFilePath": "E:\\WPF\\MultiQuest\\MultiQuest-Management\\MultiQuest-Management.csproj",
   "expectedPackageFiles": [
     "C:\\Users\\muks\\.nuget\\packages\\libvlcsharp\\3.10.0\\libvlcsharp.3.10.0.nupkg.sha512",
     "C:\\Users\\muks\\.nuget\\packages\\libvlcsharp.wpf\\3.10.0\\libvlcsharp.wpf.3.10.0.nupkg.sha512",
     "C:\\Users\\muks\\.nuget\\packages\\system.reactive\\5.0.0\\system.reactive.5.0.0.nupkg.sha512",
     "C:\\Users\\muks\\.nuget\\packages\\videolan.libvlc.windows\\3.0.23.1\\videolan.libvlc.windows.3.0.23.1.nupkg.sha512",
-    "C:\\Users\\muks\\.nuget\\packages\\zeroconf\\3.7.16\\zeroconf.3.7.16.nupkg.sha512"
+    "C:\\Users\\muks\\.nuget\\packages\\zeroconf\\3.7.16\\zeroconf.3.7.16.nupkg.sha512",
+    "C:\\Users\\muks\\.nuget\\packages\\microsoft.netcore.app.ref\\8.0.34\\microsoft.netcore.app.ref.8.0.34.nupkg.sha512",
+    "C:\\Users\\muks\\.nuget\\packages\\microsoft.windowsdesktop.app.ref\\8.0.34\\microsoft.windowsdesktop.app.ref.8.0.34.nupkg.sha512",
+    "C:\\Users\\muks\\.nuget\\packages\\microsoft.aspnetcore.app.ref\\8.0.34\\microsoft.aspnetcore.app.ref.8.0.34.nupkg.sha512",
+    "C:\\Users\\muks\\.nuget\\packages\\microsoft.netcore.app.host.win-x64\\8.0.34\\microsoft.netcore.app.host.win-x64.8.0.34.nupkg.sha512"
   ],
   "logs": []
 }

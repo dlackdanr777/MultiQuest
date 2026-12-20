@@ -1,8 +1,9 @@
 {
   "ExpandedNodes": [
     "",
-    "\\MultiQuest-Management"
+    "\\MultiQuest-Management",
+    "\\MultiQuest-Management\\Images"
   ],
-  "SelectedNode": "\\MultiQuest-Management",
+  "SelectedNode": "\\MultiQuest-Management\\Images\\ActivityIcon.png",
   "PreviewInSolutionExplorer": false
 }
