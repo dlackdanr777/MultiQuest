@@ -444,13 +444,16 @@ namespace MultiQuest_Management
                 CurrentDevice.AgentStatusPort > 0
                     ? CurrentDevice.AgentStatusPort
                     : 18080;
+            string queriedHost = CurrentDevice.AgentHost;
+            long sequence =
+                _mainWindow.BeginAgentStatusRequest();
 
             QuestAgentInfo status = null;
 
             try
             {
                 status = await AgentApi.GetStatusFastAsync(
-                    CurrentDevice.AgentHost,
+                    queriedHost,
                     port,
                     _lifetimeCts.Token);
             }
@@ -484,6 +487,16 @@ namespace MultiQuest_Management
 
                         try
                         {
+                            if (!_mainWindow
+                                    .ApplyAgentIdentityStatusFromDeviceWindow(
+                                        CurrentDevice,
+                                        status,
+                                        sequence,
+                                        queriedHost))
+                            {
+                                return;
+                            }
+
                             if (!string.IsNullOrWhiteSpace(
                                     status.RtspUrl) &&
                                 !string.Equals(
@@ -529,12 +542,6 @@ namespace MultiQuest_Management
                                     status.ChargingStatus;
                             }
 
-                            if (!string.IsNullOrWhiteSpace(
-                                    status.DeviceName))
-                            {
-                                CurrentDevice.Name =
-                                    status.DeviceName.Trim();
-                            }
                         }
                         finally
                         {
@@ -1306,6 +1313,20 @@ namespace MultiQuest_Management
             {
                 _isRefreshing = false;
             }
+        }
+
+        private void OpenIdHistory_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            var window =
+                new DeviceIdHistoryWindow(
+                    _mainWindow,
+                    CurrentDevice)
+                {
+                    Owner = this
+                };
+            window.ShowDialog();
         }
 
         private async void StopAppBtn_Click(
@@ -2313,6 +2334,13 @@ namespace MultiQuest_Management
         {
             if (IsClosingOrClosed)
                 return false;
+
+            if (CurrentDevice?.HasIdentityConflict == true)
+            {
+                SafeShowError(
+                    "DeviceId 충돌 상태에서는 원격 명령을 실행하지 않습니다.");
+                return false;
+            }
 
             return Interlocked.CompareExchange(
                        ref _commandInProgress,

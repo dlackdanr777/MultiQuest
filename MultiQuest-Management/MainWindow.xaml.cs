@@ -87,12 +87,20 @@ namespace MultiQuest_Management
         private readonly ConcurrentDictionary<string, DateTime>
             _agentNameRestoreCooldownUtc =
                 new(StringComparer.OrdinalIgnoreCase);
+        private readonly ConcurrentDictionary<string, int>
+            _agentNameRestoreFailures =
+                new(StringComparer.OrdinalIgnoreCase);
+        private readonly ConcurrentDictionary<string, byte>
+            _agentNameRestoreInProgress =
+                new(StringComparer.OrdinalIgnoreCase);
 
         private const int AgentNameRestoreCooldownSeconds = 30;
 
         private LibVLC _rtspLibVlc;
         private RtspQualityManager _rtspQualityManager;
         private readonly CancellationTokenSource _recoveryLifetimeCts = new();
+        private bool _closeAfterRegistryFlush;
+        private long _agentStatusRequestSequence;
 
         // Scrcpy and ADB removed - using RTSP + HTTP Agent only
 
@@ -314,7 +322,10 @@ namespace MultiQuest_Management
         private async Task StartBrainAppAsync(int stage)
         {
             var targetDevices = Devices
-                .Where(device => device != null && !string.IsNullOrWhiteSpace(device.AgentHost))
+                .Where(device =>
+                    device != null &&
+                    !device.HasIdentityConflict &&
+                    !string.IsNullOrWhiteSpace(device.AgentHost))
                 .Take(16)
                 .ToList();
 
@@ -366,7 +377,10 @@ namespace MultiQuest_Management
         // 선택된 stage를 모든 연결 기기에 전달하고 앱 실행
         private async Task StartGardenAppAsync(int stage)
         {            var targetDevices = Devices
-                .Where(device => device != null && !string.IsNullOrWhiteSpace(device.AgentHost))
+                .Where(device =>
+                    device != null &&
+                    !device.HasIdentityConflict &&
+                    !string.IsNullOrWhiteSpace(device.AgentHost))
                 .Take(16)
                 .ToList();
 
@@ -483,11 +497,7 @@ namespace MultiQuest_Management
             DataContext = this;
 
             // 종료 시점 감지 및 진행 중인 복구 작업 취소
-            this.Closing += (_, __) =>
-            {
-                _isShuttingDown = true;
-                _recoveryLifetimeCts.Cancel();
-            };
+            this.Closing += Window_Closing;
 
             // 자동 미러링을 위한 구독
             Devices.CollectionChanged += Devices_CollectionChanged;
@@ -581,34 +591,92 @@ namespace MultiQuest_Management
                 // 1초 타임아웃으로 병렬 조회
                 var tasks = targets.Select(device => Task.Run(async () =>
                 {
+                    long sequence =
+                        Interlocked.Increment(
+                            ref _agentStatusRequestSequence);
+                    string queriedHost = device.AgentHost;
                     var status = await AgentApi.GetStatusFastAsync(
-                        device.AgentHost, device.AgentStatusPort);
-                    return (Ip: device.Ip, Status: status);
+                        queriedHost, device.AgentStatusPort);
+                    return (
+                        Device: device,
+                        QueryHost: queriedHost,
+                        Ip: device.Ip,
+                        Sequence: sequence,
+                        Status: status);
                 }));
 
                 var results = await Task.WhenAll(tasks);
 
                 await Dispatcher.InvokeAsync(() =>
                 {
+                    var duplicateIds = results
+                        .Where(x =>
+                            AgentIdentity.IsValidDeviceId(
+                                x.Status?.DeviceId))
+                        .GroupBy(
+                            x => x.Status.DeviceId,
+                            StringComparer.OrdinalIgnoreCase)
+                        .Where(x =>
+                            x.Select(y => y.QueryHost)
+                                .Distinct(
+                                    StringComparer.OrdinalIgnoreCase)
+                                .Count() > 1)
+                        .ToDictionary(
+                            x => x.Key,
+                            x => true,
+                            StringComparer.OrdinalIgnoreCase);
+
                     foreach (var item in results)
                     {
                         string ip = item.Ip;
                         QuestAgentInfo status = item.Status;
 
-                        // DeviceId 우선, 없으면 IP 폴백
-                        Device d;
-                        if (status != null && !string.IsNullOrWhiteSpace(status.DeviceId))
-                            d = Devices.FirstOrDefault(x =>
-                                string.Equals(x.AgentDeviceId, status.DeviceId, StringComparison.OrdinalIgnoreCase))
-                              ?? Devices.FirstOrDefault(x => x.Ip == ip);
-                        else
-                            d = Devices.FirstOrDefault(x => x.Ip == ip);
+                        if (item.Device
+                                .LastAgentStatusSequence >
+                            item.Sequence)
+                        {
+                            continue;
+                        }
 
-                        if (d == null) continue;
+                        if (status != null &&
+                            AgentIdentity.IsValidDeviceId(
+                                status.DeviceId) &&
+                            duplicateIds.ContainsKey(status.DeviceId))
+                        {
+                            item.Device.IdentityConflictMessage =
+                                $"동일 DeviceId가 여러 주소에서 확인됨: " +
+                                $"{status.DeviceId}";
+                            Debug.WriteLine(
+                                $"[IdentityConflict] duplicate deviceId=" +
+                                $"{status.DeviceId} host={item.QueryHost}");
+                            continue;
+                        }
 
-                        // DeviceId 갱신
-                        if (status != null && !string.IsNullOrWhiteSpace(status.DeviceId))
-                            d.AgentDeviceId = status.DeviceId;
+                        Device d = status == null
+                            ? item.Device
+                            : ResolveDeviceForStatus(
+                                item.Device,
+                                item.QueryHost,
+                                status);
+
+                        if (d == null ||
+                            d.LastAgentStatusSequence >
+                                item.Sequence)
+                        {
+                            continue;
+                        }
+
+                        d.LastAgentStatusSequence = item.Sequence;
+
+                        if (status != null &&
+                            !TryApplyAgentIdentityStatus(
+                                d,
+                                status,
+                                item.QueryHost,
+                                "STATUS_POLL"))
+                        {
+                            continue;
+                        }
 
                         if (status == null)
                         {
@@ -958,9 +1026,8 @@ namespace MultiQuest_Management
             string source =
                 agent.DeviceNameSource?.Trim();
 
-            string[] keys = BuildAgentNameCacheKeys(
-                agent,
-                device);
+            if (!AgentIdentity.IsValidDeviceId(agent.DeviceId))
+                return;
 
             bool explicitlyCustom =
                 string.Equals(
@@ -992,7 +1059,17 @@ namespace MultiQuest_Management
             if (explicitlyCustom || customFromLegacyAgent)
             {
                 device.Name = reportedName;
-                _agentNameRecoveryStore.Put(keys, reportedName);
+                _agentNameRestoreFailures[
+            agent.DeviceId] = 0;
+                _agentNameRecoveryStore.ObserveAgentName(
+                    agent.DeviceId,
+                    reportedName,
+                    agent.DeviceNameRevision,
+                    explicitlyCleared: false,
+                    agent.Serial,
+                    agent.Host,
+                    reason: "AGENT_NAME_OBSERVED",
+                    actor: "Agent");
 
                 Debug.WriteLine(
                     $"[NameRecovery] cache custom name: " +
@@ -1003,18 +1080,39 @@ namespace MultiQuest_Management
 
             string recoveredName = null;
 
-            if (_agentNameRecoveryStore.TryGet(keys, out string cachedName))
+            if (agent.DeviceNameExplicitlyCleared)
+            {
+                _agentNameRecoveryStore.ObserveAgentName(
+                    agent.DeviceId,
+                    string.Empty,
+                    agent.DeviceNameRevision,
+                    explicitlyCleared: true,
+                    agent.Serial,
+                    agent.Host,
+                    reason: "AGENT_EXPLICIT_CLEAR",
+                    actor: "Agent");
+                device.Name = string.IsNullOrWhiteSpace(
+                        device.Name)
+                    ? "ID 초기화됨"
+                    : device.Name;
+                return;
+            }
+
+            if (_agentNameRecoveryStore.TryGetAutoRestoreName(
+                    agent.DeviceId,
+                    currentExplicitlyCleared: false,
+                    out string cachedName))
             {
                 recoveredName = cachedName;
             }
             else if (!string.IsNullOrWhiteSpace(device.Serial) &&
+                     AgentIdentity.IsTrustedSerial(device.Serial) &&
                      _serialNameDic.TryGetValue(
                          device.Serial,
                          out string mappedName) &&
                      !string.IsNullOrWhiteSpace(mappedName))
             {
                 recoveredName = mappedName.Trim();
-                _agentNameRecoveryStore.Put(keys, recoveredName);
             }
 
             if (!string.IsNullOrWhiteSpace(recoveredName))
@@ -1030,7 +1128,9 @@ namespace MultiQuest_Management
                         agent,
                         device,
                         recoveredName,
-                        keys);
+                        BuildAgentNameCacheKeys(
+                            agent,
+                            device));
                 }
 
                 return;
@@ -1136,6 +1236,10 @@ namespace MultiQuest_Management
 
             DateTime now = DateTime.UtcNow;
 
+            string deviceId = agent.DeviceId;
+            if (!AgentIdentity.IsValidDeviceId(deviceId))
+                return;
+
             if (_agentNameRestoreCooldownUtc.TryGetValue(
                     cooldownKey,
                     out DateTime previous) &&
@@ -1147,36 +1251,354 @@ namespace MultiQuest_Management
 
             _agentNameRestoreCooldownUtc[cooldownKey] = now;
 
+            if (_agentNameRestoreFailures.TryGetValue(
+                    deviceId,
+                    out int failureCount) &&
+                failureCount >= 3)
+            {
+                Debug.WriteLine(
+                    $"[NameRecovery] auto restore budget exhausted: " +
+                    $"deviceId={deviceId}");
+                return;
+            }
+
+            if (!_agentNameRestoreInProgress.TryAdd(
+                    deviceId,
+                    0))
+            {
+                return;
+            }
+
             int port =
                 device.AgentStatusPort > 0
                     ? device.AgentStatusPort
                     : 18080;
 
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    bool restored =
-                        await AgentApi.SetDeviceNameAsync(
-                            device.AgentHost,
-                            port,
-                            recoveredName,
-                            CancellationToken.None)
-                        .ConfigureAwait(false);
+            _ = RestoreAgentNameAsync(
+                deviceId,
+                device.AgentHost,
+                port,
+                recoveredName,
+                automaticRestore: true);
+        }
 
-                    Debug.WriteLine(
-                        $"[NameRecovery] restore to Agent: " +
-                        $"host={device.AgentHost}:{port} " +
-                        $"name='{recoveredName}' restored={restored}");
-                }
-                catch (Exception ex)
+        private async Task RestoreAgentNameAsync(
+            string deviceId,
+            string host,
+            int port,
+            string recoveredName,
+            bool automaticRestore)
+        {
+            try
+            {
+                _agentNameRecoveryStore.BeginPendingNameChange(
+                    deviceId,
+                    recoveredName,
+                    automaticRestore
+                        ? "AUTO_RESTORE_AFTER_REINSTALL"
+                        : "MANUAL_HISTORY_RESTORE",
+                    automaticRestore
+                        ? "Auto Restore"
+                        : "Administrator",
+                    automaticRestore);
+
+                bool restored =
+                    await AgentApi.SetDeviceNameAsync(
+                        host,
+                        port,
+                        recoveredName,
+                        _recoveryLifetimeCts.Token)
+                    .ConfigureAwait(false);
+
+                if (!restored)
                 {
-                    Debug.WriteLine(
-                        $"[NameRecovery] restore failed: " +
-                        $"host={device.AgentHost}:{port} " +
-                        $"{ex.GetType().Name}: {ex.Message}");
+                    IncrementAgentNameRestoreFailure(deviceId);
+                    return;
                 }
+
+                QuestAgentInfo verified =
+                    await WaitForAgentNameAsync(
+                        deviceId,
+                        host,
+                        port,
+                        recoveredName,
+                        TimeSpan.FromSeconds(8),
+                        _recoveryLifetimeCts.Token)
+                    .ConfigureAwait(false);
+
+                if (verified == null)
+                {
+                    IncrementAgentNameRestoreFailure(deviceId);
+                    return;
+                }
+
+                AgentRegistrationRecord observed =
+                    _agentNameRecoveryStore.ObserveAgentName(
+                    deviceId,
+                    verified.DeviceName,
+                    verified.DeviceNameRevision,
+                    verified.DeviceNameExplicitlyCleared,
+                    verified.Serial,
+                    verified.Host,
+                    reason: automaticRestore
+                        ? "AUTO_RESTORE_VERIFIED"
+                        : "MANUAL_HISTORY_RESTORE_VERIFIED",
+                    actor: automaticRestore
+                        ? "Auto Restore"
+                        : "Administrator");
+
+                if (!string.Equals(
+                        observed.UserId,
+                        recoveredName,
+                        StringComparison.Ordinal) ||
+                    (verified.DeviceNameRevision > 0 &&
+                     observed.LastAgentRevision >
+                        verified.DeviceNameRevision))
+                {
+                    IncrementAgentNameRestoreFailure(deviceId);
+                    Debug.WriteLine(
+                        $"[NameRecovery] stale verification rejected: " +
+                        $"deviceId={deviceId} expected={recoveredName} " +
+                        $"observed={observed.UserId} " +
+                        $"revision={verified.DeviceNameRevision}");
+                    return;
+                }
+
+                _agentNameRestoreFailures[deviceId] = 0;
+
+                Debug.WriteLine(
+                    $"[NameRecovery] restore verified: " +
+                    $"deviceId={deviceId} host={host}:{port} " +
+                    $"name='{recoveredName}' automatic={automaticRestore}");
+            }
+            catch (OperationCanceledException)
+                when (_recoveryLifetimeCts.IsCancellationRequested)
+            {
+            }
+            catch (Exception ex)
+            {
+                IncrementAgentNameRestoreFailure(deviceId);
+                Debug.WriteLine(
+                    $"[NameRecovery] restore failed: deviceId={deviceId} " +
+                    $"host={host}:{port} " +
+                    $"{ex.GetType().Name}: {ex.Message}");
+            }
+            finally
+            {
+                _agentNameRestoreInProgress.TryRemove(
+                    deviceId,
+                    out _);
+            }
+        }
+
+        private void IncrementAgentNameRestoreFailure(
+            string deviceId)
+        {
+            _agentNameRestoreFailures.AddOrUpdate(
+                deviceId,
+                1,
+                (_, count) => Math.Min(3, count + 1));
+        }
+
+        private static async Task<QuestAgentInfo> WaitForAgentNameAsync(
+            string deviceId,
+            string host,
+            int port,
+            string expectedName,
+            TimeSpan timeout,
+            CancellationToken cancellationToken)
+        {
+            var stopwatch = Stopwatch.StartNew();
+            while (stopwatch.Elapsed < timeout)
+            {
+                QuestAgentInfo status =
+                    await AgentApi.GetStatusFastAsync(
+                        host,
+                        port,
+                        cancellationToken);
+
+                if (status != null &&
+                    string.Equals(
+                        status.DeviceId,
+                        deviceId,
+                        StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(
+                        status.DeviceName?.Trim(),
+                        expectedName,
+                        StringComparison.Ordinal) &&
+                    !status.DeviceNameExplicitlyCleared)
+                {
+                    return status;
+                }
+
+                await Task.Delay(300, cancellationToken);
+            }
+
+            return null;
+        }
+
+        internal AgentNameRecoveryStore AgentRegistry =>
+            _agentNameRecoveryStore;
+
+        internal IReadOnlyList<AgentRegistrationHistoryEntry>
+            GetAgentNameHistory(Device device)
+        {
+            if (device == null)
+                return Array.Empty<
+                    AgentRegistrationHistoryEntry>();
+
+            return _agentNameRecoveryStore.GetHistory(
+                device.AgentDeviceId);
+        }
+
+        internal async Task SetDeviceNameFromAdministratorAsync(
+            Device device,
+            string requestedName,
+            string reason)
+        {
+            if (device == null)
+                throw new ArgumentNullException(nameof(device));
+
+            if (device.HasIdentityConflict)
+                throw new InvalidOperationException(
+                    "DeviceId 충돌 상태에서는 ID 변경 명령을 보낼 수 없습니다.");
+
+            if (!AgentIdentity.IsValidDeviceId(
+                    device.AgentDeviceId) ||
+                string.IsNullOrWhiteSpace(device.AgentHost))
+            {
+                throw new InvalidOperationException(
+                    "확인된 DeviceId가 있는 기기만 ID를 변경할 수 있습니다.");
+            }
+
+            string normalizedName = requestedName?.Trim();
+            bool explicitClear =
+                string.IsNullOrWhiteSpace(normalizedName);
+            int port =
+                device.AgentStatusPort > 0
+                    ? device.AgentStatusPort
+                    : 18080;
+
+            if (!explicitClear)
+            {
+                _agentNameRecoveryStore.BeginPendingNameChange(
+                    device.AgentDeviceId,
+                    normalizedName,
+                    reason,
+                    actor: "Administrator",
+                    automaticRestore: false);
+            }
+
+            bool accepted = explicitClear
+                ? await AgentApi.ClearDeviceNameAsync(
+                        device.AgentHost,
+                        port,
+                        _recoveryLifetimeCts.Token)
+                    .ConfigureAwait(false)
+                : await AgentApi.SetDeviceNameAsync(
+                        device.AgentHost,
+                        port,
+                        normalizedName,
+                        _recoveryLifetimeCts.Token)
+                    .ConfigureAwait(false);
+
+            if (!accepted)
+                throw new IOException("Agent ID 변경 요청이 거절되었습니다.");
+
+            QuestAgentInfo verified = explicitClear
+                ? await WaitForAgentNameClearAsync(
+                        device.AgentDeviceId,
+                        device.AgentHost,
+                        port,
+                        TimeSpan.FromSeconds(8),
+                        _recoveryLifetimeCts.Token)
+                    .ConfigureAwait(false)
+                : await WaitForAgentNameAsync(
+                        device.AgentDeviceId,
+                        device.AgentHost,
+                        port,
+                        normalizedName,
+                        TimeSpan.FromSeconds(8),
+                        _recoveryLifetimeCts.Token)
+                    .ConfigureAwait(false);
+
+            if (verified == null)
+            {
+                throw new TimeoutException(
+                    "Agent 상태에서 ID 변경 완료를 확인하지 못했습니다.");
+            }
+
+            AgentRegistrationRecord observed =
+                _agentNameRecoveryStore.ObserveAgentName(
+                device.AgentDeviceId,
+                verified.DeviceName,
+                verified.DeviceNameRevision,
+                verified.DeviceNameExplicitlyCleared,
+                verified.Serial,
+                verified.Host,
+                reason,
+                actor: "Administrator");
+
+            bool verificationAccepted = explicitClear
+                ? observed.NameExplicitlyCleared
+                : string.Equals(
+                    observed.UserId,
+                    normalizedName,
+                    StringComparison.Ordinal);
+
+            if (verified.DeviceNameRevision > 0 &&
+                observed.LastAgentRevision >
+                    verified.DeviceNameRevision)
+            {
+                verificationAccepted = false;
+            }
+
+            if (!verificationAccepted)
+            {
+                throw new InvalidOperationException(
+                    "더 최신 Agent 이름 변경이 확인되어 요청을 적용하지 않았습니다.");
+            }
+
+            await Dispatcher.InvokeAsync(() =>
+            {
+                device.Name = explicitClear
+                    ? "ID 초기화됨"
+                    : normalizedName;
+                device.IdentityConflictMessage = null;
             });
+        }
+
+        private static async Task<QuestAgentInfo>
+            WaitForAgentNameClearAsync(
+                string deviceId,
+                string host,
+                int port,
+                TimeSpan timeout,
+                CancellationToken cancellationToken)
+        {
+            var stopwatch = Stopwatch.StartNew();
+            while (stopwatch.Elapsed < timeout)
+            {
+                QuestAgentInfo status =
+                    await AgentApi.GetStatusFastAsync(
+                        host,
+                        port,
+                        cancellationToken);
+
+                if (status != null &&
+                    string.Equals(
+                        status.DeviceId,
+                        deviceId,
+                        StringComparison.OrdinalIgnoreCase) &&
+                    status.DeviceNameExplicitlyCleared)
+                {
+                    return status;
+                }
+
+                await Task.Delay(300, cancellationToken);
+            }
+
+            return null;
         }
 
         private void OnChangeSerialName(IReadOnlyDictionary<string, string> serialNameDic)
@@ -2668,6 +3090,7 @@ namespace MultiQuest_Management
             var targetDevices = Devices
                 .Where(device =>
                     device != null &&
+                    !device.HasIdentityConflict &&
                     !string.IsNullOrWhiteSpace(device.AgentHost))
                 .Take(16)
                 .ToList();
@@ -2966,6 +3389,7 @@ namespace MultiQuest_Management
             var targetDevices = Devices
                 .Where(device =>
                     device != null &&
+                    !device.HasIdentityConflict &&
                     !string.IsNullOrWhiteSpace(
                         device.AgentHost))
                 .Take(16)
@@ -3754,6 +4178,7 @@ namespace MultiQuest_Management
                 var agentDevices = Devices
                     .Where(device =>
                         device != null &&
+                        !device.HasIdentityConflict &&
                         !string.IsNullOrWhiteSpace(
                             device.AgentHost))
                     .ToList();
@@ -4068,6 +4493,20 @@ namespace MultiQuest_Management
 
             var activeAgentHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             int activeStreamCount = 0;
+            var conflictingDeviceIds = agents
+                .Where(x =>
+                    AgentIdentity.IsValidDeviceId(
+                        x?.DeviceId))
+                .GroupBy(
+                    x => x.DeviceId,
+                    StringComparer.OrdinalIgnoreCase)
+                .Where(group =>
+                    group.Select(NormalizeAgentHost)
+                        .Distinct(
+                            StringComparer.OrdinalIgnoreCase)
+                        .Count() > 1)
+                .Select(group => group.Key)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
             foreach (var agent in agents)
             {
@@ -4077,13 +4516,49 @@ namespace MultiQuest_Management
 
                 activeAgentHosts.Add(host);
 
+                if (AgentIdentity.IsValidDeviceId(
+                        agent.DeviceId) &&
+                    conflictingDeviceIds.Contains(
+                        agent.DeviceId))
+                {
+                    Device conflicting =
+                        Devices.FirstOrDefault(device =>
+                            string.Equals(
+                                device.AgentDeviceId,
+                                agent.DeviceId,
+                                StringComparison.OrdinalIgnoreCase));
+                    if (conflicting == null)
+                    {
+                        conflicting = new Device
+                        {
+                            AgentDeviceId =
+                                agent.DeviceId,
+                            Ip = host,
+                            Status = "Failed",
+                            Name =
+                                $"ID 충돌 {agent.DeviceId}"
+                        };
+                        Devices.Add(conflicting);
+                    }
+
+                    conflicting.IdentityConflictMessage =
+                        $"동일 DeviceId가 여러 주소에서 발견됨: " +
+                        $"{agent.DeviceId}";
+                    conflicting.AgentHost = null;
+                    try { conflicting.Rtsp?.Stop(); } catch { }
+                    continue;
+                }
+
                 var device = FindDeviceByAgentInfo(agent);
 
                 if (device == null)
                 {
                     device = new Device
                     {
-                        Serial = !string.IsNullOrWhiteSpace(agent.DeviceId) ? agent.DeviceId : host,
+                        Serial = AgentIdentity.IsTrustedSerial(
+                                agent.Serial)
+                            ? agent.Serial.Trim()
+                            : null,
                         Ip = host,
                         Status = "AgentOnly",
                         Name = !string.IsNullOrWhiteSpace(agent.Model) ? agent.Model : host
@@ -4092,12 +4567,23 @@ namespace MultiQuest_Management
                     Devices.Add(device);
                 }
 
-                // DeviceId 저장 (이후 FindDeviceByAgentInfo에서 deviceId로 먼저 지마)
-                if (!string.IsNullOrWhiteSpace(agent.DeviceId))
-                    device.AgentDeviceId = agent.DeviceId;
+                if (!TryApplyAgentIdentityStatus(
+                        device,
+                        agent,
+                        host,
+                        "DISCOVERY"))
+                {
+                    device.IdentityConflictMessage =
+                        device.IdentityConflictMessage ??
+                        "기기 식별 충돌로 상태 적용을 건너뜁니다.";
+                    continue;
+                }
 
-                device.AgentHost = host;
-                device.AgentStatusPort = agent.StatusPort;
+                if (!string.IsNullOrWhiteSpace(agent.Serial) &&
+                    AgentIdentity.IsTrustedSerial(agent.Serial))
+                {
+                    device.Serial = agent.Serial;
+                }
                 device.RtspUrl = agent.RtspUrl;
                 device.BatteryLevel = agent.Battery >= 0 ? agent.Battery : device.BatteryLevel;
                 device.IsCharging = agent.IsCharging;
@@ -4159,7 +4645,7 @@ namespace MultiQuest_Management
             foreach (var agent in agents)
             {
                 string host = NormalizeAgentHost(agent);
-                var device = FindDeviceByAgentHost(host);
+                var device = FindDeviceByAgentInfo(agent);
 
                 bool canStartRtsp =
                     string.Equals(agent.StreamState, "RUNNING", StringComparison.OrdinalIgnoreCase);
@@ -4211,17 +4697,246 @@ namespace MultiQuest_Management
         {
             if (agent == null) return null;
 
-            // 1위: deviceId 일치 (가장 신뢰성 높음)
-            if (!string.IsNullOrWhiteSpace(agent.DeviceId))
+            var snapshots = Devices
+                .Select((device, index) =>
+                    new AgentIdentitySnapshot
+                    {
+                        Key = index.ToString(),
+                        DeviceId = device.AgentDeviceId,
+                        Serial = device.Serial,
+                        Host = device.AgentHost ?? device.Ip,
+                        AllowTemporaryHostPromotion =
+                            device.IsIdentityPending
+                    })
+                .ToArray();
+
+            AgentIdentityMatch match = AgentIdentity.FindMatch(
+                snapshots,
+                new AgentIdentitySnapshot
+                {
+                    DeviceId = agent.DeviceId,
+                    Serial = agent.Serial,
+                    Host = NormalizeAgentHost(agent)
+                });
+
+            if (match.Kind == AgentIdentityMatchKind.Collision)
             {
-                var byId = Devices.FirstOrDefault(d =>
-                    string.Equals(d.AgentDeviceId, agent.DeviceId, StringComparison.OrdinalIgnoreCase));
-                if (byId != null) return byId;
+                Debug.WriteLine(
+                    $"[IdentityConflict] discovery: {match.Message} " +
+                    $"host={NormalizeAgentHost(agent)}");
+                return null;
             }
 
-            // 2위: host/IP 매칭
-            string host = NormalizeAgentHost(agent);
-            return FindDeviceByAgentHost(host);
+            if (match.Snapshot?.Key != null &&
+                int.TryParse(
+                    match.Snapshot.Key,
+                    out int index) &&
+                index >= 0 &&
+                index < Devices.Count)
+            {
+                return Devices[index];
+            }
+
+            return null;
+        }
+
+        private Device ResolveDeviceForStatus(
+            Device queriedDevice,
+            string queriedHost,
+            QuestAgentInfo status)
+        {
+            var snapshots = Devices
+                .Select((device, index) =>
+                    new AgentIdentitySnapshot
+                    {
+                        Key = index.ToString(),
+                        DeviceId = device.AgentDeviceId,
+                        Serial = device.Serial,
+                        Host = device.AgentHost ?? device.Ip,
+                        AllowTemporaryHostPromotion =
+                            device.IsIdentityPending
+                    })
+                .ToArray();
+
+            AgentIdentityMatch match = AgentIdentity.FindMatch(
+                snapshots,
+                new AgentIdentitySnapshot
+                {
+                    DeviceId = status.DeviceId,
+                    Serial = status.Serial,
+                    Host = queriedHost
+                });
+
+            if (match.Kind == AgentIdentityMatchKind.Collision)
+            {
+                queriedDevice.IdentityConflictMessage =
+                    match.Message;
+                return null;
+            }
+
+            Device resolved = null;
+            if (match.Snapshot?.Key != null &&
+                int.TryParse(
+                    match.Snapshot.Key,
+                    out int index) &&
+                index >= 0 &&
+                index < Devices.Count)
+            {
+                resolved = Devices[index];
+            }
+
+            if (resolved != null)
+            {
+                if (!ReferenceEquals(resolved, queriedDevice) &&
+                    AgentIdentity.IsValidDeviceId(
+                        queriedDevice.AgentDeviceId) &&
+                    AgentIdentity.IsValidDeviceId(status.DeviceId) &&
+                    !string.Equals(
+                        queriedDevice.AgentDeviceId,
+                        status.DeviceId,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    queriedDevice.IdentityConflictMessage =
+                        $"주소 {queriedHost}에서 다른 DeviceId " +
+                        $"{status.DeviceId} 응답";
+                    Debug.WriteLine(
+                        $"[Identity] late/swapped response ignored for " +
+                        $"{queriedDevice.Name}; target={status.DeviceId}");
+                }
+
+                return resolved;
+            }
+
+            if (!AgentIdentity.IsValidDeviceId(status.DeviceId))
+            {
+                queriedDevice.IdentityPendingMessage =
+                    $"고유 ID 확인 대기: " +
+                    $"{status.DeviceIdReason ?? status.DeviceIdState}";
+                return AgentIdentity.IsValidDeviceId(
+                    queriedDevice.AgentDeviceId)
+                    ? null
+                    : queriedDevice;
+            }
+
+            if (AgentIdentity.IsValidDeviceId(
+                    queriedDevice.AgentDeviceId) &&
+                !string.Equals(
+                    queriedDevice.AgentDeviceId,
+                    status.DeviceId,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                queriedDevice.IdentityConflictMessage =
+                    $"기존 {queriedDevice.AgentDeviceId}와 응답 " +
+                    $"{status.DeviceId} 불일치";
+                return null;
+            }
+
+            return queriedDevice;
+        }
+
+        private bool TryApplyAgentIdentityStatus(
+            Device device,
+            QuestAgentInfo status,
+            string queriedHost,
+            string source)
+        {
+            if (device == null || status == null)
+                return false;
+
+            if (!AgentIdentity.IsValidDeviceId(status.DeviceId))
+            {
+                if (AgentIdentity.IsValidDeviceId(
+                        device.AgentDeviceId))
+                {
+                    device.IdentityPendingMessage =
+                        $"고유 ID 확인 대기: " +
+                        $"{status.DeviceIdReason ?? status.DeviceIdState}";
+                    return false;
+                }
+
+                device.IdentityConflictMessage = null;
+                device.IdentityPendingMessage =
+                    $"고유 ID 확인 대기: " +
+                    $"{status.DeviceIdReason ?? status.DeviceIdState}";
+                device.AgentHost = queriedHost;
+                device.Ip = queriedHost;
+                if (status.StatusPort > 0)
+                    device.AgentStatusPort = status.StatusPort;
+                return true;
+            }
+
+            if (AgentIdentity.IsValidDeviceId(
+                    device.AgentDeviceId) &&
+                !string.Equals(
+                    device.AgentDeviceId,
+                    status.DeviceId,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                device.IdentityConflictMessage =
+                    $"기존 {device.AgentDeviceId}와 응답 " +
+                    $"{status.DeviceId} 불일치";
+                return false;
+            }
+
+            device.AgentDeviceId = status.DeviceId.Trim();
+            device.IdentityConflictMessage = null;
+            device.IdentityPendingMessage = null;
+            device.AgentHost = queriedHost;
+            if (!string.IsNullOrWhiteSpace(queriedHost))
+                device.Ip = queriedHost;
+            if (status.StatusPort > 0)
+                device.AgentStatusPort = status.StatusPort;
+
+            _agentNameRecoveryStore.ObserveConnection(
+                device.AgentDeviceId,
+                status.Serial,
+                queriedHost,
+                DateTime.UtcNow);
+
+            Debug.WriteLine(
+                $"[Identity] accepted. source={source} " +
+                $"device={device.Name} id={device.AgentDeviceId} " +
+                $"host={queriedHost}");
+            return true;
+        }
+
+        internal bool ApplyAgentIdentityStatusFromDeviceWindow(
+            Device queriedDevice,
+            QuestAgentInfo status,
+            long sequence,
+            string queriedHost)
+        {
+            if (queriedDevice == null || status == null)
+                return false;
+
+            if (queriedDevice.LastAgentStatusSequence > sequence)
+                return false;
+
+            Device resolved =
+                ResolveDeviceForStatus(
+                    queriedDevice,
+                    queriedHost,
+                    status);
+            if (queriedDevice.LastAgentStatusSequence > sequence ||
+                !ReferenceEquals(resolved, queriedDevice) ||
+                !TryApplyAgentIdentityStatus(
+                    queriedDevice,
+                    status,
+                    queriedHost,
+                    "DEVICE_WINDOW"))
+            {
+                return false;
+            }
+
+            queriedDevice.LastAgentStatusSequence = sequence;
+            ApplyResolvedAgentName(status, queriedDevice);
+            return true;
+        }
+
+        internal long BeginAgentStatusRequest()
+        {
+            return Interlocked.Increment(
+                ref _agentStatusRequestSequence);
         }
 
         private static string NormalizeAgentHost(QuestAgentInfo agent)
@@ -4310,6 +5025,42 @@ namespace MultiQuest_Management
 
             try { _rtspQualityManager?.Dispose(); } catch { }
             try { _rtspLibVlc?.Dispose(); } catch { }
+        }
+
+        private async void Window_Closing(
+            object sender,
+            CancelEventArgs e)
+        {
+            if (_closeAfterRegistryFlush)
+                return;
+
+            _isShuttingDown = true;
+            _recoveryLifetimeCts.Cancel();
+            e.Cancel = true;
+            IsEnabled = false;
+
+            try
+            {
+                await _agentNameRecoveryStore
+                    .FlushAsync();
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine(
+                    $"[AgentRegistry] shutdown flush failed: " +
+                    $"{ex.GetType().Name}: {ex.Message}");
+                MessageBox.Show(
+                    "등록 데이터 저장에 실패했습니다.\n" +
+                    "마지막 정상 백업은 유지되며 프로그램을 종료합니다.",
+                    "등록 데이터 저장 오류",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
+            finally
+            {
+                _closeAfterRegistryFlush = true;
+                Close();
+            }
         }
 
         // ================== Window 제어 버튼 이벤트 핸들러 ==================
@@ -5122,6 +5873,14 @@ namespace MultiQuest_Management
         {
             if ((sender as Button)?.CommandParameter is not Device device)
                 return;
+
+            if (device.HasIdentityConflict)
+            {
+                MessageBox.Show(
+                    "DeviceId 충돌 상태입니다. 다른 기기의 응답으로 " +
+                    "복구 명령을 보내지 않습니다.");
+                return;
+            }
 
             string host = !string.IsNullOrWhiteSpace(device.AgentHost)
                 ? device.AgentHost
@@ -5972,7 +6731,10 @@ namespace MultiQuest_Management
             if (scene < 0 || scene > PaintBattleScene) return;
 
             var targetDevices = Devices
-                .Where(device => device != null && !string.IsNullOrWhiteSpace(device.AgentHost))
+                .Where(device =>
+                    device != null &&
+                    !device.HasIdentityConflict &&
+                    !string.IsNullOrWhiteSpace(device.AgentHost))
                 .Take(16)
                 .ToList();
 
@@ -6105,6 +6867,7 @@ namespace MultiQuest_Management
             var targetDevices = Devices
                 .Where(device =>
                     device != null &&
+                    !device.HasIdentityConflict &&
                     !string.IsNullOrWhiteSpace(
                         device.AgentHost))
                 .Take(16)
@@ -6149,7 +6912,10 @@ namespace MultiQuest_Management
 
         private void OpenSettings_Click(object sender, RoutedEventArgs e)
         {
-            var settingsWin = new SettingWindow(SettingsService.Instance, Devices);
+            var settingsWin = new SettingWindow(
+                this,
+                SettingsService.Instance,
+                Devices);
             settingsWin.Owner = this;
             settingsWin.ShowDialog();
         }
@@ -6175,7 +6941,11 @@ namespace MultiQuest_Management
         {
             PlayClickSound();
 
-            var connected = Devices.Where(d => d.Status == "Connected").ToList();
+            var connected = Devices
+                .Where(d =>
+                    d.Status == "Connected" &&
+                    !d.HasIdentityConflict)
+                .ToList();
             if (connected.Count == 0) { ShowMsg("연결된 기기가 없습니다."); return; }
 
             const string resetAppPkg = "com.StoryWing.ResetRoomDataApp";
@@ -6220,189 +6990,6 @@ namespace MultiQuest_Management
             => throw new NotImplementedException();
     }
 
-    internal sealed class AgentNameRecoveryStore
-    {
-        private readonly object _lock = new();
-        private readonly string _filePath;
-        private readonly Dictionary<string, string> _names;
-
-        private AgentNameRecoveryStore(
-            string filePath,
-            Dictionary<string, string> names)
-        {
-            _filePath = filePath;
-            _names = names ??
-                new Dictionary<string, string>(
-                    StringComparer.OrdinalIgnoreCase);
-        }
-
-        public static AgentNameRecoveryStore Load()
-        {
-            string directory = Path.Combine(
-                Environment.GetFolderPath(
-                    Environment.SpecialFolder.LocalApplicationData),
-                "MultiQuest Management");
-
-            string filePath = Path.Combine(
-                directory,
-                "agent-name-cache.json");
-
-            try
-            {
-                Directory.CreateDirectory(directory);
-
-                if (File.Exists(filePath))
-                {
-                    string json = File.ReadAllText(filePath);
-                    var loaded = JsonSerializer.Deserialize<
-                        Dictionary<string, string>>(json);
-
-                    if (loaded != null)
-                    {
-                        return new AgentNameRecoveryStore(
-                            filePath,
-                            new Dictionary<string, string>(
-                                loaded,
-                                StringComparer.OrdinalIgnoreCase));
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine(
-                    $"[NameRecovery] cache load failed: {ex.Message}");
-            }
-
-            return new AgentNameRecoveryStore(
-                filePath,
-                new Dictionary<string, string>(
-                    StringComparer.OrdinalIgnoreCase));
-        }
-
-        public bool TryGet(
-            IEnumerable<string> keys,
-            out string name)
-        {
-            name = null;
-
-            if (keys == null)
-                return false;
-
-            lock (_lock)
-            {
-                foreach (string rawKey in keys)
-                {
-                    string key = rawKey?.Trim();
-                    if (string.IsNullOrWhiteSpace(key))
-                        continue;
-
-                    if (_names.TryGetValue(key, out string value) &&
-                        !string.IsNullOrWhiteSpace(value))
-                    {
-                        name = value.Trim();
-                        return true;
-                    }
-                }
-            }
-
-            return false;
-        }
-
-        public void Put(
-            IEnumerable<string> keys,
-            string name)
-        {
-            string normalizedName = NormalizeName(name);
-            if (string.IsNullOrWhiteSpace(normalizedName) ||
-                keys == null)
-            {
-                return;
-            }
-
-            bool changed = false;
-
-            lock (_lock)
-            {
-                foreach (string rawKey in keys)
-                {
-                    string key = rawKey?.Trim();
-                    if (string.IsNullOrWhiteSpace(key))
-                        continue;
-
-                    if (!_names.TryGetValue(key, out string oldName) ||
-                        !string.Equals(
-                            oldName,
-                            normalizedName,
-                            StringComparison.Ordinal))
-                    {
-                        _names[key] = normalizedName;
-                        changed = true;
-                    }
-                }
-
-                if (changed)
-                {
-                    SaveLocked();
-                }
-            }
-        }
-
-        private void SaveLocked()
-        {
-            try
-            {
-                string directory = Path.GetDirectoryName(_filePath);
-                if (!string.IsNullOrWhiteSpace(directory))
-                    Directory.CreateDirectory(directory);
-
-                string tempPath = _filePath + ".tmp";
-                string json = JsonSerializer.Serialize(
-                    _names,
-                    new JsonSerializerOptions
-                    {
-                        WriteIndented = true
-                    });
-
-                File.WriteAllText(tempPath, json);
-
-                if (File.Exists(_filePath))
-                {
-                    File.Copy(
-                        tempPath,
-                        _filePath,
-                        overwrite: true);
-                    File.Delete(tempPath);
-                }
-                else
-                {
-                    File.Move(tempPath, _filePath);
-                }
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine(
-                    $"[NameRecovery] cache save failed: {ex.Message}");
-            }
-        }
-
-        private static string NormalizeName(string value)
-        {
-            if (string.IsNullOrWhiteSpace(value))
-                return null;
-
-            string normalized = new string(
-                value
-                    .Trim()
-                    .Where(ch => !char.IsControl(ch))
-                    .Take(64)
-                    .ToArray());
-
-            return string.IsNullOrWhiteSpace(normalized)
-                ? null
-                : normalized;
-        }
-    }
-
     // ====================== Quest Agent Info ======================
     public sealed class QuestAgentInfo
     {
@@ -6415,6 +7002,11 @@ namespace MultiQuest_Management
         public string DeviceName { get; set; }  // Quest Agent가 설정한 고유 식별 이름
         public string DeviceNameSource { get; set; } // custom / generated
         public long DeviceNameUpdatedAtMs { get; set; }
+        public long DeviceNameRevision { get; set; }
+        public bool DeviceNameExplicitlyCleared { get; set; }
+        public bool DeviceIdAvailable { get; set; }
+        public string DeviceIdState { get; set; }
+        public string DeviceIdReason { get; set; }
 
         public int RtspPort { get; set; }
         public string RtspUrl { get; set; }
@@ -6684,9 +7276,25 @@ namespace MultiQuest_Management
             if (agent == null)
                 return;
 
-            string key = !string.IsNullOrWhiteSpace(agent.DeviceId)
+            bool validId = AgentIdentity.IsValidDeviceId(
+                agent.DeviceId);
+            string baseKey = validId
                 ? agent.DeviceId
                 : $"{agent.Host}:{agent.StatusPort}";
+            string key = baseKey;
+
+            if (validId &&
+                found.TryGetValue(
+                    baseKey,
+                    out QuestAgentInfo existingIdentity) &&
+                !string.Equals(
+                    existingIdentity.Host,
+                    agent.Host,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                key =
+                    $"{baseKey}@{agent.Host}:{agent.StatusPort}";
+            }
 
             // mDNS와 DirectScan이 둘 다 잡히면 mDNS 우선
             if (found.TryGetValue(key, out var existing))
@@ -6806,6 +7414,9 @@ namespace MultiQuest_Management
         private bool _isCharging;
         private string _chargingStatus;
         private string _streamState;
+        private string _identityConflictMessage;
+        private string _identityPendingMessage;
+        internal long LastAgentStatusSequence;
 
         // Agent encodedFrameCount 정체 감지용
         internal long LastKnownEncodedFrameCount = -1;
@@ -6965,6 +7576,49 @@ namespace MultiQuest_Management
             }
         }
 
+        public string IdentityConflictMessage
+        {
+            get => _identityConflictMessage;
+            set
+            {
+                if (_identityConflictMessage != value)
+                {
+                    _identityConflictMessage = value;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(HasIdentityConflict));
+                    OnPropertyChanged(nameof(HasIdentityNotice));
+                    OnPropertyChanged(nameof(ConnectionStatusText));
+                    OnPropertyChanged(nameof(StatusIndicatorColor));
+                }
+            }
+        }
+
+        public bool HasIdentityConflict =>
+            !string.IsNullOrWhiteSpace(_identityConflictMessage);
+
+        public string IdentityPendingMessage
+        {
+            get => _identityPendingMessage;
+            set
+            {
+                if (_identityPendingMessage != value)
+                {
+                    _identityPendingMessage = value;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(IsIdentityPending));
+                    OnPropertyChanged(nameof(HasIdentityNotice));
+                    OnPropertyChanged(nameof(ConnectionStatusText));
+                    OnPropertyChanged(nameof(StatusIndicatorColor));
+                }
+            }
+        }
+
+        public bool IsIdentityPending =>
+            !string.IsNullOrWhiteSpace(_identityPendingMessage);
+
+        public bool HasIdentityNotice =>
+            HasIdentityConflict || IsIdentityPending;
+
         public string StreamStateText
         {
             get
@@ -7011,7 +7665,11 @@ namespace MultiQuest_Management
             (string.Equals(Status, "AgentOnly", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(AgentHost));
 
         /// <summary>타일 상단 상태 표시 텍스트</summary>
-        public string ConnectionStatusText => Status switch
+        public string ConnectionStatusText => HasIdentityConflict
+            ? "ID 충돌 확인 필요"
+            : IsIdentityPending
+                ? "고유 ID 확인 대기"
+                : Status switch
         {
             "Connected" => null,          // 정상: 별도 표시 없음
             "AgentOnly" => null,
@@ -7022,7 +7680,11 @@ namespace MultiQuest_Management
         };
 
         /// <summary>타일 상태 표시점 색상</summary>
-        public string StatusIndicatorColor => Status switch
+        public string StatusIndicatorColor => HasIdentityConflict
+            ? "#FFB74D"
+            : IsIdentityPending
+                ? "#FFD700"
+                : Status switch
         {
             "Connected" => "#3CE48C",   // 초록
             "AgentOnly" => "#3CE48C",   // 초록

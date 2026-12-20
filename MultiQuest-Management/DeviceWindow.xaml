@@ -275,6 +275,12 @@
                                 VerticalAlignment="Center"
                                 Click="RefreshTile_Click"
                                 CommandParameter="{Binding}"/>
+                        <Button Content="ID 이력"
+                                Style="{StaticResource NeonMini}"
+                                Margin="6,0,0,0"
+                                VerticalAlignment="Center"
+                                Click="OpenIdHistory_Click"
+                                CommandParameter="{Binding}"/>
                     </StackPanel>
                 </Grid>
 

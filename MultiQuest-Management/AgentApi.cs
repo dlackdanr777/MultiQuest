@@ -306,7 +306,8 @@ namespace MultiQuest_Management
                 "/command/setDeviceName",
                 new
                 {
-                    deviceName = deviceName.Trim()
+                    deviceName = deviceName.Trim(),
+                    explicitClear = false
                 },
                 CommandTimeout,
                 cancellationToken);
@@ -325,6 +326,39 @@ namespace MultiQuest_Management
                     deviceName,
                     cancellationToken)
                 .ConfigureAwait(false);
+
+            return reply.IsAcceptedSuccess;
+        }
+
+        public static Task<AgentCommandReply> ClearDeviceNameDetailedAsync(
+            string host,
+            int port,
+            CancellationToken cancellationToken = default)
+        {
+            return SendCommandAsync(
+                host,
+                port,
+                "/command/setDeviceName",
+                new
+                {
+                    deviceName = string.Empty,
+                    explicitClear = true
+                },
+                CommandTimeout,
+                cancellationToken);
+        }
+
+        public static async Task<bool> ClearDeviceNameAsync(
+            string host,
+            int port,
+            CancellationToken cancellationToken = default)
+        {
+            AgentCommandReply reply =
+                await ClearDeviceNameDetailedAsync(
+                        host,
+                        port,
+                        cancellationToken)
+                    .ConfigureAwait(false);
 
             return reply.IsAcceptedSuccess;
         }

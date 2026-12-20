@@ -1,5 +1,9 @@
 ﻿using System.Collections.ObjectModel;
+using System;
+using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Forms;
 
 using MessageBox = System.Windows.MessageBox;
 
@@ -9,11 +13,16 @@ namespace MultiQuest_Management
     {
         private readonly SettingsService _service;
         private readonly ObservableCollection<Device> _devices;
+        private readonly MainWindow _mainWindow;
         public SettingsViewModel VM { get; }
 
-        public SettingWindow(SettingsService service, ObservableCollection<Device> devices)
+        public SettingWindow(
+            MainWindow mainWindow,
+            SettingsService service,
+            ObservableCollection<Device> devices)
         {
             InitializeComponent();
+            _mainWindow = mainWindow;
             _service = service;
             _devices = devices;
             VM = new SettingsViewModel(service, devices);
@@ -32,16 +41,80 @@ namespace MultiQuest_Management
             if (result == MessageBoxResult.Yes)
                 VM.ClearAll();
         }
-        private void Save_Click(object sender, RoutedEventArgs e)
+        private async void Save_Click(object sender, RoutedEventArgs e)
         {
             if (!VM.ValidateNoDuplicateKeys())
             {
                 MessageBox.Show("중복 키가 있습니다.", "검증 오류", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
+
+            var requestedNameBySerial = VM.Items
+                .Where(x =>
+                    !string.IsNullOrWhiteSpace(x.Key))
+                .ToDictionary(
+                    x => x.Key.Trim(),
+                    x => x.Value?.Trim() ?? string.Empty,
+                    StringComparer.Ordinal);
+
+            var pendingAgentChanges = _devices
+                .Where(device =>
+                    AgentIdentity.IsTrustedSerial(
+                        device.Serial) &&
+                    AgentIdentity.IsValidDeviceId(
+                        device.AgentDeviceId) &&
+                    requestedNameBySerial.TryGetValue(
+                        device.Serial,
+                        out _))
+                .Select(device =>
+                {
+                    AgentRegistrationRecord? record =
+                        _mainWindow.AgentRegistry.Find(
+                            device.AgentDeviceId);
+                    string verifiedName =
+                        record?.UserId ??
+                        record?.LastGoodUserId ??
+                        string.Empty;
+                    string requestedName =
+                        requestedNameBySerial[device.Serial];
+
+                    return (
+                        Device: device,
+                        RequestedName: requestedName,
+                        VerifiedName: verifiedName);
+                })
+                .Where(x =>
+                    !string.Equals(
+                        x.VerifiedName,
+                        x.RequestedName,
+                        StringComparison.Ordinal))
+                .ToArray();
+
             _service.ReplaceAll(VM.Items);
             _service.Save();
-            MessageBox.Show("저장되었습니다.");
+
+            try
+            {
+                foreach (var change in pendingAgentChanges)
+                {
+                    await _mainWindow
+                        .SetDeviceNameFromAdministratorAsync(
+                            change.Device,
+                            change.RequestedName,
+                            "SETTINGS_SAVE");
+                }
+
+                MessageBox.Show("저장 및 Agent 반영을 완료했습니다.");
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    $"설정 파일은 저장되었지만 Agent ID 반영에 실패했습니다.\n" +
+                    ex.Message,
+                    "ID 반영 오류",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
         }
         private void Close_Click(object sender, RoutedEventArgs e) => Close();
 
@@ -50,5 +123,129 @@ namespace MultiQuest_Management
 
         // “시리얼 목록 새로고침” 버튼
         private void RefreshSerials_Click(object sender, RoutedEventArgs e) => VM.RefreshSerials();
+
+        private async void ExportRegistry_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            using var dialog = new SaveFileDialog
+            {
+                Filter = "MultiQuest 등록 파일 (*.json)|*.json",
+                FileName =
+                    $"multiquest-registry-{DateTime.UtcNow:yyyyMMdd-HHmmss}.json",
+                OverwritePrompt = true
+            };
+
+            if (dialog.ShowDialog() !=
+                    System.Windows.Forms.DialogResult.OK)
+            {
+                return;
+            }
+
+            try
+            {
+                await _mainWindow.AgentRegistry
+                    .ExportAsync(dialog.FileName);
+                MessageBox.Show(
+                    "기기 등록 정보와 변경 이력을 내보냈습니다.");
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    $"내보내기에 실패했습니다.\n{ex.Message}",
+                    "내보내기 오류",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+        }
+
+        private async void ImportRegistry_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            using var dialog = new OpenFileDialog
+            {
+                Filter = "MultiQuest 등록 파일 (*.json)|*.json",
+                Multiselect = false,
+                CheckFileExists = true
+            };
+
+            if (dialog.ShowDialog() !=
+                    System.Windows.Forms.DialogResult.OK)
+            {
+                return;
+            }
+
+            try
+            {
+                AgentRegistrationImportPreview preview =
+                    await _mainWindow.AgentRegistry
+                        .PreviewImportAsync(dialog.FileName);
+
+                string summary =
+                    $"신규 등록: {preview.NewRegistrations}\n" +
+                    $"기존 일치: {preview.ExistingMatches}\n" +
+                    $"이름/등록 충돌: {preview.NameConflicts}\n" +
+                    $"고유 ID 중복: {preview.DeviceIdConflicts}\n" +
+                    $"잘못된 데이터: {preview.InvalidEntries}\n" +
+                    $"변경 이력: {preview.IncomingHistoryEntries}\n\n" +
+                    "신규 유효 항목만 추가하며 기존 충돌 데이터는 변경하지 않습니다.";
+
+                if (MessageBox.Show(
+                        summary,
+                        "등록 정보 가져오기",
+                        MessageBoxButton.OKCancel,
+                        MessageBoxImage.Information) !=
+                    MessageBoxResult.OK)
+                {
+                    return;
+                }
+
+                await _mainWindow.AgentRegistry
+                    .ImportAsync(dialog.FileName);
+                MessageBox.Show(
+                    "가져오기를 완료했습니다. 기존 충돌 항목은 유지했습니다.");
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    $"가져오기에 실패했습니다. 기존 등록은 유지됩니다.\n" +
+                    ex.Message,
+                    "가져오기 오류",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+        }
+
+        private async void RestoreRegistryBackup_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (MessageBox.Show(
+                    "최근 정상 등록 백업으로 복원하시겠습니까?\n" +
+                    "현재 정상 데이터는 복원 전에 자동 백업됩니다.",
+                    "백업 복원",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning) !=
+                MessageBoxResult.Yes)
+            {
+                return;
+            }
+
+            try
+            {
+                await _mainWindow.AgentRegistry
+                    .RestoreLatestBackupAsync();
+                MessageBox.Show("최근 정상 백업을 복원했습니다.");
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    $"백업 복원에 실패했습니다.\n{ex.Message}",
+                    "백업 오류",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+        }
     }
 }

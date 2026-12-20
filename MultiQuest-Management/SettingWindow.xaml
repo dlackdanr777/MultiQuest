@@ -22,10 +22,13 @@
         </Grid.RowDefinitions>
 
         <!-- 상단 바: 시리얼 목록 동기화/자동 추가 -->
-        <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,8">
+        <WrapPanel Grid.Row="0" HorizontalAlignment="Right" Margin="0,0,0,8">
             <Button Content="시리얼 새로고침" Width="120" Margin="0,0,6,0" Click="RefreshSerials_Click"/>
-            <Button Content="연결된 시리얼로 행 추가" Width="160" Click="AddFromDevices_Click"/>
-        </StackPanel>
+            <Button Content="연결된 시리얼로 행 추가" Width="160" Margin="0,0,6,0" Click="AddFromDevices_Click"/>
+            <Button Content="등록 내보내기" Width="110" Margin="0,0,6,6" Click="ExportRegistry_Click"/>
+            <Button Content="등록 가져오기" Width="110" Margin="0,0,6,6" Click="ImportRegistry_Click"/>
+            <Button Content="최근 백업 복원" Width="110" Margin="0,0,0,6" Click="RestoreRegistryBackup_Click"/>
+        </WrapPanel>
 
         <!-- 설정 표 -->
         <DataGrid x:Name="GridSettings" Grid.Row="1"

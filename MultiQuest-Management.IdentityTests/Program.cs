@@ -1,0 +1,636 @@
+using System.Text.Json;
+using MultiQuest_Management;
+
+internal static class Program
+{
+    private static readonly List<(string Name, Func<Task> Run)> Tests =
+    [
+        ("기존 정상 DeviceId 유효성", ExistingDeviceIdIsValid),
+        ("null 공백 unknown ID 거절", InvalidDeviceIdsAreRejected),
+        ("unknown 공통 ID 등록 방지", LegacyUnknownIdIsRejected),
+        ("신뢰 불가 Serial 배제", UntrustedSerialIsRejected),
+        ("동일 기기 IP 변경", SameIdFollowsIpChange),
+        ("서로 다른 DeviceId IP 교환", DifferentIdsExchangeIps),
+        ("같은 IP 다른 유효 ID 미병합", SameIpDoesNotMergeDifferentIds),
+        ("임시 ID 대기에서 유효 ID 승격", TemporaryIdentityPromotesToValidId),
+        ("동일 DeviceId 충돌 감지", DuplicateDeviceIdIsCollision),
+        ("이전 IP 응답 늦은 도착", LateResponseDoesNotMergeByIp),
+        ("첫 등록과 연속 변경 이력", FirstAndSequentialNameChanges),
+        ("반복 동일 값 무이력", RepeatedNameHasNoHistory),
+        ("빈 기본값이 마지막 정상 ID 미삭제", InvalidNamePreservesLastGood),
+        ("자동 복원 변경 이력", AutoRestoreCreatesHistory),
+        ("명시적 초기화 보존", ExplicitClearPreventsRestore),
+        ("과거 ID 수동 복원 이력", ManualHistoryRestoreCreatesHistory),
+        ("Agent revision 오래된 응답 차단", StaleRevisionDoesNotOverwrite),
+        ("revision 없는 구버전 덮어쓰기 차단", UnrevisionedLegacyDoesNotOverwrite),
+        ("legacy cache 마이그레이션", LegacyCacheMigrates),
+        ("손상 JSON 백업 복구", CorruptMainFileRestoresBackup),
+        ("동시 저장 및 16대 교환", ConcurrentSavesAndSixteenDevices),
+        ("내보내기 가져오기 이력 유지", ExportImportPreservesHistory),
+        ("잘못된 파일과 중복 ID 충돌", InvalidImportIsSafe),
+        ("프로그램 재시작 후 이력 유지", RestartPreservesRegistry)
+    ];
+
+    private static async Task<int> Main()
+    {
+        int failures = 0;
+        foreach ((string name, Func<Task> run) in Tests)
+        {
+            try
+            {
+                await run();
+                Console.WriteLine($"PASS {name}");
+            }
+            catch (Exception ex)
+            {
+                failures++;
+                Console.Error.WriteLine(
+                    $"FAIL {name}: {ex.GetType().Name}: {ex.Message}");
+            }
+        }
+
+        Console.WriteLine(
+            $"RESULT total={Tests.Count} passed={Tests.Count - failures} failed={failures}");
+        return failures == 0 ? 0 : 1;
+    }
+
+    private static Task ExistingDeviceIdIsValid()
+    {
+        Require(
+            AgentIdentity.IsValidDeviceId("ABCDEF0123456789"),
+            "16자리 기존 해시 ID는 유효해야 합니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task InvalidDeviceIdsAreRejected()
+    {
+        string?[] invalid = [null, string.Empty, " ", "unknown", "1234"];
+        foreach (string? value in invalid)
+            Require(!AgentIdentity.IsValidDeviceId(value), value);
+        return Task.CompletedTask;
+    }
+
+    private static Task LegacyUnknownIdIsRejected()
+    {
+        Require(
+            !AgentIdentity.IsValidDeviceId(
+                AgentIdentity.LegacyUnknownDeviceId),
+            "unknown 기반 공통 ID는 유효하지 않아야 합니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task UntrustedSerialIsRejected()
+    {
+        string?[] invalid =
+            [null, string.Empty, "UNKNOWN", "UnknownSerial", "N/A", "192.168.0.20", "x"];
+        foreach (string? value in invalid)
+            Require(!AgentIdentity.IsTrustedSerial(value), value);
+        return Task.CompletedTask;
+    }
+
+    private static Task SameIdFollowsIpChange()
+    {
+        AgentIdentityMatch match = AgentIdentity.FindMatch(
+            [Snapshot("A", Id(1), "192.168.0.11")],
+            Snapshot("new", Id(1), "192.168.0.55"));
+        Require(
+            match.Kind == AgentIdentityMatchKind.DeviceId,
+            "동일 ID는 새 IP와 연결되어야 합니다.");
+        Require(match.Snapshot?.Key == "A", match.Message);
+        return Task.CompletedTask;
+    }
+
+    private static Task DifferentIdsExchangeIps()
+    {
+        AgentIdentitySnapshot[] registered =
+        [
+            Snapshot("A", Id(1), "192.168.0.11"),
+            Snapshot("B", Id(2), "192.168.0.12")
+        ];
+
+        AgentIdentityMatch nowA = AgentIdentity.FindMatch(
+            registered,
+            Snapshot("new", Id(1), "192.168.0.12"));
+        AgentIdentityMatch nowB = AgentIdentity.FindMatch(
+            registered,
+            Snapshot("new", Id(2), "192.168.0.11"));
+
+        Require(nowA.Snapshot?.Key == "A", "IP가 바뀌어도 A는 A여야 합니다.");
+        Require(nowB.Snapshot?.Key == "B", "IP가 바뀌어도 B는 B여야 합니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task SameIpDoesNotMergeDifferentIds()
+    {
+        AgentIdentityMatch match = AgentIdentity.FindMatch(
+            [Snapshot("A", Id(1), "192.168.0.11")],
+            Snapshot("new", Id(2), "192.168.0.11"));
+        Require(
+            match.Kind == AgentIdentityMatchKind.None,
+            "유효한 DeviceId가 다르면 IP가 같아도 병합할 수 없습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task DuplicateDeviceIdIsCollision()
+    {
+        AgentIdentityMatch match = AgentIdentity.FindMatch(
+            [
+                Snapshot("A", Id(1), "192.168.0.11"),
+                Snapshot("B", Id(1), "192.168.0.12")
+            ],
+            Snapshot("new", Id(1), "192.168.0.13"));
+        Require(
+            match.Kind == AgentIdentityMatchKind.Collision,
+            "동일 ID 중복은 충돌이어야 합니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task TemporaryIdentityPromotesToValidId()
+    {
+        AgentIdentityMatch match = AgentIdentity.FindMatch(
+            [
+                Snapshot(
+                    "waiting",
+                    AgentIdentity.LegacyUnknownDeviceId,
+                    "192.168.0.11",
+                    allowHostPromotion: true)
+            ],
+            Snapshot(
+                "new",
+                Id(1),
+                "192.168.0.11"));
+
+        Require(
+            match.Kind ==
+                AgentIdentityMatchKind.TemporaryHost &&
+            match.Snapshot?.Key == "waiting",
+            "유효 DeviceId가 확인된 Agent가 임시 대기 기기로 승격되지 않았습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task LateResponseDoesNotMergeByIp()
+    {
+        AgentIdentityMatch match = AgentIdentity.FindMatch(
+            [
+                Snapshot("old", Id(1), "192.168.0.11"),
+                Snapshot("new", Id(2), "192.168.0.12")
+            ],
+            Snapshot("late", Id(2), "192.168.0.11"));
+
+        Require(
+            match.Snapshot?.Key == "new",
+            "늦은 응답은 기존 IP 소유자가 아니라 실제 DeviceId 소유자에 연결되어야 합니다.");
+        return Task.CompletedTask;
+    }
+
+    private static async Task FirstAndSequentialNameChanges()
+    {
+        await WithStoreAsync(async (store, _) =>
+        {
+            store.ObserveAgentName(
+                Id(1), "01", 1, false, "SERIAL-0001", "192.168.0.11",
+                "FIRST_REGISTRATION", "Agent");
+            store.ObserveAgentName(
+                Id(1), "05", 2, false, null, null,
+                "AGENT_CHANGE", "Agent");
+            store.ObserveAgentName(
+                Id(1), "A-05", 3, false, null, null,
+                "AGENT_CHANGE", "Agent");
+            await store.FlushAsync();
+
+            AgentRegistrationRecord record = store.Find(Id(1))!;
+            Require(record.LastGoodUserId == "A-05", "마지막 정상 ID 불일치");
+            Require(record.History.Count == 3, "변경 이력 3건이 필요합니다.");
+        });
+    }
+
+    private static async Task RepeatedNameHasNoHistory()
+    {
+        await WithStoreAsync(async (store, _) =>
+        {
+            store.ObserveAgentName(
+                Id(1), "A-05", 5, false, null, null, "CHANGE", "Agent");
+            store.ObserveAgentName(
+                Id(1), "A-05", 6, false, null, null, "REPEAT", "Agent");
+            Require(
+                store.GetHistory(Id(1)).Count == 1,
+                "동일 값 반복은 이력을 만들면 안 됩니다.");
+            await store.FlushAsync();
+        });
+    }
+
+    private static async Task InvalidNamePreservesLastGood()
+    {
+        await WithStoreAsync(async (store, _) =>
+        {
+            store.ObserveAgentName(
+                Id(1), "A-05", 4, false, null, null, "CHANGE", "Agent");
+            store.ObserveAgentName(
+                Id(1), string.Empty, 5, false, null, null,
+                "TRANSIENT_EMPTY", "Agent");
+            store.ObserveAgentName(
+                Id(1), $"Quest3_{new string(Id(1).TakeLast(4).ToArray())}", 6, false,
+                null, null, "DEFAULT", "Agent");
+
+            AgentRegistrationRecord record = store.Find(Id(1))!;
+            Require(record.LastGoodUserId == "A-05", "정상 ID가 덮어써졌습니다.");
+            Require(record.History.Count == 1, "임시 값이 이력에 기록됐습니다.");
+            Require(
+                store.TryGetAutoRestoreName(
+                    Id(1),
+                    false,
+                    out string restore) &&
+                restore == "A-05",
+                "마지막 정상 ID 자동 복원 후보가 없습니다.");
+            await store.FlushAsync();
+        });
+    }
+
+    private static async Task ExplicitClearPreventsRestore()
+    {
+        await WithStoreAsync(async (store, _) =>
+        {
+            store.ObserveAgentName(
+                Id(1), "A-05", 4, false, null, null, "CHANGE", "Agent");
+            store.ObserveAgentName(
+                Id(1), string.Empty, 5, true, null, null,
+                "CLEAR", "Agent");
+
+            Require(
+                !store.TryGetAutoRestoreName(
+                    Id(1),
+                    true,
+                    out _),
+                "명시적 초기화는 자동 복원 대상이 아니어야 합니다.");
+            AgentRegistrationRecord record = store.Find(Id(1))!;
+            Require(record.LastGoodUserId == "A-05", "초기화로 정상 이력이 손실됐습니다.");
+            Require(record.NameExplicitlyCleared, "초기화 tombstone이 없습니다.");
+            Require(
+                record.History.Last().ExplicitClear,
+                "명시적 초기화 이력이 없습니다.");
+            await store.FlushAsync();
+        });
+    }
+
+    private static async Task AutoRestoreCreatesHistory()
+    {
+        await WithStoreAsync(async (store, _) =>
+        {
+            store.ObserveAgentName(
+                Id(1), "A-05", 1, false, null, null, "FIRST", "Agent");
+            store.ObserveAgentName(
+                Id(1), string.Empty, 2, false, null, null,
+                "REINSTALL_DEFAULT", "Agent");
+            store.BeginPendingNameChange(
+                Id(1),
+                "A-05",
+                "AUTO_RESTORE_VERIFIED",
+                "Auto Restore",
+                true);
+            store.ObserveAgentName(
+                Id(1), "A-05", 3, false, null, null,
+                "AUTO_RESTORE_VERIFIED", "Auto Restore");
+
+            AgentRegistrationHistoryEntry history =
+                store.GetHistory(Id(1)).First();
+            Require(
+                history.AutomaticRestore,
+                "자동 복원 이력에 auto 플래그가 없습니다.");
+            Require(
+                history.PreviousUserId == string.Empty,
+                "재설치 기본값에서 복원한 이전 상태가 기록되지 않았습니다.");
+            Require(
+                history.AgentApplied,
+                "자동 복원 검증 상태가 기록되지 않았습니다.");
+            await store.FlushAsync();
+        });
+    }
+
+    private static async Task ManualHistoryRestoreCreatesHistory()
+    {
+        await WithStoreAsync(async (store, _) =>
+        {
+            store.ObserveAgentName(
+                Id(1), "05", 1, false, null, null, "CHANGE", "Agent");
+            store.BeginPendingNameChange(
+                Id(1), "01", "MANUAL_HISTORY_RESTORE",
+                "Administrator", false);
+            store.ObserveAgentName(
+                Id(1), "01", 2, false, null, null,
+                "AGENT", "Agent");
+
+            AgentRegistrationHistoryEntry history =
+                store.GetHistory(Id(1)).First();
+            Require(history.PreviousUserId == "05", "이전 ID 이력 불일치");
+            Require(history.NewUserId == "01", "복원 ID 이력 불일치");
+            Require(history.Actor == "Administrator", "복원 주체 불일치");
+            await store.FlushAsync();
+        });
+    }
+
+    private static async Task StaleRevisionDoesNotOverwrite()
+    {
+        await WithStoreAsync(async (store, _) =>
+        {
+            store.ObserveAgentName(
+                Id(1), "A-05", 8, false, null, null, "NEW", "Agent");
+            store.ObserveAgentName(
+                Id(1), "05", 7, false, null, null, "LATE", "Agent");
+
+            AgentRegistrationRecord record = store.Find(Id(1))!;
+            Require(record.LastGoodUserId == "A-05", "늦은 revision이 덮어썼습니다.");
+            Require(record.History.Count == 1, "늦은 응답 이력이 생성됐습니다.");
+            await store.FlushAsync();
+        });
+    }
+
+    private static async Task LegacyCacheMigrates()
+    {
+        string directory = TempDirectory();
+        try
+        {
+            File.WriteAllText(
+                Path.Combine(directory, "agent-name-cache.json"),
+                JsonSerializer.Serialize(
+                    new Dictionary<string, string>
+                    {
+                        [$"id:{Id(1)}"] = "A-05",
+                        ["host:192.168.0.11"] = "NEVER_AUTO_BIND"
+                    }));
+
+            AgentNameRecoveryStore store =
+                AgentNameRecoveryStore.Load(directory);
+            await store.FlushAsync();
+
+            Require(
+                store.Find(Id(1))?.LastGoodUserId == "A-05",
+                "id 기반 legacy 항목이 마이그레이션되지 않았습니다.");
+            Require(
+                AgentIdentity.FindMatch(
+                    [Snapshot("old", null, "192.168.0.11")],
+                    Snapshot("new", Id(2), "192.168.0.11")).Kind ==
+                AgentIdentityMatchKind.None,
+                "host legacy 항목이 새 유효 ID와 병합되었습니다.");
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    private static async Task UnrevisionedLegacyDoesNotOverwrite()
+    {
+        await WithStoreAsync(async (store, _) =>
+        {
+            store.ObserveAgentName(
+                Id(1), "A-05", 8, false, null, null, "NEW", "Agent");
+            store.ObserveAgentName(
+                Id(1), "OLD", 0, false, null, null, "LEGACY", "Agent");
+
+            Require(
+                store.Find(Id(1))?.LastGoodUserId == "A-05",
+                "revision 없는 구형 응답이 최신 ID를 덮어썼습니다.");
+            await store.FlushAsync();
+        });
+    }
+
+    private static async Task CorruptMainFileRestoresBackup()
+    {
+        string directory = TempDirectory();
+        try
+        {
+            AgentNameRecoveryStore store =
+                AgentNameRecoveryStore.Load(directory);
+            store.ObserveAgentName(
+                Id(1), "01", 1, false, null, null, "FIRST", "Agent");
+            await store.FlushAsync();
+            store.ObserveAgentName(
+                Id(1), "05", 2, false, null, null, "SECOND", "Agent");
+            await store.FlushAsync();
+            Require(store.GetBackups().Length > 0, "백업이 생성되지 않았습니다.");
+
+            File.WriteAllText(store.RegistryFilePath, "{corrupt");
+            AgentNameRecoveryStore recovered =
+                AgentNameRecoveryStore.Load(directory);
+            Require(
+                recovered.Find(Id(1))?.LastGoodUserId == "01",
+                "정상 백업에서 이전 저장 상태를 복구하지 못했습니다.");
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    private static async Task ConcurrentSavesAndSixteenDevices()
+    {
+        await WithStoreAsync(async (store, _) =>
+        {
+            var updates = Enumerable.Range(1, 16)
+                .Select(async index =>
+                {
+                    store.ObserveAgentName(
+                        Id(index),
+                        $"Q-{index:D2}",
+                        1,
+                        false,
+                        $"SERIAL-{index:D4}",
+                        $"192.168.0.{index + 10}",
+                        "CONCURRENT",
+                        "Agent");
+                    await Task.Yield();
+                });
+            await Task.WhenAll(updates);
+            await store.FlushAsync();
+
+            AgentRegistrationDocument document =
+                store.ExportDocument();
+            Require(
+                document.Registrations.Count == 16,
+                "16대 등록 누락");
+
+            for (int index = 1; index <= 16; index++)
+            {
+                AgentIdentityMatch match =
+                    AgentIdentity.FindMatch(
+                        document.Registrations.Select((x, i) =>
+                            Snapshot(
+                                i.ToString(),
+                                x.DeviceId,
+                                x.LastKnownIp)),
+                        Snapshot(
+                            "incoming",
+                            Id(index),
+                            $"10.0.0.{100 + index}"));
+                Require(
+                    match.Snapshot != null &&
+                    match.Kind == AgentIdentityMatchKind.DeviceId,
+                    $"기기 {index} IP 재배치 매칭 실패");
+            }
+        });
+    }
+
+    private static async Task ExportImportPreservesHistory()
+    {
+        string sourceDirectory = TempDirectory();
+        string targetDirectory = TempDirectory();
+        string exportPath = Path.Combine(
+            sourceDirectory,
+            "registry.json");
+        try
+        {
+            AgentNameRecoveryStore source =
+                AgentNameRecoveryStore.Load(sourceDirectory);
+            source.ObserveAgentName(
+                Id(1), "01", 1, false, null, null, "FIRST", "Agent");
+            source.ObserveAgentName(
+                Id(1), "05", 2, false, null, null, "SECOND", "Agent");
+            await source.ExportAsync(exportPath);
+
+            AgentNameRecoveryStore target =
+                AgentNameRecoveryStore.Load(targetDirectory);
+            await target.ImportAsync(exportPath);
+
+            Require(
+                target.GetHistory(Id(1)).Count == 2,
+                "내보내기/가져오기 후 이력이 유지되지 않았습니다.");
+        }
+        finally
+        {
+            Directory.Delete(sourceDirectory, true);
+            Directory.Delete(targetDirectory, true);
+        }
+    }
+
+    private static async Task InvalidImportIsSafe()
+    {
+        string directory = TempDirectory();
+        string importPath = Path.Combine(
+            directory,
+            "bad-import.json");
+        try
+        {
+            AgentNameRecoveryStore store =
+                AgentNameRecoveryStore.Load(directory);
+            store.ObserveAgentName(
+                Id(1), "A-05", 1, false, null, null, "FIRST", "Agent");
+            await store.FlushAsync();
+
+            File.WriteAllText(
+                importPath,
+                JsonSerializer.Serialize(
+                    new AgentRegistrationDocument
+                    {
+                        FormatVersion = 2,
+                        Registrations =
+                        [
+                            new AgentRegistrationRecord
+                            {
+                                DeviceId = Id(2),
+                                UserId = "05"
+                            },
+                            new AgentRegistrationRecord
+                            {
+                                DeviceId = Id(2),
+                                UserId = "A-05"
+                            },
+                            new AgentRegistrationRecord
+                            {
+                                DeviceId = "unknown",
+                                UserId = "BAD"
+                            }
+                        ]
+                    }));
+
+            AgentRegistrationImportPreview preview =
+                await store.PreviewImportAsync(importPath);
+            Require(preview.DeviceIdConflicts > 0, "중복 ID가 감지되지 않았습니다.");
+            Require(preview.InvalidEntries > 0, "잘못된 데이터가 감지되지 않았습니다.");
+            Require(
+                store.Find(Id(1))?.LastGoodUserId == "A-05",
+                "미리보기 중 기존 데이터가 변경됐습니다.");
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    private static async Task RestartPreservesRegistry()
+    {
+        string directory = TempDirectory();
+        try
+        {
+            AgentNameRecoveryStore first =
+                AgentNameRecoveryStore.Load(directory);
+            first.ObserveAgentName(
+                Id(1), "A-05", 7, false, null, "192.168.0.11",
+                "CHANGE", "Agent");
+            await first.FlushAsync();
+
+            AgentNameRecoveryStore restarted =
+                AgentNameRecoveryStore.Load(directory);
+            AgentRegistrationRecord record = restarted.Find(Id(1))!;
+            Require(record.LastGoodUserId == "A-05", "재시작 후 이름 손실");
+            Require(record.History.Count == 1, "재시작 후 이력 손실");
+            Require(record.LastKnownIp == "192.168.0.11", "재시작 후 IP 손실");
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    private static async Task WithStoreAsync(
+        Func<AgentNameRecoveryStore, string, Task> test)
+    {
+        string directory = TempDirectory();
+        try
+        {
+            AgentNameRecoveryStore store =
+                AgentNameRecoveryStore.Load(directory);
+            await test(store, directory);
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    private static AgentIdentitySnapshot Snapshot(
+        string key,
+        string? id,
+        string? host,
+        bool allowHostPromotion = false)
+    {
+        return new AgentIdentitySnapshot
+        {
+            Key = key,
+            DeviceId = id,
+            Host = host,
+            AllowTemporaryHostPromotion =
+                allowHostPromotion
+        };
+    }
+
+    private static string Id(int value) =>
+        value.ToString("X8").PadLeft(16, '0');
+
+    private static string TempDirectory()
+    {
+        string directory = Path.Combine(
+            Path.GetTempPath(),
+            "MultiQuest-MQ02-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        return directory;
+    }
+
+    private static void Require(
+        bool condition,
+        string? message)
+    {
+        if (!condition)
+            throw new InvalidOperationException(
+                message ?? "Assertion failed.");
+    }
+}

@@ -1440,6 +1440,9 @@ ResizeMode="CanResize">
                                                                         <DataTrigger Binding="{Binding Status}" Value="Failed">
                                                                             <Setter Property="Visibility" Value="Visible"/>
                                                                         </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding HasIdentityNotice}" Value="True">
+                                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                                        </DataTrigger>
                                                                     </Style.Triggers>
                                                                 </Style>
                                                             </TextBlock.Style>
