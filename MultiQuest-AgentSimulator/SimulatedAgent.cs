@@ -1,0 +1,625 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+namespace MultiQuest.AgentSimulator;
+
+public sealed class SimulatedAgent : IAsyncDisposable
+{
+    private readonly object _lock = new();
+    private readonly ConcurrentDictionary<string, SimulatedOperation> _operations =
+        new(StringComparer.Ordinal);
+    private readonly int _seed;
+    private TcpListener? _listener;
+    private CancellationTokenSource? _lifetime;
+    private Task? _acceptTask;
+    private long _requestSequence;
+    private long _nextOperation;
+
+    internal SimulatedAgent(
+        int index,
+        string host,
+        int port,
+        int seed)
+    {
+        Index = index;
+        Host = host;
+        Port = port;
+        _seed = seed;
+        State = CreateInitialState(index);
+    }
+
+    public int Index { get; }
+    public string Host { get; private set; }
+    public int Port { get; private set; }
+    public AgentSimulationState State { get; }
+    public SimulatorFaultState Fault { get; } = new();
+    public bool IsRunning => _listener != null;
+    public long RequestCount => Interlocked.Read(ref _requestSequence);
+
+    public Task StartAsync(CancellationToken cancellationToken = default) =>
+        MoveToAsync(Host, Port, cancellationToken);
+
+    public async Task MoveToAsync(
+        string host,
+        int port,
+        CancellationToken cancellationToken = default)
+    {
+        await StopAsync();
+        Host = host;
+        Port = port;
+        ApplyEndpoint();
+        var listener = new TcpListener(IPAddress.Parse(Host), Port);
+        listener.Start();
+        if (Port == 0)
+            Port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        _listener = listener;
+        _lifetime = CancellationTokenSource.CreateLinkedTokenSource(
+            cancellationToken);
+        _acceptTask = AcceptLoopAsync(listener, _lifetime.Token);
+        ApplyEndpoint();
+    }
+
+    public async Task StopAsync()
+    {
+        CancellationTokenSource? lifetime = _lifetime;
+        TcpListener? listener = _listener;
+        Task? acceptTask = _acceptTask;
+        _listener = null;
+        _lifetime = null;
+        lifetime?.Cancel();
+        listener?.Stop();
+        if (acceptTask != null)
+        {
+            try
+            {
+                await acceptTask.WaitAsync(TimeSpan.FromSeconds(2));
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (TimeoutException)
+            {
+            }
+        }
+        lifetime?.Dispose();
+        _acceptTask = null;
+    }
+
+    public void SetFault(NetworkFault mode, int delayMs = 0)
+    {
+        Fault.Mode = mode;
+        Fault.DelayMs = delayMs;
+        if (mode == NetworkFault.ConnectionRefused)
+            _ = StopAsync();
+    }
+
+    public async Task SetStreamStateAsync(
+        string state,
+        bool advanceFrames = true)
+    {
+        lock (_lock)
+        {
+            State.StreamState = state;
+            State.UserManuallyStopped =
+                state.Equals("STOPPED", StringComparison.OrdinalIgnoreCase);
+            if (advanceFrames && state == "RUNNING")
+                State.EncodedFrameCount++;
+        }
+        await Task.CompletedTask;
+    }
+
+    public async Task DisconnectAsync()
+    {
+        Fault.Mode = NetworkFault.ConnectionRefused;
+        await StopAsync();
+    }
+
+    public Task ReconnectAsync(CancellationToken cancellationToken = default)
+    {
+        Fault.Mode = NetworkFault.None;
+        return StartAsync(cancellationToken);
+    }
+
+    public SimulatorManifestAgent ManifestEntry =>
+        new()
+        {
+            Index = Index,
+            Host = Host,
+            Port = Port,
+            DeviceId = State.DeviceId,
+            Name = State.DeviceName
+        };
+
+    public async ValueTask DisposeAsync() => await StopAsync();
+
+    private AgentSimulationState CreateInitialState(int index)
+    {
+        var random = new Random(_seed + index * 7919);
+        long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        string identitySource = $"mq-simulator:{_seed}:{index}";
+        string id = Convert.ToHexString(
+            SHA256.HashData(Encoding.UTF8.GetBytes(identitySource)))[..16];
+        string name = $"Quest-Sim-{index + 1:D2}";
+        return new AgentSimulationState
+        {
+            DeviceName = name,
+            DeviceNameUpdatedAtMs = now,
+            DeviceId = id,
+            DeviceIdReason = "deterministic-test-id",
+            Serial = $"MQSIM{index + 1:D6}",
+            Battery = 55 + (index * 7 + _seed) % 45,
+            IsCharging = index % 3 == 0,
+            ChargingStatus = index % 3 == 0 ? "Charging" : "Discharging",
+            StreamGeneration = 1 + index,
+            EncodedFrameCount = index * 100 + 1,
+            LastFrameAtMs = now,
+            StateDurationMs = 10_000,
+            ActiveCaptureOperationId = $"op-capture-{index + 1}",
+            LatestOperation = new SimulatedOperation
+            {
+                OperationId = $"op-initial-{index + 1}",
+                AcceptedAtMs = now,
+                UpdatedAtMs = now,
+                CompletedAtMs = now
+            }
+        };
+    }
+
+    private void ApplyEndpoint()
+    {
+        State.Ip = Host;
+        State.StatusPort = Port;
+        State.RtspPort = Port + 10_000 <= 65535
+            ? Port + 10_000
+            : Port - 10_000;
+        State.RtspUrl =
+            $"rtsp://{Host}:{State.RtspPort}/live/{State.StreamGeneration}";
+    }
+
+    private async Task AcceptLoopAsync(
+        TcpListener listener,
+        CancellationToken cancellationToken)
+    {
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            TcpClient client;
+            try
+            {
+                client = await listener.AcceptTcpClientAsync(cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+            catch (ObjectDisposedException)
+            {
+                break;
+            }
+            catch (SocketException) when (cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+
+            _ = HandleClientSafelyAsync(client, cancellationToken);
+        }
+    }
+
+    private async Task HandleClientSafelyAsync(
+        TcpClient client,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await HandleClientAsync(client, cancellationToken);
+        }
+        catch (OperationCanceledException)
+            when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (IOException)
+        {
+        }
+        catch (SocketException)
+        {
+        }
+    }
+
+    private async Task HandleClientAsync(
+        TcpClient client,
+        CancellationToken serverCancellation)
+    {
+        using (client)
+        {
+            client.NoDelay = true;
+            NetworkStream stream = client.GetStream();
+            HttpRequest? request = await ReadRequestAsync(
+                stream,
+                serverCancellation);
+            if (request == null)
+                return;
+
+            long sequence = Interlocked.Increment(ref _requestSequence);
+            if (!await ApplyPreResponseFaultAsync(
+                    client,
+                    sequence,
+                    serverCancellation))
+            {
+                return;
+            }
+
+            (int status, string contentType, string body) =
+                await RouteAsync(request, serverCancellation);
+
+            if (Fault.Mode == NetworkFault.InvalidJson &&
+                request.Path == "/status")
+            {
+                body = "{\"ok\":true,\"apiVersion\":";
+                status = 200;
+            }
+            else if (Fault.Mode == NetworkFault.HttpError &&
+                request.Path == "/status")
+            {
+                status = 503;
+                body = "{\"ok\":false,\"error\":\"simulated_http_error\"}";
+            }
+
+            if (Fault.Mode == NetworkFault.CloseDuringResponse)
+            {
+                byte[] partial = Encoding.UTF8.GetBytes(
+                    $"HTTP/1.1 {status} Test\r\nContent-Length: 999999\r\n" +
+                    "Connection: close\r\n\r\n{\"ok\"");
+                await stream.WriteAsync(partial, serverCancellation);
+                client.Close();
+                return;
+            }
+
+            byte[] payload = Encoding.UTF8.GetBytes(body);
+            string head =
+                $"HTTP/1.1 {status} {ReasonPhrase(status)}\r\n" +
+                $"Content-Type: {contentType}\r\n" +
+                $"Content-Length: {payload.Length}\r\n" +
+                "Cache-Control: no-store\r\n" +
+                "Connection: close\r\n\r\n";
+            await stream.WriteAsync(Encoding.ASCII.GetBytes(head), serverCancellation);
+            if (request.Method != "HEAD")
+                await stream.WriteAsync(payload, serverCancellation);
+            await stream.FlushAsync(serverCancellation);
+        }
+    }
+
+    private async Task<bool> ApplyPreResponseFaultAsync(
+        TcpClient client,
+        long sequence,
+        CancellationToken cancellationToken)
+    {
+        int delay = Fault.Mode switch
+        {
+            NetworkFault.Delay => Fault.DelayMs > 0 ? Fault.DelayMs : 100,
+            NetworkFault.Timeout => 10_000,
+            NetworkFault.LateResponse => 3_000,
+            _ => 0
+        };
+        if (delay > 0)
+            await Task.Delay(delay, cancellationToken);
+
+        bool drop = Fault.Mode == NetworkFault.IntermittentDrop &&
+            sequence % Math.Max(2, Fault.DropEveryNthRequest) == 0;
+        if (!drop && Fault.Mode != NetworkFault.IntermittentDrop)
+            return true;
+        if (Fault.Mode == NetworkFault.IntermittentDrop && !drop)
+            return true;
+
+        client.Close();
+        return false;
+    }
+
+    private async Task<(int, string, string)> RouteAsync(
+        HttpRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (request.Method == "OPTIONS")
+            return (204, "text/plain", string.Empty);
+
+        if (request.Method is "GET" or "HEAD" &&
+            request.Path is "/" or "/status")
+        {
+            lock (_lock)
+            {
+                if (State.StreamState == "RUNNING" &&
+                    !State.UserManuallyStopped)
+                {
+                    State.EncodedFrameCount++;
+                    State.FrameAgeMs = 16;
+                }
+                State.DeviceUptimeMs =
+                    (long)DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            }
+            return (200, "application/json", State.ToJson());
+        }
+
+        if (request.Method == "GET" && request.Path == "/health")
+            return (200, "text/plain", "ok");
+        if (request.Method == "GET" && request.Path == "/operations/latest")
+            return (200, "application/json", JsonSerializer.Serialize(
+                new { ok = true, operation = State.LatestOperation },
+                SimulatorJson.Options));
+        if (request.Method == "GET" &&
+            request.Path.StartsWith("/operations/", StringComparison.Ordinal))
+        {
+            string id = request.Path["/operations/".Length..];
+            if (_operations.TryGetValue(id, out SimulatedOperation? operation) ||
+                State.LatestOperation.OperationId == id)
+            {
+                operation ??= State.LatestOperation;
+                return (200, "application/json", JsonSerializer.Serialize(
+                    new { ok = true, operation },
+                    SimulatorJson.Options));
+            }
+
+            return (404, "application/json",
+                "{\"ok\":false,\"error\":\"operation_not_found\"}");
+        }
+
+        if (request.Method == "POST" &&
+            request.Path.StartsWith("/command/", StringComparison.Ordinal))
+        {
+            if (!KnownCommandPaths.Contains(request.Path))
+            {
+                return (404, "application/json",
+                    "{\"ok\":false,\"error\":\"unknown_command\"}");
+            }
+            return await HandleCommandAsync(request, cancellationToken);
+        }
+
+        return (404, "application/json",
+            "{\"ok\":false,\"error\":\"not_found\"}");
+    }
+
+    private async Task<(int, string, string)> HandleCommandAsync(
+        HttpRequest request,
+        CancellationToken cancellationToken)
+    {
+        JsonDocument? body = null;
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(request.Body))
+                body = JsonDocument.Parse(request.Body);
+        }
+        catch (JsonException)
+        {
+            return (400, "application/json",
+                "{\"ok\":false,\"error\":\"invalid_json\"}");
+        }
+
+        using (body)
+        {
+            long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            string operationId =
+                $"sim-op-{Index + 1}-{Interlocked.Increment(ref _nextOperation)}";
+            var operation = new SimulatedOperation
+            {
+                Accepted = true,
+                Completed = true,
+                OperationId = operationId,
+                Type = request.Path["/command/".Length..],
+                State = "COMPLETED",
+                AcceptedAtMs = now,
+                UpdatedAtMs = now,
+                CompletedAtMs = now
+            };
+            string responseState = "COMPLETED";
+
+            if (request.Path == "/command/setDeviceName")
+            {
+                string name = BodyString(body, "deviceName");
+                bool clear = BodyBoolean(body, "explicitClear");
+                State.DeviceName = clear ? string.Empty : name;
+                State.DeviceNameSource = clear ? "generated" : "custom";
+                State.DeviceNameExplicitlyCleared = clear;
+                State.DeviceNameRevision++;
+                State.DeviceNameUpdatedAtMs = now;
+            }
+            else if (request.Path == "/command/restartCapture" ||
+                request.Path == "/command/startCaptureUi")
+            {
+                State.StreamGeneration++;
+                State.StreamState = "RUNNING";
+                State.UserManuallyStopped = false;
+                State.EncodedFrameCount = 0;
+                State.ScreenShareApproved = true;
+                State.FrameAgeMs = 0;
+                ApplyEndpoint();
+            }
+            else if (request.Path == "/command/stop")
+            {
+                State.StreamState = "STOPPED";
+                State.UserManuallyStopped = true;
+                State.CaptureServiceAlive = false;
+            }
+            else if (request.Path == "/command/stopAllStoryWing" ||
+                request.Path == "/command/home")
+            {
+                State.LatestError = string.Empty;
+            }
+            else if (request.Path is "/command/launch" or "/command/appCommand")
+            {
+                operation.Target = BodyString(body, "packageName");
+            }
+
+            if (Fault.FailCommandsAfterAcceptance)
+            {
+                operation.Completed = false;
+                operation.Failed = true;
+                operation.State = "FAILED";
+                operation.Message = "simulated execution failure";
+                responseState = "FAILED";
+            }
+            else if (Fault.OldCommandResponse)
+            {
+                responseState = "ACCEPTED";
+                operation.Completed = false;
+                operation.State = "ACCEPTED";
+            }
+
+            _operations[operationId] = operation;
+            State.LatestOperation = operation;
+            State.ActiveCaptureOperationId = operationId;
+            if (Fault.LoseCommandResponse)
+            {
+                await Task.Delay(10, cancellationToken);
+                throw new IOException("simulated lost command response");
+            }
+
+            var response = new
+            {
+                ok = !operation.Failed,
+                accepted = true,
+                completed = operation.Completed,
+                operationId,
+                state = responseState,
+                streamGeneration = State.StreamGeneration,
+                retryable = operation.Failed,
+                error = operation.Failed ? "execution_failed" : string.Empty,
+                message = operation.Message
+            };
+            return (
+                operation.Failed
+                    ? 500
+                    : operation.Completed
+                        ? 200
+                        : 202,
+                "application/json",
+                JsonSerializer.Serialize(response, SimulatorJson.Options));
+        }
+    }
+
+    private static string BodyString(JsonDocument? body, string name) =>
+        body != null &&
+        body.RootElement.TryGetProperty(name, out JsonElement value) &&
+        value.ValueKind == JsonValueKind.String
+            ? value.GetString() ?? string.Empty
+            : string.Empty;
+
+    private static bool BodyBoolean(JsonDocument? body, string name) =>
+        body != null &&
+        body.RootElement.TryGetProperty(name, out JsonElement value) &&
+        (value.ValueKind is JsonValueKind.True or JsonValueKind.False) &&
+        value.GetBoolean();
+
+    private static async Task<HttpRequest?> ReadRequestAsync(
+        NetworkStream stream,
+        CancellationToken cancellationToken)
+    {
+        using var buffer = new MemoryStream();
+        byte[] bytes = new byte[4096];
+        while (buffer.Length < 256 * 1024)
+        {
+            int count = await stream.ReadAsync(bytes, cancellationToken);
+            if (count <= 0)
+                return null;
+            buffer.Write(bytes, 0, count);
+            byte[] all = buffer.ToArray();
+            int headerEnd = IndexOf(all, "\r\n\r\n"u8);
+            if (headerEnd < 0)
+                continue;
+
+            string headerText = Encoding.ASCII.GetString(all, 0, headerEnd);
+            string[] lines = headerText.Split(
+                "\r\n",
+                StringSplitOptions.RemoveEmptyEntries);
+            if (lines.Length == 0)
+                return null;
+            string[] requestLine = lines[0].Split(' ');
+            if (requestLine.Length < 2)
+                return null;
+            int contentLength = 0;
+            foreach (string line in lines.Skip(1))
+            {
+                string[] parts = line.Split(':', 2);
+                if (parts.Length == 2 &&
+                    parts[0].Equals(
+                        "Content-Length",
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    int.TryParse(parts[1], out contentLength);
+                }
+            }
+
+            int bodyStart = headerEnd + 4;
+            int wanted = bodyStart + contentLength;
+            while (all.Length < wanted)
+            {
+                count = await stream.ReadAsync(bytes, cancellationToken);
+                if (count <= 0)
+                    return null;
+                buffer.Write(bytes, 0, count);
+                all = buffer.ToArray();
+            }
+
+            return new HttpRequest
+            {
+                Method = requestLine[0].ToUpperInvariant(),
+                Path = requestLine[1].Split('?', 2)[0],
+                Body = contentLength > 0
+                    ? Encoding.UTF8.GetString(
+                        all,
+                        bodyStart,
+                        contentLength)
+                    : string.Empty
+            };
+        }
+
+        return null;
+    }
+
+    private static int IndexOf(byte[] source, ReadOnlySpan<byte> pattern)
+    {
+        for (int index = 0; index <= source.Length - pattern.Length; index++)
+        {
+            if (source.AsSpan(index, pattern.Length).SequenceEqual(pattern))
+                return index;
+        }
+        return -1;
+    }
+
+    private static string ReasonPhrase(int status) =>
+        status switch
+        {
+            200 => "OK",
+            202 => "Accepted",
+            204 => "No Content",
+            400 => "Bad Request",
+            404 => "Not Found",
+            500 => "Internal Server Error",
+            503 => "Service Unavailable",
+            _ => "Result"
+        };
+
+    private static readonly HashSet<string> KnownCommandPaths =
+        new(StringComparer.Ordinal)
+        {
+            "/command/launch",
+            "/command/stop",
+            "/command/stopAllStoryWing",
+            "/command/home",
+            "/command/restartCapture",
+            "/command/startCaptureUi",
+            "/command/appCommand",
+            "/command/wake",
+            "/command/keepAwake",
+            "/command/showKeepAwake",
+            "/command/hideKeepAwake",
+            "/command/setDeviceName"
+        };
+
+    private sealed class HttpRequest
+    {
+        public string Method { get; init; } = string.Empty;
+        public string Path { get; init; } = string.Empty;
+        public string Body { get; init; } = string.Empty;
+    }
+}

@@ -1,0 +1,169 @@
+using System.Net;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace MultiQuest.AgentSimulator;
+
+public enum NetworkFault
+{
+    None,
+    Delay,
+    Timeout,
+    ConnectionRefused,
+    CloseDuringResponse,
+    IntermittentDrop,
+    InvalidJson,
+    HttpError,
+    LateResponse
+}
+
+public sealed class SimulatorOptions
+{
+    public int Count { get; init; } = 1;
+    public int BasePort { get; init; } = 19080;
+    public bool SameIp { get; init; } = true;
+    public int Seed { get; init; } = 303;
+    public string ManifestPath { get; init; } = string.Empty;
+    public string Fault { get; init; } = string.Empty;
+}
+
+public sealed class AgentSimulationState
+{
+    public bool Ok { get; set; } = true;
+    public int ApiVersion { get; set; } = 7;
+    public string DeviceName { get; set; } = string.Empty;
+    public string DeviceNameSource { get; set; } = "custom";
+    public long DeviceNameUpdatedAtMs { get; set; }
+    public long DeviceNameRevision { get; set; } = 1;
+    public bool DeviceNameExplicitlyCleared { get; set; }
+    public string DeviceNameChangeReason { get; set; } = "simulator";
+    public string DeviceId { get; set; } = string.Empty;
+    public bool DeviceIdAvailable { get; set; } = true;
+    public string DeviceIdState { get; set; } = "stable";
+    public string DeviceIdReason { get; set; } = "test";
+    public string Model { get; set; } = "Meta Quest 3 Simulator";
+    public string Serial { get; set; } = string.Empty;
+    public string Ip { get; set; } = string.Empty;
+    public int StatusPort { get; set; }
+    public int RtspPort { get; set; }
+    public string RtspUrl { get; set; } = string.Empty;
+    public int Battery { get; set; } = 80;
+    public bool IsCharging { get; set; }
+    public string ChargingStatus { get; set; } = "Discharging";
+    public int Temperature { get; set; } = 330;
+    public double BatteryTemperatureC { get; set; } = 33;
+    public bool Interactive { get; set; } = true;
+    public bool DeviceIdle { get; set; }
+    public long DeviceUptimeMs { get; set; } = 1_000;
+    public int ThermalStatus { get; set; }
+    public string ThermalStatusName { get; set; } = "NONE";
+    public double? ThermalHeadroom { get; set; } = 5;
+    public string AndroidVersion { get; set; } = "Test-14";
+    public string BuildNumber { get; set; } = "MQ-SIM";
+    public string AgentVersion { get; set; } = "rtsp-agent-1.7.1-test";
+    public string StreamState { get; set; } = "RUNNING";
+    public long StreamGeneration { get; set; } = 1;
+    public long EncodedFrameCount { get; set; }
+    public long LastFrameAtMs { get; set; }
+    public long FrameAgeMs { get; set; }
+    public long StateDurationMs { get; set; }
+    public int RtspClientCount { get; set; }
+    public int StreamWidth { get; set; } = 640;
+    public int StreamHeight { get; set; } = 360;
+    public int StreamFps { get; set; } = 12;
+    public int StreamBitrate { get; set; } = 4_000_000;
+    public bool CaptureServiceAlive { get; set; } = true;
+    public bool CaptureCleanupInProgress { get; set; }
+    public string ActiveCaptureOperationId { get; set; } = string.Empty;
+    public string LastCaptureError { get; set; } = string.Empty;
+    public string LatestError { get; set; } = string.Empty;
+    public bool ScreenShareApproved { get; set; } = true;
+    public bool UserManuallyStopped { get; set; }
+    public string AgentState { get; set; } = "RUNNING";
+    public bool KeepAliveEnabled { get; set; } = true;
+    public bool CpuWakeLockHeld { get; set; }
+    public bool WifiLockHeld { get; set; }
+    public CaptureRecoveryStatus CaptureRecovery { get; set; } = new();
+    public object AutoCapturePause { get; set; } = new { enabled = false };
+    public object AppLaunchGuard { get; set; } = new { blocked = false };
+    public object LastApp { get; set; } = new { packageName = "" };
+    public SimulatedOperation LatestOperation { get; set; } = new();
+    public long Timestamp { get; set; }
+
+    public string ToJson()
+    {
+        long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        Timestamp = now;
+        LastFrameAtMs = StreamState == "RUNNING"
+            ? now - Math.Max(0, FrameAgeMs)
+            : LastFrameAtMs;
+        return JsonSerializer.Serialize(
+            this,
+            SimulatorJson.Options);
+    }
+}
+
+public sealed class CaptureRecoveryStatus
+{
+    public bool Enabled { get; set; } = true;
+    public int Attempts { get; set; }
+    public bool InProgress { get; set; }
+}
+
+public sealed class SimulatedOperation
+{
+    public bool Exists { get; set; } = true;
+    public bool Accepted { get; set; } = true;
+    public bool Completed { get; set; } = true;
+    public bool Failed { get; set; }
+    public bool Cancelled { get; set; }
+    public bool Retryable { get; set; }
+    public string OperationId { get; set; } = "op-initial";
+    public string Type { get; set; } = "simulator";
+    public string Target { get; set; } = string.Empty;
+    public string Reason { get; set; } = string.Empty;
+    public string State { get; set; } = "COMPLETED";
+    public string Message { get; set; } = string.Empty;
+    public long AcceptedAtMs { get; set; }
+    public long UpdatedAtMs { get; set; }
+    public long CompletedAtMs { get; set; }
+}
+
+public sealed class SimulatorFaultState
+{
+    public NetworkFault Mode { get; set; }
+    public int DelayMs { get; set; }
+    public int DropEveryNthRequest { get; set; } = 3;
+    public bool FailCommandsAfterAcceptance { get; set; }
+    public bool LoseCommandResponse { get; set; }
+    public bool OldCommandResponse { get; set; }
+}
+
+public sealed class SimulatorManifest
+{
+    public string Kind { get; init; } = "multiquest-agent-simulator";
+    public int Seed { get; init; }
+    public int Count { get; init; }
+    public List<SimulatorManifestAgent> Agents { get; init; } = [];
+}
+
+public sealed class SimulatorManifestAgent
+{
+    public int Index { get; init; }
+    public string Host { get; init; } = string.Empty;
+    public int Port { get; init; }
+    public string DeviceId { get; init; } = string.Empty;
+    public string Name { get; init; } = string.Empty;
+}
+
+public static class SimulatorJson
+{
+    public static JsonSerializerOptions Options { get; } =
+        new()
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            PropertyNameCaseInsensitive = true,
+            WriteIndented = false,
+            DefaultIgnoreCondition = JsonIgnoreCondition.Never
+        };
+}

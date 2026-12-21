@@ -91,11 +91,15 @@ internal static class StartupTimeline
         {
             try
             {
-                string directory = Path.Combine(
-                    Environment.GetFolderPath(
-                        Environment.SpecialFolder.LocalApplicationData),
-                    "MultiQuest Management",
-                    "StartupProfiles");
+                string directory = IntegrationTestRuntime.IsEnabled
+                    ? Path.Combine(
+                        IntegrationTestRuntime.DataRoot,
+                        "StartupProfiles")
+                    : Path.Combine(
+                        Environment.GetFolderPath(
+                            Environment.SpecialFolder.LocalApplicationData),
+                        "MultiQuest Management",
+                        "StartupProfiles");
                 Directory.CreateDirectory(directory);
 
                 string processId = Environment.ProcessId.ToString();

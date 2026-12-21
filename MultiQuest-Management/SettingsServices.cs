@@ -17,7 +17,9 @@ namespace MultiQuest_Management
         // 저장/로드 시 최신 딕셔너리 즉시 알림
         public event Action<IReadOnlyDictionary<string, string>> Changed;
 
-        private readonly string _dir = AppDomain.CurrentDomain.BaseDirectory;
+        private readonly string _dir = IntegrationTestRuntime.IsEnabled
+            ? Path.Combine(IntegrationTestRuntime.DataRoot, "Settings")
+            : AppDomain.CurrentDomain.BaseDirectory;
         private readonly string _file;
 
         private SettingsService()

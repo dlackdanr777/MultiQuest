@@ -8,6 +8,10 @@ obj/
 *_wpftmp.csproj
 *.wpftmp.csproj
 TestResults/
+TestTools/multiquest-test-paths.local.cmd
+/MultiQuest-AgentSimulator/bin/
+/MultiQuest-Management.IntegrationTests/bin/
+/TestTools/bin/
 Thumbs.db
 .DS_Store
 /MultiQuest-GitCleanup.cmd

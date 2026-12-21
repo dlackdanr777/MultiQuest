@@ -492,6 +492,8 @@ namespace MultiQuest_Management
             StartupTimeline.Record("main-window-constructor-start");
             // EnsureAdbRunning removed - ADB not needed
             InitializeComponent();
+            if (IntegrationTestRuntime.IsEnabled)
+                Title = "MultiQuest Management [TEST MODE]";
             StartupTimeline.Record("main-window-initializecomponent-complete");
 
             // WindowState는 Window_Loaded에서 설정
@@ -6920,71 +6922,21 @@ namespace MultiQuest_Management
         private static bool IsInteractiveReady(
             QuestAgentInfo? status,
             bool legacyWakeCompleted)
-        {
-            if (status == null)
-                return false;
-
-            if (status.ApiVersion < 7)
-                return legacyWakeCompleted;
-
-            return status.Interactive && !status.DeviceIdle;
-        }
+            => MirroringReadinessPolicy.IsInteractiveReady(
+                status,
+                legacyWakeCompleted);
 
         private static bool IsCaptureHealthy(QuestAgentInfo status)
-        {
-            if (!string.Equals(
-                    status?.StreamState,
-                    "RUNNING",
-                    StringComparison.OrdinalIgnoreCase))
-            {
-                return false;
-            }
-
-            if (status.ApiVersion < 7)
-                return true;
-
-            return status.CaptureServiceAlive &&
-                   !status.CaptureCleanupInProgress &&
-                   status.EncodedFrameCount > 0 &&
-                   status.FrameAgeMs >= 0 &&
-                   status.FrameAgeMs <= 8_000;
-        }
+            => MirroringReadinessPolicy.IsCaptureHealthy(status);
 
         private static bool IsNewCaptureReady(
             QuestAgentInfo? status,
             QuestAgentInfo baseline,
             long? operationGeneration)
-        {
-            if (!IsCaptureHealthy(status))
-                return false;
-
-            if (status.ApiVersion < 7)
-                return true;
-
-            if (operationGeneration.HasValue &&
-                (!status.StreamGeneration.HasValue ||
-                 status.StreamGeneration.Value !=
-                    operationGeneration.Value))
-            {
-                return false;
-            }
-
-            if (baseline?.StreamGeneration.HasValue == true &&
-                status.StreamGeneration.HasValue)
-            {
-                return status.StreamGeneration.Value >
-                    baseline.StreamGeneration.Value;
-            }
-
-            if (baseline?.LastFrameAtMs.HasValue == true &&
-                status.LastFrameAtMs.HasValue)
-            {
-                return status.LastFrameAtMs.Value >
-                    baseline.LastFrameAtMs.Value;
-            }
-
-            return false;
-        }
+            => MirroringReadinessPolicy.IsNewCaptureReady(
+                status,
+                baseline,
+                operationGeneration);
 
         private static long? TryGetOperationStreamGeneration(
             AgentOperationInfo? operation)
@@ -7562,6 +7514,25 @@ namespace MultiQuest_Management
             var found = new Dictionary<string, QuestAgentInfo>(
                 StringComparer.OrdinalIgnoreCase);
             var metrics = new AgentDiscoveryMetrics();
+            IReadOnlyList<RegisteredAgentTarget> injectedTargets =
+                IntegrationTestRuntime.LoadInjectedTargets();
+
+            if (IntegrationTestRuntime.IsDiscoveryInjectionEnabled)
+            {
+                IReadOnlyList<QuestAgentInfo> injected =
+                    await ProbeTargetsAsync(
+                        injectedTargets
+                            .Select(target => (target.Host, target.Port))
+                            .ToArray(),
+                        registeredProbeTimeoutMs,
+                        AutomaticMaxConcurrentRequests,
+                        "TestManifest",
+                        metrics,
+                        cancellationToken);
+                AddDiscovered(found, injected, onDiscovered);
+                metrics.Log("test-manifest");
+                return Sort(found.Values);
+            }
 
             IReadOnlyList<QuestAgentInfo> registered =
                 await ProbeRegisteredTargetsAsync(
@@ -7622,6 +7593,25 @@ namespace MultiQuest_Management
             var found = new Dictionary<string, QuestAgentInfo>(
                 StringComparer.OrdinalIgnoreCase);
             var metrics = new AgentDiscoveryMetrics();
+            IReadOnlyList<RegisteredAgentTarget> injectedTargets =
+                IntegrationTestRuntime.LoadInjectedTargets();
+
+            if (IntegrationTestRuntime.IsDiscoveryInjectionEnabled)
+            {
+                IReadOnlyList<QuestAgentInfo> injected =
+                    await ProbeTargetsAsync(
+                        injectedTargets
+                            .Select(target => (target.Host, target.Port))
+                            .ToArray(),
+                        Math.Max(1_000, directScanTimeoutMs),
+                        ManualMaxConcurrentRequests,
+                        "TestManifest",
+                        metrics,
+                        cancellationToken);
+                AddDiscovered(found, injected, null);
+                metrics.Log("test-manifest");
+                return Sort(found.Values);
+            }
 
             IReadOnlyList<QuestAgentInfo> mdns =
                 await DiscoverByMdnsAsync(

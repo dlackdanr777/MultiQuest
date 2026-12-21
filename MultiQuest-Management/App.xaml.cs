@@ -17,7 +17,8 @@ namespace MultiQuest_Management
     {
         private static Mutex? _singleInstanceMutex;
         private static bool _ownsSingleInstanceMutex;
-        private const string MutexName = "MultiQuest_Management_SingleInstance_Mutex_v1";
+        private string MutexName =>
+            IntegrationTestRuntime.SingleInstanceMutexName;
 
         [DllImport("user32.dll")]
         private static extern bool SetForegroundWindow(IntPtr hWnd);
@@ -32,6 +33,7 @@ namespace MultiQuest_Management
 
         protected override void OnStartup(StartupEventArgs e)
         {
+            IntegrationTestRuntime.Configure(e.Args);
             StartupTimeline.Record("app-onstartup-enter");
 
             // 전역 예외 핸들러 등록 — 0xe0434352 오류 원인 파악용
@@ -131,6 +133,26 @@ namespace MultiQuest_Management
 
             base.OnStartup(e);
             StartupTimeline.Record("app-initialization-complete");
+
+            if (IntegrationTestRuntime.IsEnabled)
+            {
+                StartupTimeline.Record("test-mode-main-window-constructor-start");
+                var testWindow = new MainWindow();
+                MainWindow = testWindow;
+                ShutdownMode = System.Windows.ShutdownMode.OnMainWindowClose;
+                testWindow.Show();
+                if (IntegrationTestRuntime.ExitAfterMilliseconds > 0)
+                {
+                    _ = System.Threading.Tasks.Task.Run(async () =>
+                    {
+                        await System.Threading.Tasks.Task.Delay(
+                            IntegrationTestRuntime.ExitAfterMilliseconds);
+                        await testWindow.Dispatcher.InvokeAsync(
+                            () => Shutdown());
+                    });
+                }
+                return;
+            }
 
             // UpdateWindow 를 첫 화면으로 표시 (업데이트 체크 후 MainWindow 열림)
             StartupTimeline.Record("update-window-constructor-start");

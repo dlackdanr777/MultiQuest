@@ -140,10 +140,12 @@ public sealed class AgentNameRecoveryStore
 
     public static AgentNameRecoveryStore Load()
     {
-        string directory = Path.Combine(
-            Environment.GetFolderPath(
-                Environment.SpecialFolder.LocalApplicationData),
-            "MultiQuest Management");
+        string directory = IntegrationTestRuntime.IsEnabled
+            ? Path.Combine(IntegrationTestRuntime.DataRoot, "AgentRegistry")
+            : Path.Combine(
+                Environment.GetFolderPath(
+                    Environment.SpecialFolder.LocalApplicationData),
+                "MultiQuest Management");
 
         return Load(directory);
     }

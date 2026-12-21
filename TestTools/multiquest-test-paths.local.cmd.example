@@ -1,0 +1,9 @@
+@echo off
+rem 이 파일을 multiquest-test-paths.local.cmd로 복사한 뒤 PC에 맞게 수정합니다.
+set "MQ_MANAGER_ROOT=F:\공백 경로\MultiQuest"
+set "MQ_AGENT_ROOT=F:\다른 경로\MultiQuestAgent"
+rem 선택 사항:
+rem set "JAVA_HOME=C:\Program Files\Eclipse Adoptium\jdk-17.0.21.10002-hotspot"
+rem set "ANDROID_HOME=C:\Android\Sdk"
+rem set "MQ_REAL_DEVICE_ENDPOINT=192.168.0.25:18080"
+exit /b 0
