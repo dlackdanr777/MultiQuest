@@ -12,7 +12,17 @@ public static class MirroringReadinessPolicy
             return false;
         if (status.ApiVersion < 7)
             return legacyWakeCompleted;
-        return status.Interactive && !status.DeviceIdle;
+        bool interactive =
+            !status.ReportedFields.Contains(
+                "interactive",
+                StringComparer.OrdinalIgnoreCase) ||
+            status.Interactive;
+        bool idle =
+            status.ReportedFields.Contains(
+                "deviceIdle",
+                StringComparer.OrdinalIgnoreCase) &&
+            status.DeviceIdle;
+        return interactive && !idle;
     }
 
     public static bool IsCaptureHealthy(QuestAgentInfo? status)
@@ -26,10 +36,30 @@ public static class MirroringReadinessPolicy
         }
         if (status!.ApiVersion < 7)
             return true;
-        return status.CaptureServiceAlive &&
-            !status.CaptureCleanupInProgress &&
-            status.EncodedFrameCount > 0 &&
+        bool serviceHealthy =
+            !status.ReportedFields.Contains(
+                "captureServiceAlive",
+                StringComparer.OrdinalIgnoreCase) ||
+            status.CaptureServiceAlive;
+        bool cleanupIdle =
+            status.ReportedFields.Contains(
+                "captureCleanupInProgress",
+                StringComparer.OrdinalIgnoreCase) &&
+            status.CaptureCleanupInProgress;
+        bool hasFrames =
+            !status.ReportedFields.Contains(
+                "encodedFrameCount",
+                StringComparer.OrdinalIgnoreCase) ||
+            status.EncodedFrameCount > 0;
+        bool frameFresh =
+            !status.ReportedFields.Contains(
+                "frameAgeMs",
+                StringComparer.OrdinalIgnoreCase) ||
             status.FrameAgeMs is >= 0 and <= 8_000;
+        return serviceHealthy &&
+            !cleanupIdle &&
+            hasFrames &&
+            frameFresh;
     }
 
     public static bool IsNewCaptureReady(

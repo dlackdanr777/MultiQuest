@@ -20,7 +20,7 @@ internal static class Program
     {
         string suite = (Option(args, "--suite") ?? "integration")
             .ToLowerInvariant();
-        if (suite is not ("integration" or "faults" or "video" or "all"))
+        if (suite is not ("integration" or "faults" or "diagnostics" or "video" or "all"))
         {
             Console.Error.WriteLine($"지원하지 않는 suite: {suite}");
             return 2;
@@ -79,6 +79,108 @@ internal static class Program
             await Scenario(
                 "영상 검증 도구 상태",
                 VideoToolAvailabilityAsync);
+        }
+
+        if (suite is "diagnostics" or "all")
+        {
+            await Scenario(
+                "01 정상 Agent 상태",
+                DiagnosticNormalAsync);
+            await Scenario(
+                "02 HTTP 응답 지연",
+                DiagnosticResponseDelayAsync);
+            await Scenario(
+                "03 연결 시간 초과",
+                DiagnosticConnectionTimeoutAsync);
+            await Scenario(
+                "04 응답 본문 시간 초과",
+                DiagnosticBodyTimeoutAsync);
+            await Scenario(
+                "05 연결 거절",
+                DiagnosticConnectionRefusedAsync);
+            await Scenario(
+                "06 응답 중 연결 종료",
+                DiagnosticConnectionClosedAsync);
+            await Scenario(
+                "07 간헐적 응답 누락",
+                DiagnosticIntermittentAsync);
+            await Scenario(
+                "08 HTTP 오류",
+                () => DiagnosticNetworkFaultAsync(
+                    NetworkFault.HttpError,
+                    AgentStatusFailureKind.HttpStatusError,
+                    "MQ-AGENT-003"));
+            await Scenario(
+                "09 손상된 JSON",
+                () => DiagnosticNetworkFaultAsync(
+                    NetworkFault.InvalidJson,
+                    AgentStatusFailureKind.InvalidJson,
+                    "MQ-AGENT-003"));
+            await Scenario(
+                "10 필수 상태 정보 누락",
+                () => DiagnosticNetworkFaultAsync(
+                    NetworkFault.MissingRequiredFields,
+                    AgentStatusFailureKind.UnsupportedResponseFormat,
+                    "MQ-AGENT-003"));
+            await Scenario(
+                "11 이전 요청 늦은 응답",
+                DiagnosticLateResponseAsync);
+            await Scenario(
+                "12 절전 상태",
+                DiagnosticSleepAsync);
+            await Scenario(
+                "13 화면 공유 승인 대기",
+                () => DiagnosticStreamStateAsync(
+                    "WAITING_PERMISSION",
+                    "MQ-STREAM-002"));
+            await Scenario(
+                "14 사용자 미러링 중지",
+                DiagnosticManualStopAsync);
+            await Scenario(
+                "15 인코딩 프레임 정지",
+                DiagnosticFrozenFrameAsync);
+            await Scenario(
+                "16 PC 플레이어 재생 중단",
+                DiagnosticPlayerStallAsync);
+            await Scenario(
+                "17 ID 충돌",
+                DiagnosticIdentityCollisionAsync);
+            await Scenario(
+                "18 ID 확인 대기",
+                DiagnosticIdentityPendingAsync);
+            await Scenario(
+                "19 정상 복구 후 오류 제거",
+                DiagnosticRecoveryClearAsync);
+            await Scenario(
+                "20 16대 중 1대 장애",
+                () => DiagnosticFleetFailureAsync(16, 1));
+            await Scenario(
+                "21 16대 중 여러 기기 장애",
+                () => DiagnosticFleetFailureAsync(16, 8));
+            await Scenario(
+                "22 전체 연결 해제 복구",
+                DiagnosticFullFleetRecoveryAsync);
+            await Scenario(
+                "23 32대 정책 확장성",
+                () => DiagnosticFleetScaleAsync(32));
+            await Scenario(
+                "24 수동 재연결 연속 클릭",
+                DiagnosticManualReconnectGuardAsync);
+            await Scenario(
+                "25 종료 중 취소",
+                DiagnosticCancellationAsync);
+            await Scenario(
+                "26 레거시 선택 필드 누락",
+                DiagnosticLegacyAgentAsync);
+            await Scenario(
+                "27 폐쇄망 내부 정상",
+                DiagnosticClosedNetworkAsync);
+            await Scenario(
+                "28 자동 복구 중복 명령 방지",
+                DiagnosticRecoveryDeduplicationAsync);
+            await Scenario(
+                "29 관리자 네트워크 연결 해제",
+                DiagnosticManagerNetworkDownAsync);
         }
 
         if (HttpDurations.Count > 0)
@@ -583,7 +685,7 @@ internal static class Program
             Require(!manager.HasExited, "관리자가 조기 종료되었습니다.");
             Require(!simulator.HasExited, "시뮬레이터가 조기 종료되었습니다.");
             RecordProcessMetrics(manager, simulator);
-            await manager.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+            await manager.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
             await simulator.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
             Require(manager.ExitCode == 0, $"관리자 종료 코드={manager.ExitCode}");
             Require(simulator.ExitCode == 0, $"시뮬레이터 종료 코드={simulator.ExitCode}");
@@ -766,6 +868,665 @@ internal static class Program
         _report.Warnings.Add(
             "FFmpeg는 확인됐지만 송출 RTSP 서버가 지정되지 않아 영상 재생은 SKIP입니다.");
         return Task.CompletedTask;
+    }
+
+    private static async Task DiagnosticNormalAsync()
+    {
+        await using AgentSimulatorFleet fleet = await StartFleetAsync(1);
+        (ConnectionDiagnosticSnapshot diagnostic, AgentStatusResult result) =
+            await ProbeDiagnosticAsync(fleet.Agents[0]);
+        Require(result.IsSuccess, result.FailureKind.ToString());
+        Require(!diagnostic.IsVisible, diagnostic.Code);
+    }
+
+    private static async Task DiagnosticResponseDelayAsync()
+    {
+        await using AgentSimulatorFleet fleet = await StartFleetAsync(1);
+        fleet.Agents[0].SetFault(NetworkFault.Delay, 1_200);
+        (ConnectionDiagnosticSnapshot diagnostic, AgentStatusResult result) =
+            await ProbeDiagnosticAsync(
+                fleet.Agents[0],
+                TimeSpan.FromSeconds(2));
+        Require(result.IsSuccess, "지연 응답이 정상 수신되지 않았습니다.");
+        Require(
+            diagnostic.Code == "MQ-AGENT-002",
+            diagnostic.Code);
+        Require(
+            diagnostic.IsVisible,
+            "응답 지연 진단이 화면에 표시되지 않습니다.");
+    }
+
+    private static async Task DiagnosticConnectionTimeoutAsync()
+    {
+        await using AgentSimulatorFleet fleet = await StartFleetAsync(1);
+        fleet.Agents[0].SetFault(NetworkFault.Timeout);
+        (ConnectionDiagnosticSnapshot diagnostic, AgentStatusResult result) =
+            await ProbeDiagnosticAsync(
+                fleet.Agents[0],
+                TimeSpan.FromMilliseconds(100));
+        Require(
+            result.FailureKind ==
+                AgentStatusFailureKind.ConnectionTimeout,
+            result.FailureKind.ToString());
+        Require(
+            diagnostic.Code == "MQ-AGENT-002",
+            diagnostic.Code);
+    }
+
+    private static async Task DiagnosticBodyTimeoutAsync()
+    {
+        await using AgentSimulatorFleet fleet = await StartFleetAsync(1);
+        fleet.Agents[0].SetFault(
+            NetworkFault.ResponseBodyTimeout);
+        (ConnectionDiagnosticSnapshot diagnostic, AgentStatusResult result) =
+            await ProbeDiagnosticAsync(
+                fleet.Agents[0],
+                TimeSpan.FromMilliseconds(200));
+        Require(
+            result.FailureKind ==
+                AgentStatusFailureKind.ResponseBodyTimeout,
+            result.FailureKind.ToString());
+        Require(
+            diagnostic.Code == "MQ-AGENT-001",
+            diagnostic.Code);
+        AgentOperationInfo operation =
+            await AgentApi.GetOperationAsync(
+                fleet.Agents[0].Host,
+                fleet.Agents[0].Port,
+                "body-timeout",
+                TimeSpan.FromMilliseconds(200));
+        Require(
+            operation.State == "TIMEOUT",
+            $"operation body timeout={operation.State}");
+    }
+
+    private static async Task DiagnosticConnectionRefusedAsync()
+    {
+        var device = new Device
+        {
+            Name = "Refused",
+            AgentHost = "127.0.0.1",
+            AgentStatusPort = 18080,
+            AgentDeviceId =
+                Convert.ToHexString(
+                    SHA256.HashData(
+                        Encoding.UTF8.GetBytes(
+                            "refused:classification")))[..16],
+            Status = "Connected"
+        };
+        var exception = new HttpRequestException(
+            "connection refused",
+            new SocketException(
+                (int)SocketError.ConnectionRefused));
+        AgentStatusResult result = FailureResult(
+            AgentApi.ClassifyHttpRequestFailure(
+                exception,
+                AgentStatusRequestStage.Connecting));
+        ConnectionDiagnosticSnapshot diagnostic =
+            ConnectionDiagnosticPolicy.Evaluate(
+                new DeviceDiagnosticInput
+                {
+                    Device = device,
+                    Result = result,
+                    ManagerNetworkAvailable = true
+                });
+        Require(
+            result.FailureKind ==
+                AgentStatusFailureKind.ConnectionRefused,
+            result.FailureKind.ToString());
+        Require(
+            diagnostic.Code == "MQ-AGENT-001",
+            diagnostic.Code);
+        await Task.CompletedTask;
+    }
+
+    private static async Task DiagnosticConnectionClosedAsync()
+    {
+        await using AgentSimulatorFleet fleet = await StartFleetAsync(1);
+        fleet.Agents[0].SetFault(
+            NetworkFault.CloseDuringResponse);
+        (ConnectionDiagnosticSnapshot diagnostic, AgentStatusResult result) =
+            await ProbeDiagnosticAsync(fleet.Agents[0]);
+        Require(
+            result.FailureKind is
+                AgentStatusFailureKind.InvalidJson or
+                AgentStatusFailureKind.ConnectionInterrupted,
+            result.FailureKind.ToString());
+        Require(
+            diagnostic.Code == "MQ-AGENT-001" ||
+            diagnostic.Code == "MQ-AGENT-003",
+            diagnostic.Code);
+    }
+
+    private static async Task DiagnosticIntermittentAsync()
+    {
+        await using AgentSimulatorFleet fleet = await StartFleetAsync(1);
+        SimulatedAgent agent = fleet.Agents[0];
+        agent.Fault.DropEveryNthRequest = 2;
+        agent.SetFault(NetworkFault.IntermittentDrop);
+        long before = agent.RequestCount;
+        for (int index = 0; index < 4; index++)
+        {
+            AgentStatusResult result =
+                await AgentApi.GetStatusDetailedAsync(
+                    agent.Host,
+                    agent.Port,
+                    TimeSpan.FromSeconds(1));
+            Require(
+                result.IsSuccess ||
+                result.FailureKind ==
+                    AgentStatusFailureKind.ConnectionInterrupted,
+                result.FailureKind.ToString());
+        }
+        Require(
+            agent.RequestCount > before + 4,
+            $"간헐 실패 재시도가 관찰되지 않았습니다. requests={agent.RequestCount - before}");
+    }
+
+    private static async Task DiagnosticNetworkFaultAsync(
+        NetworkFault fault,
+        AgentStatusFailureKind expectedFailure,
+        string expectedCode)
+    {
+        await using AgentSimulatorFleet fleet = await StartFleetAsync(1);
+        fleet.Agents[0].SetFault(fault);
+        (ConnectionDiagnosticSnapshot diagnostic, AgentStatusResult result) =
+            await ProbeDiagnosticAsync(fleet.Agents[0]);
+        Require(
+            result.FailureKind == expectedFailure,
+            result.FailureKind.ToString());
+        Require(
+            diagnostic.Code == expectedCode,
+            diagnostic.Code);
+    }
+
+    private static async Task DiagnosticLateResponseAsync()
+    {
+        await using AgentSimulatorFleet fleet = await StartFleetAsync(1);
+        SimulatedAgent agent = fleet.Agents[0];
+        agent.SetFault(NetworkFault.LateResponse);
+        Task<AgentStatusResult> old =
+            AgentApi.GetStatusDetailedAsync(
+                agent.Host,
+                agent.Port,
+                TimeSpan.FromMilliseconds(100));
+        await Task.Delay(10);
+        agent.SetFault(NetworkFault.None);
+        AgentStatusResult current =
+            await AgentApi.GetStatusDetailedAsync(
+                agent.Host,
+                agent.Port);
+        Require(current.IsSuccess, "최신 요청 응답 실패");
+        AgentStatusResult stale = await old;
+        Require(!stale.IsSuccess, "늦은 응답이 성공으로 적용되었습니다.");
+    }
+
+    private static async Task DiagnosticSleepAsync()
+    {
+        await using AgentSimulatorFleet fleet = await StartFleetAsync(1);
+        fleet.Agents[0].State.Interactive = false;
+        fleet.Agents[0].State.DeviceIdle = true;
+        ConnectionDiagnosticSnapshot diagnostic =
+            (await ProbeDiagnosticAsync(fleet.Agents[0])).Diagnostic;
+        RequireCode(diagnostic, "MQ-POWER-001");
+        Require(!diagnostic.AutomaticRecoveryAllowed,
+            "절전 상태에서 자동 wake가 허용되었습니다.");
+        AgentCommandReply wake =
+            await AgentApi.WakeScreenDetailedAsync(
+                fleet.Agents[0].Host,
+                fleet.Agents[0].Port);
+        Require(wake.IsAcceptedSuccess, "명시적 wake가 실패했습니다.");
+        Require(
+            fleet.Agents[0].State.Interactive &&
+            !fleet.Agents[0].State.DeviceIdle,
+            "시뮬레이터 wake 상태 전환이 없습니다.");
+    }
+
+    private static async Task DiagnosticStreamStateAsync(
+        string state,
+        string expectedCode)
+    {
+        await using AgentSimulatorFleet fleet = await StartFleetAsync(1);
+        fleet.Agents[0].State.StreamState = state;
+        ConnectionDiagnosticSnapshot diagnostic =
+            (await ProbeDiagnosticAsync(fleet.Agents[0])).Diagnostic;
+        RequireCode(diagnostic, expectedCode);
+    }
+
+    private static async Task DiagnosticManualStopAsync()
+    {
+        await using AgentSimulatorFleet fleet = await StartFleetAsync(1);
+        fleet.Agents[0].State.StreamState = "STOPPED";
+        fleet.Agents[0].State.UserManuallyStopped = true;
+        fleet.Agents[0].State.AutoCapturePause =
+            new { paused = true, indefinite = true, reason = "user_stop" };
+        ConnectionDiagnosticSnapshot diagnostic =
+            (await ProbeDiagnosticAsync(fleet.Agents[0])).Diagnostic;
+        RequireCode(diagnostic, "MQ-STREAM-003");
+        Require(!diagnostic.AutomaticRecoveryAllowed,
+            "수동 중지가 자동 오류로 처리되었습니다.");
+    }
+
+    private static async Task DiagnosticFrozenFrameAsync()
+    {
+        await using AgentSimulatorFleet fleet = await StartFleetAsync(1);
+        SimulatedAgent agent = fleet.Agents[0];
+        agent.State.StreamState = "RUNNING";
+        agent.State.EncodedFrameCount = 10;
+        agent.State.FrameAgeMs = 9_000;
+        agent.Fault.FreezeEncodedFrames = true;
+        ConnectionDiagnosticSnapshot diagnostic =
+            (await ProbeDiagnosticAsync(agent)).Diagnostic;
+        RequireCode(diagnostic, "MQ-STREAM-001");
+        agent.State.CaptureServiceAlive = false;
+        AgentCommandReply restart =
+            await AgentApi.RestartCaptureDetailedAsync(
+                agent.Host,
+                agent.Port);
+        Require(
+            restart.IsAcceptedSuccess &&
+            agent.State.CaptureServiceAlive,
+            "시뮬레이터 capture 복구 상태 전환이 없습니다.");
+    }
+
+    private static async Task DiagnosticPlayerStallAsync()
+    {
+        await using AgentSimulatorFleet fleet = await StartFleetAsync(1);
+        (ConnectionDiagnosticSnapshot diagnostic, _) =
+            await ProbeDiagnosticAsync(
+                fleet.Agents[0],
+                playerStalled: true);
+        RequireCode(diagnostic, "MQ-PLAYER-001");
+    }
+
+    private static async Task DiagnosticIdentityCollisionAsync()
+    {
+        await using AgentSimulatorFleet fleet = await StartFleetAsync(1);
+        Device device = CreateDiagnosticDevice(fleet.Agents[0]);
+        device.IdentityConflictMessage = "duplicate";
+        ConnectionDiagnosticSnapshot diagnostic =
+            (await ProbeDiagnosticAsync(
+                fleet.Agents[0],
+                device: device)).Diagnostic;
+        RequireCode(diagnostic, "MQ-ID-001");
+        Require(!diagnostic.CanRequestReconnect,
+            "ID 충돌에서 원격 명령이 허용되었습니다.");
+    }
+
+    private static async Task DiagnosticIdentityPendingAsync()
+    {
+        await using AgentSimulatorFleet fleet = await StartFleetAsync(1);
+        fleet.Agents[0].State.DeviceIdAvailable = false;
+        fleet.Agents[0].State.DeviceIdState = "PENDING";
+        ConnectionDiagnosticSnapshot diagnostic =
+            (await ProbeDiagnosticAsync(fleet.Agents[0])).Diagnostic;
+        RequireCode(diagnostic, "MQ-ID-002");
+    }
+
+    private static async Task DiagnosticRecoveryClearAsync()
+    {
+        await using AgentSimulatorFleet fleet = await StartFleetAsync(1);
+        SimulatedAgent agent = fleet.Agents[0];
+        Device device = CreateDiagnosticDevice(agent);
+        agent.SetFault(NetworkFault.HttpError);
+        var failure = await ProbeDiagnosticAsync(
+            agent,
+            device: device);
+        device.ApplyConnectionDiagnostic(failure.Diagnostic);
+        Require(failure.Diagnostic.IsVisible, "오류가 표시되지 않았습니다.");
+        agent.SetFault(NetworkFault.None);
+        var recovered = await ProbeDiagnosticAsync(
+            agent,
+            device: device);
+        Require(!recovered.Diagnostic.IsVisible,
+            $"정상 복구 후 오류가 남았습니다: {recovered.Diagnostic.Code}");
+    }
+
+    private static async Task DiagnosticFleetFailureAsync(
+        int deviceCount,
+        int failureCount)
+    {
+        Device[] devices = Enumerable.Range(0, deviceCount)
+            .Select(index => CreateSyntheticDevice(index))
+            .ToArray();
+        for (int index = 0; index < failureCount; index++)
+        {
+            ApplyRepeatedFailure(
+                devices[index],
+                AgentStatusFailureKind.ConnectionRefused);
+        }
+
+        FleetDiagnosticSnapshot fleet =
+            ConnectionDiagnosticPolicy.EvaluateFleet(
+                managerNetworkAvailable: true,
+                devices);
+        Require(
+            fleet.Code == "MQ-NET-002" == (failureCount >= 3),
+            $"failureCount={failureCount}, code={fleet.Code}");
+    }
+
+    private static Task DiagnosticFullFleetRecoveryAsync()
+    {
+        Device[] devices = Enumerable.Range(0, 16)
+            .Select(CreateSyntheticDevice)
+            .ToArray();
+        foreach (Device device in devices)
+        {
+            ApplyRepeatedFailure(
+                device,
+                AgentStatusFailureKind.ConnectionRefused);
+        }
+        Require(
+            ConnectionDiagnosticPolicy.EvaluateFleet(true, devices)
+                .Code == "MQ-NET-002",
+            "전체 공통 장애가 감지되지 않았습니다.");
+
+        foreach (Device device in devices)
+        {
+            device.ApplyConnectionDiagnostic(
+                ConnectionDiagnosticSnapshot.Normal());
+        }
+        Require(
+            !ConnectionDiagnosticPolicy.EvaluateFleet(true, devices)
+                .IsVisible,
+            "복구 후 공통 안내가 제거되지 않았습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task DiagnosticFleetScaleAsync(int count)
+    {
+        Device[] devices = Enumerable.Range(0, count)
+            .Select(CreateSyntheticDevice)
+            .ToArray();
+        FleetDiagnosticSnapshot fleet =
+            ConnectionDiagnosticPolicy.EvaluateFleet(true, devices);
+        Require(!fleet.IsVisible, "정상 32대에서 공통 오류");
+        return Task.CompletedTask;
+    }
+
+    private static async Task DiagnosticManualReconnectGuardAsync()
+    {
+        var guard = new DeviceRecoveryGuard();
+        bool[] acquired = await Task.WhenAll(
+            Enumerable.Range(0, 8).Select(_ =>
+                Task.Run(() => guard.Add("127.0.0.1"))));
+        Require(
+            acquired.Count(value => value) == 1 &&
+            guard.Count == 1,
+            "제품 복구 guard가 동시 진입을 차단하지 않았습니다.");
+        guard.Remove("127.0.0.1");
+        Require(guard.Add("127.0.0.1"), "복구 종료 후 재진입 실패");
+    }
+
+    private static async Task DiagnosticCancellationAsync()
+    {
+        await using AgentSimulatorFleet fleet = await StartFleetAsync(1);
+        fleet.Agents[0].SetFault(NetworkFault.Timeout);
+        using var cancellation = new CancellationTokenSource(50);
+        AgentStatusResult result =
+            await AgentApi.GetStatusDetailedAsync(
+                fleet.Agents[0].Host,
+                fleet.Agents[0].Port,
+                TimeSpan.FromSeconds(3),
+                cancellationToken: cancellation.Token);
+        Require(
+            result.FailureKind ==
+                AgentStatusFailureKind.RequestCancelled,
+            result.FailureKind.ToString());
+    }
+
+    private static Task DiagnosticLegacyAgentAsync()
+    {
+        Device device = CreateSyntheticDevice(0);
+        var status = new QuestAgentInfo
+        {
+            DeviceId = device.AgentDeviceId,
+            DeviceIdAvailable = false,
+            ApiVersion = 6,
+            StreamState = "RUNNING",
+            Interactive = false,
+            DeviceIdle = false,
+            RtspUrl = "rtsp://127.0.0.1:8554/live/1"
+        };
+        status.ReportedFields.UnionWith(
+            ["apiVersion", "deviceId", "streamState", "rtspUrl"]);
+        ConnectionDiagnosticSnapshot diagnostic =
+            ConnectionDiagnosticPolicy.Evaluate(
+                new DeviceDiagnosticInput
+                {
+                    Device = device,
+                    Result = SuccessResult(status),
+                    ManagerNetworkAvailable = true
+                });
+        Require(!diagnostic.IsVisible,
+            $"구형 Agent 선택 필드 누락: {diagnostic.Code}");
+        Require(
+            ConnectionDiagnosticPolicy.BuildDetailText(
+                    device,
+                    maskDeviceId: true)
+                .Contains("interactive: Unknown",
+                    StringComparison.Ordinal),
+            "누락 필드가 Unknown으로 표시되지 않았습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task DiagnosticClosedNetworkAsync()
+    {
+        Device device = CreateSyntheticDevice(0);
+        var status = new QuestAgentInfo
+        {
+            DeviceId = device.AgentDeviceId,
+            DeviceIdAvailable = true,
+            ApiVersion = 7,
+            StreamState = "RUNNING",
+            Interactive = true,
+            DeviceIdle = false,
+            CaptureServiceAlive = true,
+            EncodedFrameCount = 1,
+            FrameAgeMs = 0
+        };
+        status.ReportedFields.UnionWith(
+            [
+                "deviceId",
+                "deviceIdAvailable",
+                "streamState",
+                "interactive",
+                "deviceIdle",
+                "captureServiceAlive",
+                "frameAgeMs"
+            ]);
+        ConnectionDiagnosticSnapshot diagnostic =
+            ConnectionDiagnosticPolicy.Evaluate(
+                new DeviceDiagnosticInput
+                {
+                    Device = device,
+                    Result = SuccessResult(status),
+                    ManagerNetworkAvailable = true
+                });
+        Require(!diagnostic.IsVisible,
+            "외부 인터넷 없음과 내부망 장애를 혼동했습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static async Task DiagnosticRecoveryDeduplicationAsync()
+    {
+        await using AgentSimulatorFleet fleet = await StartFleetAsync(1);
+        SimulatedAgent agent = fleet.Agents[0];
+        var guard = new DeviceRecoveryGuard();
+        int commands = 0;
+        await Task.WhenAll(
+            Enumerable.Range(0, 8).Select(async _ =>
+            {
+                if (!guard.Add(agent.Host))
+                    return;
+                try
+                {
+                    Interlocked.Increment(ref commands);
+                    await Task.Delay(100);
+                    AgentCommandReply reply =
+                        await AgentApi.RestartCaptureDetailedAsync(
+                            agent.Host,
+                            agent.Port);
+                    Require(reply.IsAcceptedSuccess, "복구 명령 실패");
+                }
+                finally
+                {
+                    guard.Remove(agent.Host);
+                }
+            }));
+        Require(commands == 1, $"복구 명령 수={commands}, expected=1");
+    }
+
+    private static Task DiagnosticManagerNetworkDownAsync()
+    {
+        Device[] devices = Enumerable.Range(0, 4)
+            .Select(CreateSyntheticDevice)
+            .ToArray();
+        foreach (Device device in devices)
+        {
+            device.ApplyConnectionDiagnostic(
+                ConnectionDiagnosticPolicy.Evaluate(
+                    new DeviceDiagnosticInput
+                    {
+                        Device = device,
+                        Result = FailureResult(
+                            AgentStatusFailureKind.NetworkUnavailable),
+                        ManagerNetworkAvailable = false
+                    }));
+        }
+        FleetDiagnosticSnapshot fleet =
+            ConnectionDiagnosticPolicy.EvaluateFleet(
+                managerNetworkAvailable: false,
+                devices);
+        Require(
+            devices.All(device =>
+                device.ConnectionDiagnostic.Code ==
+                    "MQ-NET-001") &&
+            fleet.Code == "MQ-NET-001",
+            "관리자 네트워크 연결 해제가 구분되지 않았습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static async Task<(
+        ConnectionDiagnosticSnapshot Diagnostic,
+        AgentStatusResult Result)> ProbeDiagnosticAsync(
+        SimulatedAgent agent,
+        TimeSpan? timeout = null,
+        bool managerNetworkAvailable = true,
+        bool playerStalled = false,
+        Device? device = null)
+    {
+        Device target = device ?? CreateDiagnosticDevice(agent);
+        AgentStatusResult result =
+            await AgentApi.GetStatusDetailedAsync(
+                agent.Host,
+                agent.Port,
+                timeout ?? TimeSpan.FromSeconds(2),
+                target.AgentDeviceId);
+        ConnectionDiagnosticSnapshot previous =
+            target.ConnectionDiagnostic.Snapshot;
+        ConnectionDiagnosticSnapshot diagnostic =
+            ConnectionDiagnosticPolicy.Evaluate(
+                new DeviceDiagnosticInput
+                {
+                    Device = target,
+                    Result = result,
+                    ManagerNetworkAvailable =
+                        managerNetworkAvailable,
+                    PlayerStalled = playerStalled,
+                    PreviousFailureCount =
+                        previous.ConsecutiveFailures,
+                    PreviousLastSuccessfulConnectionUtc =
+                        previous.LastSuccessfulConnectionUtc,
+                    PreviousLastStatusResponseUtc =
+                        previous.LastStatusResponseUtc,
+                    RecoveryInProgress =
+                        target.DiagnosticIsRecovering
+                });
+        target.LastAgentStatus = result.Status;
+        target.ApplyConnectionDiagnostic(diagnostic);
+        return (diagnostic, result);
+    }
+
+    private static Device CreateDiagnosticDevice(
+        SimulatedAgent agent) =>
+        new()
+        {
+            Name = agent.State.DeviceName,
+            Serial = agent.State.Serial,
+            Ip = $"{agent.Host}:{agent.Port}",
+            AgentHost = agent.Host,
+            AgentStatusPort = agent.Port,
+            AgentDeviceId = agent.State.DeviceId,
+            Status = "Connected",
+            StreamState = agent.State.StreamState
+        };
+
+    private static Device CreateSyntheticDevice(int index) =>
+        new()
+        {
+            Name = $"Quest-Synthetic-{index + 1:D2}",
+            Ip = $"127.0.0.{index + 1}:18080",
+            AgentHost = $"127.0.0.{index + 1}",
+            AgentStatusPort = 18080,
+            AgentDeviceId =
+                Convert.ToHexString(
+                    SHA256.HashData(
+                        Encoding.UTF8.GetBytes(
+                            $"synthetic:{index}")))[..16],
+            Status = "Connected"
+        };
+
+    private static AgentStatusResult SuccessResult(
+        QuestAgentInfo status) =>
+        new()
+        {
+            Status = status,
+            FailureKind = AgentStatusFailureKind.None,
+            Stage = AgentStatusRequestStage.Completed,
+            ElapsedMilliseconds = 1,
+            StartedAtUtc = DateTimeOffset.UtcNow.AddMilliseconds(-1),
+            CompletedAtUtc = DateTimeOffset.UtcNow
+        };
+
+    private static AgentStatusResult FailureResult(
+        AgentStatusFailureKind failure) =>
+        new()
+        {
+            FailureKind = failure,
+            Stage = AgentStatusRequestStage.Connecting,
+            ElapsedMilliseconds = 2,
+            StartedAtUtc = DateTimeOffset.UtcNow.AddMilliseconds(-2),
+            CompletedAtUtc = DateTimeOffset.UtcNow
+        };
+
+    private static void ApplyRepeatedFailure(
+        Device device,
+        AgentStatusFailureKind failure)
+    {
+        for (int index = 0; index < 3; index++)
+        {
+            device.ApplyConnectionDiagnostic(
+                ConnectionDiagnosticPolicy.Evaluate(
+                    new DeviceDiagnosticInput
+                    {
+                        Device = device,
+                        Result = FailureResult(failure),
+                        ManagerNetworkAvailable = true,
+                        PreviousFailureCount =
+                            device.ConnectionDiagnostic.Snapshot
+                                .ConsecutiveFailures
+                    }));
+        }
+    }
+
+    private static void RequireCode(
+        ConnectionDiagnosticSnapshot diagnostic,
+        string expected)
+    {
+        Require(
+            diagnostic.Code == expected,
+            $"code={diagnostic.Code}, expected={expected}");
     }
 
     private static async Task<AgentSimulatorFleet> StartFleetAsync(

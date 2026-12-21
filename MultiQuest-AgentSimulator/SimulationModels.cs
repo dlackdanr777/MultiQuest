@@ -14,7 +14,9 @@ public enum NetworkFault
     IntermittentDrop,
     InvalidJson,
     HttpError,
-    LateResponse
+    LateResponse,
+    ResponseBodyTimeout,
+    MissingRequiredFields
 }
 
 public sealed class SimulatorOptions
@@ -137,6 +139,7 @@ public sealed class SimulatorFaultState
     public bool FailCommandsAfterAcceptance { get; set; }
     public bool LoseCommandResponse { get; set; }
     public bool OldCommandResponse { get; set; }
+    public bool FreezeEncodedFrames { get; set; }
 }
 
 public sealed class SimulatorManifest

@@ -148,7 +148,7 @@ namespace MultiQuest_Management
                         await System.Threading.Tasks.Task.Delay(
                             IntegrationTestRuntime.ExitAfterMilliseconds);
                         await testWindow.Dispatcher.InvokeAsync(
-                            () => Shutdown());
+                            () => testWindow.Close());
                     });
                 }
                 return;

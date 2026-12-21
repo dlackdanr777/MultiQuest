@@ -1329,6 +1329,37 @@ namespace MultiQuest_Management
             window.ShowDialog();
         }
 
+        private async void ReconnectDiagnostic_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if (IsClosingOrClosed ||
+                !CurrentDevice.CanRequestReconnect)
+            {
+                return;
+            }
+
+            try
+            {
+                await _mainWindow.RequestManualReconnectAsync(
+                    CurrentDevice);
+            }
+            catch (OperationCanceledException)
+                when (IsClosingOrClosed)
+            {
+            }
+        }
+
+        private void OpenDiagnostic_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            new ConnectionDiagnosticWindow(CurrentDevice)
+            {
+                Owner = this
+            }.ShowDialog();
+        }
+
         private async void StopAppBtn_Click(
             object sender,
             RoutedEventArgs e)

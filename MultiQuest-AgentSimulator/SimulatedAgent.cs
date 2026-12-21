@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace MultiQuest.AgentSimulator;
 
@@ -266,6 +267,15 @@ public sealed class SimulatedAgent : IAsyncDisposable
                 status = 503;
                 body = "{\"ok\":false,\"error\":\"simulated_http_error\"}";
             }
+            else if (Fault.Mode == NetworkFault.MissingRequiredFields &&
+                request.Path == "/status")
+            {
+                JsonObject incomplete =
+                    JsonNode.Parse(body)!.AsObject();
+                incomplete.Remove("deviceId");
+                incomplete.Remove("streamState");
+                body = incomplete.ToJsonString();
+            }
 
             if (Fault.Mode == NetworkFault.CloseDuringResponse)
             {
@@ -285,6 +295,13 @@ public sealed class SimulatedAgent : IAsyncDisposable
                 "Cache-Control: no-store\r\n" +
                 "Connection: close\r\n\r\n";
             await stream.WriteAsync(Encoding.ASCII.GetBytes(head), serverCancellation);
+            if (Fault.Mode == NetworkFault.ResponseBodyTimeout)
+            {
+                await Task.Delay(
+                    TimeSpan.FromSeconds(10),
+                    serverCancellation);
+                return;
+            }
             if (request.Method != "HEAD")
                 await stream.WriteAsync(payload, serverCancellation);
             await stream.FlushAsync(serverCancellation);
@@ -330,7 +347,8 @@ public sealed class SimulatedAgent : IAsyncDisposable
             lock (_lock)
             {
                 if (State.StreamState == "RUNNING" &&
-                    !State.UserManuallyStopped)
+                    !State.UserManuallyStopped &&
+                    !Fault.FreezeEncodedFrames)
                 {
                     State.EncodedFrameCount++;
                     State.FrameAgeMs = 16;
@@ -428,8 +446,10 @@ public sealed class SimulatedAgent : IAsyncDisposable
             {
                 State.StreamGeneration++;
                 State.StreamState = "RUNNING";
+                State.CaptureServiceAlive = true;
+                State.CaptureCleanupInProgress = false;
                 State.UserManuallyStopped = false;
-                State.EncodedFrameCount = 0;
+                State.EncodedFrameCount = 1;
                 State.ScreenShareApproved = true;
                 State.FrameAgeMs = 0;
                 ApplyEndpoint();
@@ -444,6 +464,11 @@ public sealed class SimulatedAgent : IAsyncDisposable
                 request.Path == "/command/home")
             {
                 State.LatestError = string.Empty;
+            }
+            else if (request.Path == "/command/wake")
+            {
+                State.Interactive = true;
+                State.DeviceIdle = false;
             }
             else if (request.Path is "/command/launch" or "/command/appCommand")
             {

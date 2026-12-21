@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
@@ -191,69 +192,196 @@ namespace MultiQuest_Management
         }
 #endif
 
-        public static Task<QuestAgentInfo> GetStatusAsync(
+        public static async Task<QuestAgentInfo> GetStatusAsync(
             string host,
             int port = DefaultPort,
             CancellationToken cancellationToken = default)
         {
-            return GetStatusCoreAsync(
+            AgentStatusResult result = await GetStatusDetailedAsync(
                 host,
                 port,
                 StatusTimeout,
                 writeLog: true,
+                expectedDeviceId: null,
                 cancellationToken);
+            if (result.FailureKind ==
+                    AgentStatusFailureKind.RequestCancelled &&
+                cancellationToken.IsCancellationRequested)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            return result.Status;
         }
 
-        public static Task<QuestAgentInfo> GetStatusFastAsync(
+        public static async Task<QuestAgentInfo> GetStatusFastAsync(
             string host,
             int port = DefaultPort,
             CancellationToken cancellationToken = default)
         {
-            return GetStatusCoreAsync(
+            AgentStatusResult result = await GetStatusDetailedAsync(
                 host,
                 port,
                 FastStatusTimeout,
                 writeLog: false,
+                expectedDeviceId: null,
                 cancellationToken);
+            if (result.FailureKind ==
+                    AgentStatusFailureKind.RequestCancelled &&
+                cancellationToken.IsCancellationRequested)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            return result.Status;
         }
 
-        private static async Task<QuestAgentInfo> GetStatusCoreAsync(
+        public static Task<AgentStatusResult> GetStatusDetailedAsync(
+            string host,
+            int port = DefaultPort,
+            TimeSpan? timeout = null,
+            string expectedDeviceId = null,
+            CancellationToken cancellationToken = default) =>
+            GetStatusDetailedAsync(
+                host,
+                port,
+                timeout ?? StatusTimeout,
+                writeLog: true,
+                expectedDeviceId,
+                cancellationToken);
+
+        private static async Task<AgentStatusResult> GetStatusDetailedAsync(
             string host,
             int port,
             TimeSpan timeout,
             bool writeLog,
+            string expectedDeviceId,
             CancellationToken cancellationToken)
         {
+            var startedAt = DateTimeOffset.UtcNow;
+            var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+            AgentStatusRequestStage stage =
+                AgentStatusRequestStage.Connecting;
+
             if (!TryBuildUri(host, port, "/status", out Uri uri))
-                return null;
+            {
+                return BuildStatusFailure(
+                    AgentStatusFailureKind.InvalidEndpoint,
+                    stage,
+                    startedAt,
+                    stopwatch,
+                    expectedDeviceId,
+                    "호스트 또는 포트가 유효하지 않습니다.");
+            }
 
             using var timeoutCts =
                 CreateTimeoutToken(cancellationToken, timeout);
             using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+            HttpResponseMessage response = null;
+            string responseText = null;
 
             try
             {
-                using HttpResponseMessage response = await Http.SendAsync(
+                response = await Http.SendAsync(
                     request,
                     HttpCompletionOption.ResponseHeadersRead,
                     timeoutCts.Token).ConfigureAwait(false);
+                stage = AgentStatusRequestStage.HeadersReceived;
 
                 if (!response.IsSuccessStatusCode)
-                    return null;
+                {
+                    stage = AgentStatusRequestStage.ReadingBody;
+                    responseText = await response.Content
+                        .ReadAsStringAsync(timeoutCts.Token)
+                        .ConfigureAwait(false);
+                    return BuildStatusFailure(
+                        AgentStatusFailureKind.HttpStatusError,
+                        stage,
+                        startedAt,
+                        stopwatch,
+                        expectedDeviceId,
+                        $"HTTP {(int)response.StatusCode}",
+                        response.StatusCode,
+                        responseText);
+                }
 
-                string json = await response.Content
-                    .ReadAsStringAsync()
+                stage = AgentStatusRequestStage.ReadingBody;
+                responseText = await response.Content
+                    .ReadAsStringAsync(timeoutCts.Token)
                     .ConfigureAwait(false);
 
+                stage = AgentStatusRequestStage.Parsing;
+                using JsonDocument document =
+                    JsonDocument.Parse(responseText);
+                if (document.RootElement.ValueKind !=
+                    JsonValueKind.Object ||
+                    !HasRecognizableStatusShape(
+                        document.RootElement))
+                {
+                    return BuildStatusFailure(
+                        AgentStatusFailureKind.UnsupportedResponseFormat,
+                        stage,
+                        startedAt,
+                        stopwatch,
+                        expectedDeviceId,
+                        "지원하는 Agent 상태 필드가 없습니다.",
+                        response.StatusCode,
+                        responseText);
+                }
+
                 QuestAgentInfo info = JsonSerializer.Deserialize<QuestAgentInfo>(
-                    json,
+                    responseText,
                     JsonOptions);
 
-                if (info != null)
+                if (info == null)
                 {
-                    info.DeviceName = string.IsNullOrWhiteSpace(info.DeviceName)
+                    return BuildStatusFailure(
+                        AgentStatusFailureKind.UnsupportedResponseFormat,
+                        stage,
+                        startedAt,
+                        stopwatch,
+                        expectedDeviceId,
+                        "Agent 상태 객체를 읽지 못했습니다.",
+                        response.StatusCode,
+                        responseText);
+                }
+
+                info.ReportedFields.UnionWith(
+                    document.RootElement
+                        .EnumerateObject()
+                        .Select(property => property.Name));
+                info.DeviceName =
+                    string.IsNullOrWhiteSpace(info.DeviceName)
                         ? null
                         : info.DeviceName.Trim();
+
+                if (!string.IsNullOrWhiteSpace(expectedDeviceId) &&
+                    AgentIdentity.IsValidDeviceId(
+                        expectedDeviceId) &&
+                    AgentIdentity.IsValidDeviceId(info.DeviceId) &&
+                    !string.Equals(
+                        expectedDeviceId,
+                        info.DeviceId,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    return new AgentStatusResult
+                    {
+                        Status = info,
+                        FailureKind =
+                            AgentStatusFailureKind.DeviceIdentityMismatch,
+                        Stage = stage,
+                        StatusCode = response.StatusCode,
+                        ElapsedMilliseconds =
+                            stopwatch.Elapsed.TotalMilliseconds,
+                        StartedAtUtc = startedAt,
+                        CompletedAtUtc = DateTimeOffset.UtcNow,
+                        RawResponse = responseText,
+                        ErrorMessage =
+                            $"expected={expectedDeviceId} " +
+                            $"observed={info.DeviceId}",
+                        ExpectedDeviceId = expectedDeviceId,
+                        ObservedDeviceId = info.DeviceId
+                    };
                 }
 
                 if (writeLog)
@@ -263,21 +391,79 @@ namespace MultiQuest_Management
                         $"name='{info?.DeviceName}' model='{info?.Model}'");
                 }
 
-                return info;
+                stopwatch.Stop();
+                return new AgentStatusResult
+                {
+                    Status = info,
+                    FailureKind = AgentStatusFailureKind.None,
+                    Stage = AgentStatusRequestStage.Completed,
+                    StatusCode = response.StatusCode,
+                    ElapsedMilliseconds =
+                        stopwatch.Elapsed.TotalMilliseconds,
+                    StartedAtUtc = startedAt,
+                    CompletedAtUtc = DateTimeOffset.UtcNow,
+                    RawResponse = responseText,
+                    ExpectedDeviceId = expectedDeviceId,
+                    ObservedDeviceId = info.DeviceId
+                };
             }
-            catch (OperationCanceledException)
-                when (cancellationToken.IsCancellationRequested)
+            catch (JsonException ex)
             {
-                throw;
+                return BuildStatusFailure(
+                    AgentStatusFailureKind.InvalidJson,
+                    stage,
+                    startedAt,
+                    stopwatch,
+                    expectedDeviceId,
+                    ex.Message,
+                    response?.StatusCode,
+                    responseText);
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException ex)
             {
-                if (writeLog && !cancellationToken.IsCancellationRequested)
+                AgentStatusFailureKind failure =
+                    cancellationToken.IsCancellationRequested
+                        ? AgentStatusFailureKind.RequestCancelled
+                        : stage >= AgentStatusRequestStage.ReadingBody
+                            ? AgentStatusFailureKind.ResponseBodyTimeout
+                            : AgentStatusFailureKind.ConnectionTimeout;
+                if (writeLog &&
+                    failure != AgentStatusFailureKind.RequestCancelled)
                 {
                     System.Diagnostics.Debug.WriteLine(
-                        $"[AgentApi] Status timeout {host}:{NormalizePort(port)}");
+                        $"[AgentApi] Status {failure} " +
+                        $"{host}:{NormalizePort(port)}");
                 }
-                return null;
+                return BuildStatusFailure(
+                    failure,
+                    stage,
+                    startedAt,
+                    stopwatch,
+                    expectedDeviceId,
+                    ex.Message,
+                    response?.StatusCode,
+                    responseText);
+            }
+            catch (HttpRequestException ex)
+            {
+                AgentStatusFailureKind failure =
+                    ClassifyHttpRequestFailure(
+                        ex,
+                        stage);
+                if (writeLog)
+                {
+                    System.Diagnostics.Debug.WriteLine(
+                        $"[AgentApi] GetStatus failed: {failure}: {ex.Message}");
+                }
+                return BuildStatusFailure(
+                    failure,
+                    stage,
+                    startedAt,
+                    stopwatch,
+                    expectedDeviceId,
+                    ex.Message,
+                    response?.StatusCode,
+                    responseText);
             }
             catch (Exception ex)
             {
@@ -286,8 +472,101 @@ namespace MultiQuest_Management
                     System.Diagnostics.Debug.WriteLine(
                         $"[AgentApi] GetStatus failed: {ex.GetType().Name}: {ex.Message}");
                 }
-                return null;
+                return BuildStatusFailure(
+                    stage >= AgentStatusRequestStage.HeadersReceived
+                        ? AgentStatusFailureKind.ConnectionInterrupted
+                        : AgentStatusFailureKind.Other,
+                    stage,
+                    startedAt,
+                    stopwatch,
+                    expectedDeviceId,
+                    ex.Message,
+                    response?.StatusCode,
+                    responseText);
             }
+            finally
+            {
+                response?.Dispose();
+            }
+        }
+
+        private static AgentStatusResult BuildStatusFailure(
+            AgentStatusFailureKind failure,
+            AgentStatusRequestStage stage,
+            DateTimeOffset startedAt,
+            System.Diagnostics.Stopwatch stopwatch,
+            string expectedDeviceId,
+            string error,
+            HttpStatusCode? statusCode = null,
+            string rawResponse = null) =>
+            new()
+            {
+                FailureKind = failure,
+                Stage = stage,
+                StatusCode = statusCode,
+                ElapsedMilliseconds =
+                    stopwatch.Elapsed.TotalMilliseconds,
+                StartedAtUtc = startedAt,
+                CompletedAtUtc = DateTimeOffset.UtcNow,
+                RawResponse = rawResponse,
+                ExpectedDeviceId = expectedDeviceId,
+                ErrorMessage = error
+            };
+
+        private static bool HasRecognizableStatusShape(
+            JsonElement root) =>
+            root.TryGetProperty("deviceId", out _) &&
+            root.TryGetProperty("streamState", out _);
+
+        public static AgentStatusFailureKind
+            ClassifyHttpRequestFailure(
+                HttpRequestException exception,
+                AgentStatusRequestStage stage)
+        {
+            SocketException socket =
+                FindSocketException(exception);
+            if (socket != null)
+            {
+                return socket.SocketErrorCode switch
+                {
+                    SocketError.ConnectionRefused =>
+                        AgentStatusFailureKind.ConnectionRefused,
+                    SocketError.TimedOut =>
+                        stage >= AgentStatusRequestStage.HeadersReceived
+                            ? AgentStatusFailureKind.ResponseBodyTimeout
+                            : AgentStatusFailureKind.ConnectionTimeout,
+                    SocketError.HostUnreachable or
+                    SocketError.NetworkUnreachable or
+                    SocketError.NetworkDown or
+                    SocketError.NetworkReset =>
+                        AgentStatusFailureKind.NetworkUnavailable,
+                    SocketError.ConnectionReset or
+                    SocketError.ConnectionAborted or
+                    SocketError.Shutdown =>
+                        AgentStatusFailureKind.ConnectionInterrupted,
+                    _ when stage >= AgentStatusRequestStage.HeadersReceived =>
+                        AgentStatusFailureKind.ConnectionInterrupted,
+                    _ => AgentStatusFailureKind.Other
+                };
+            }
+
+            return stage >= AgentStatusRequestStage.HeadersReceived
+                ? AgentStatusFailureKind.ConnectionInterrupted
+                : AgentStatusFailureKind.NetworkUnavailable;
+        }
+
+        private static SocketException FindSocketException(
+            Exception exception)
+        {
+            Exception current = exception;
+            while (current != null)
+            {
+                if (current is SocketException socketException)
+                    return socketException;
+                current = current.InnerException;
+            }
+
+            return null;
         }
 
         public static Task<AgentCommandReply> SetDeviceNameDetailedAsync(
@@ -1194,7 +1473,7 @@ namespace MultiQuest_Management
 
                 string json =
                     await response.Content
-                        .ReadAsStringAsync()
+                        .ReadAsStringAsync(timeoutCts.Token)
                     .ConfigureAwait(false);
 
                 if (response.IsSuccessStatusCode)
@@ -1316,7 +1595,7 @@ namespace MultiQuest_Management
                         timeoutCts.Token).ConfigureAwait(false);
 
                     string json = await response.Content
-                        .ReadAsStringAsync()
+                        .ReadAsStringAsync(timeoutCts.Token)
                         .ConfigureAwait(false);
 
                     if (response.IsSuccessStatusCode)
@@ -1498,7 +1777,7 @@ namespace MultiQuest_Management
                     timeoutCts.Token).ConfigureAwait(false);
 
                 string responseText = await response.Content
-                    .ReadAsStringAsync()
+                    .ReadAsStringAsync(timeoutCts.Token)
                     .ConfigureAwait(false);
 
                 AgentCommandReply reply = ParseCommandReply(

@@ -64,8 +64,15 @@ static async Task<int> RunEnvironmentAsync(string[] args)
         "required",
         $"LibVLCSharp={libVlcSharp}, nativeVlc={nativeVlc}, Zeroconf={zeroconf}"));
     checks.Add(await CheckGradleAsync(agentRoot, javaPath, androidHome));
-    checks.Add(await CheckCommandAsync("ffmpeg", "optional"));
-    checks.Add(await CheckCommandAsync("ffprobe", "optional"));
+    checks.Add(await CheckMediaCommandAsync(
+        "ffmpeg",
+        managerRoot,
+        "optional"));
+    checks.Add(await CheckMediaCommandAsync(
+        "ffprobe",
+        managerRoot,
+        "optional"));
+    checks.Add(await CheckLocalRtspAsync(managerRoot));
     checks.Add(await CheckCommandAsync("adb", "optional"));
 
     var payload = new
@@ -271,7 +278,9 @@ static async Task<int> RunVideoAsync(string[] args)
         Path.Combine("TestResults", "video");
     string endpoint = Option(args, "--rtsp") ?? string.Empty;
     string profile = Option(args, "--profile") ?? "custom";
-    bool ffmpeg = TryResolveCommand("ffmpeg", out string ffmpegPath);
+    bool ffmpeg = TryResolveMediaCommand(
+        "ffmpeg",
+        out string ffmpegPath);
     if (!ffmpeg || string.IsNullOrWhiteSpace(endpoint))
     {
         string reason = !ffmpeg
@@ -297,13 +306,16 @@ static async Task<int> RunVideoAsync(string[] args)
         };
     string probeJson = string.Empty;
     bool profileMatched = expected == null;
-    if (TryResolveCommand("ffprobe", out _))
+    if (TryResolveMediaCommand(
+            "ffprobe",
+            out string ffprobePath))
     {
         ProcessResult metadata = await RunProcessAsync(
-            "ffprobe",
+            ffprobePath,
             $"-v error -select_streams v:0 " +
             $"-show_entries stream=width,height,r_frame_rate " +
-            $"-of json -rtsp_transport tcp \"{endpoint}\"");
+            $"-of json -rw_timeout 3000000 -rtsp_transport tcp \"{endpoint}\"",
+            timeout: TimeSpan.FromSeconds(10));
         probeJson = metadata.Output;
         if (metadata.ExitCode == 0 &&
             expected != null)
@@ -331,8 +343,10 @@ static async Task<int> RunVideoAsync(string[] args)
     }
 
     ProcessResult probe = await RunProcessAsync(
-        "ffmpeg",
-        $"-hide_banner -nostats -rtsp_transport tcp -i \"{endpoint}\" -t 3 -f null -");
+        ffmpegPath,
+        $"-hide_banner -nostats -rw_timeout 3000000 " +
+        $"-rtsp_transport tcp -i \"{endpoint}\" -t 3 -f null -",
+        timeout: TimeSpan.FromSeconds(15));
     await FileWriteAsync(
         output,
         JsonSerializer.Serialize(
@@ -352,7 +366,11 @@ static async Task<int> RunVideoAsync(string[] args)
             },
             new JsonSerializerOptions { WriteIndented = true }),
         "video.json");
-    return probe.ExitCode == 0 && profileMatched ? 0 : 1;
+    return probe.ExitCode == 0 &&
+        !probe.TimedOut &&
+        profileMatched
+            ? 0
+            : 1;
 }
 
 static async Task<EnvironmentCheck> CheckAndroidAsync(
@@ -434,6 +452,86 @@ static async Task<EnvironmentCheck> CheckCommandAsync(
         path);
 }
 
+static async Task<EnvironmentCheck> CheckMediaCommandAsync(
+    string command,
+    string managerRoot,
+    string importance)
+{
+    bool found = TryResolveMediaCommand(
+        command,
+        out string path,
+        managerRoot);
+    if (!found)
+    {
+        return new EnvironmentCheck(
+            command,
+            "MISSING",
+            importance,
+            $"PATH 또는 {Path.Combine(managerRoot, "TestTools", "LocalTools", command + ".exe")}를 찾지 못했습니다.");
+    }
+
+    ProcessResult result = await RunProcessAsync(path, "-version");
+    return new EnvironmentCheck(
+        command,
+        result.ExitCode == 0 || result.Output.Length > 0
+            ? "OK"
+            : "FAIL",
+        importance,
+        FirstOutputLine(result.Output),
+        path);
+}
+
+static async Task<EnvironmentCheck> CheckLocalRtspAsync(
+    string managerRoot)
+{
+    bool server = TryResolveMediaCommand(
+        "mediamtx",
+        out string serverPath,
+        managerRoot);
+    string endpoint =
+        Environment.GetEnvironmentVariable(
+            "MQ_RTSP_TEST_ENDPOINT") ?? string.Empty;
+    bool endpointSet =
+        Uri.TryCreate(
+            endpoint,
+            UriKind.Absolute,
+            out Uri? uri) &&
+        string.Equals(
+            uri?.Scheme,
+            "rtsp",
+            StringComparison.OrdinalIgnoreCase);
+    bool live = false;
+    string detail = $"MediaMTX={server}, endpoint={endpointSet}";
+    if (server &&
+        endpointSet &&
+        TryResolveMediaCommand(
+            "ffmpeg",
+            out string ffmpegPath,
+            managerRoot))
+    {
+        ProcessResult probe = await RunProcessAsync(
+            ffmpegPath,
+            $"-hide_banner -nostats -rw_timeout 3000000 " +
+            $"-rtsp_transport tcp -i \"{endpoint}\" " +
+            $"-frames:v 1 -f null -",
+            timeout: TimeSpan.FromSeconds(10));
+        live = probe.ExitCode == 0 &&
+            !probe.TimedOut;
+        detail += live
+            ? ", liveStream=True"
+            : ", liveStream=False";
+    }
+
+    return new EnvironmentCheck(
+        "Local RTSP 송출 준비",
+        server && endpointSet && live
+            ? "OK"
+            : "PREPARE",
+        "optional",
+        detail,
+        serverPath);
+}
+
 static bool TryFindJava17(out string javaPath, out string version)
 {
     javaPath = string.Empty;
@@ -492,7 +590,8 @@ static async Task<ProcessResult> RunProcessAsync(
     string fileName,
     string arguments,
     string? workingDirectory = null,
-    IReadOnlyDictionary<string, string>? environment = null)
+    IReadOnlyDictionary<string, string>? environment = null,
+    TimeSpan? timeout = null)
 {
     using var process = new Process
     {
@@ -515,7 +614,29 @@ static async Task<ProcessResult> RunProcessAsync(
     process.Start();
     Task<string> outputTask = process.StandardOutput.ReadToEndAsync();
     Task<string> errorTask = process.StandardError.ReadToEndAsync();
-    await process.WaitForExitAsync();
+    TimeSpan deadline = timeout ?? TimeSpan.FromSeconds(120);
+    bool timedOut = false;
+    try
+    {
+        await process.WaitForExitAsync()
+            .WaitAsync(deadline);
+    }
+    catch (TimeoutException)
+    {
+        timedOut = true;
+        try
+        {
+            process.Kill(entireProcessTree: true);
+            await process.WaitForExitAsync()
+                .WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        catch (InvalidOperationException)
+        {
+        }
+        catch (TimeoutException)
+        {
+        }
+    }
     string output = await outputTask;
     string error = await errorTask;
     double cpuSeconds = 0;
@@ -531,9 +652,11 @@ static async Task<ProcessResult> RunProcessAsync(
     }
     return new ProcessResult(
         process.ExitCode,
-        output + Environment.NewLine + error,
+        output + Environment.NewLine + error +
+        (timedOut ? Environment.NewLine + "PROCESS_TIMEOUT" : string.Empty),
         cpuSeconds,
-        peakWorkingSetMb);
+        peakWorkingSetMb,
+        timedOut);
 }
 
 static bool TryResolveCommand(string command, out string path)
@@ -559,6 +682,57 @@ static bool TryResolveCommand(string command, out string path)
     }
     path = string.Empty;
     return false;
+}
+
+static bool TryResolveMediaCommand(
+    string command,
+    out string path,
+    string? managerRoot = null)
+{
+    string envName = command.Equals(
+        "mediamtx",
+        StringComparison.OrdinalIgnoreCase)
+            ? "MQ_MEDIAMTX_PATH"
+            : $"MQ_{command.ToUpperInvariant()}_PATH";
+    string? explicitPath =
+        Environment.GetEnvironmentVariable(envName);
+    if (!string.IsNullOrWhiteSpace(explicitPath) &&
+        File.Exists(explicitPath))
+    {
+        path = Path.GetFullPath(explicitPath);
+        return true;
+    }
+
+    string root = managerRoot ?? FindParent(
+        Array.Empty<string>(),
+        "MultiQuest-Management");
+    string executable = command.EndsWith(".exe")
+        ? command
+        : command + ".exe";
+    string[] localCandidates =
+    [
+        Path.Combine(
+            root,
+            "TestTools",
+            "LocalTools",
+            executable),
+        Path.Combine(
+            root,
+            "tools",
+            executable),
+        Path.Combine(
+            AppContext.BaseDirectory,
+            "LocalTools",
+            executable)
+    ];
+    string? local = localCandidates.FirstOrDefault(File.Exists);
+    if (!string.IsNullOrWhiteSpace(local))
+    {
+        path = Path.GetFullPath(local);
+        return true;
+    }
+
+    return TryResolveCommand(command, out path);
 }
 
 static string FindParent(string[] args, string marker)
@@ -668,4 +842,5 @@ sealed record ProcessResult(
     int ExitCode,
     string Output,
     double CpuSeconds = 0,
-    double PeakWorkingSetMb = 0);
+    double PeakWorkingSetMb = 0,
+    bool TimedOut = false);

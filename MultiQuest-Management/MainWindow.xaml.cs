@@ -16,6 +16,7 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -123,7 +124,7 @@ namespace MultiQuest_Management
         private readonly Dictionary<string, int> _rtspHardRestartCounts = new(StringComparer.OrdinalIgnoreCase);
         // 동시 HardRestart 방지 (같은 기기에 중복 실행 차단)
         private readonly HashSet<string> _rtspRestartInProgress = new(StringComparer.OrdinalIgnoreCase);
-        private readonly HashSet<string> _deviceRecoveryInProgress = new(StringComparer.OrdinalIgnoreCase);
+        private readonly DeviceRecoveryGuard _deviceRecoveryInProgress = new();
         private readonly SemaphoreSlim _deviceRecoveryGate = new(3, 3);
 
         // 운영 프로파일 (Stability / Balanced / Quality)
@@ -238,7 +239,6 @@ namespace MultiQuest_Management
                     Dispatcher.Invoke(() => ShowGardenPanel());
                     return;
                 }
-
                 if (PanelXrGarden != null)
                     PanelXrGarden.Visibility = Visibility.Visible;
 
@@ -701,17 +701,26 @@ namespace MultiQuest_Management
                         Interlocked.Increment(
                             ref _agentStatusRequestSequence);
                     string queriedHost = device.AgentHost;
-                    var status = await AgentApi.GetStatusFastAsync(
-                        queriedHost, device.AgentStatusPort);
+                    AgentStatusResult statusResult =
+                        await AgentApi.GetStatusDetailedAsync(
+                            queriedHost,
+                            device.AgentStatusPort,
+                            TimeSpan.FromSeconds(2),
+                            device.AgentDeviceId,
+                            _recoveryLifetimeCts.Token);
                     return (
                         Device: device,
                         QueryHost: queriedHost,
                         Ip: device.Ip,
                         Sequence: sequence,
-                        Status: status);
+                        StatusResult: statusResult,
+                        Status: statusResult.IsSuccess
+                            ? statusResult.Status
+                            : null);
                 }));
 
                 var results = await Task.WhenAll(tasks);
+                _recoveryLifetimeCts.Token.ThrowIfCancellationRequested();
 
                 await Dispatcher.InvokeAsync(() =>
                 {
@@ -755,6 +764,9 @@ namespace MultiQuest_Management
                             Debug.WriteLine(
                                 $"[IdentityConflict] duplicate deviceId=" +
                                 $"{status.DeviceId} host={item.QueryHost}");
+                            UpdateConnectionDiagnostic(
+                                item.Device,
+                                item.StatusResult);
                             continue;
                         }
 
@@ -773,6 +785,8 @@ namespace MultiQuest_Management
                         }
 
                         d.LastAgentStatusSequence = item.Sequence;
+                        if (status != null)
+                            d.LastAgentStatus = status;
 
                         if (status != null &&
                             !TryApplyAgentIdentityStatus(
@@ -781,6 +795,9 @@ namespace MultiQuest_Management
                                 item.QueryHost,
                                 "STATUS_POLL"))
                         {
+                            UpdateConnectionDiagnostic(
+                                d,
+                                item.StatusResult);
                             continue;
                         }
 
@@ -812,6 +829,9 @@ namespace MultiQuest_Management
                                 d.Status = "Unstable";
                                 Debug.WriteLine($"[Unstable] {d.Name} 응답 지연 (miss={miss})");
                             }
+                            UpdateConnectionDiagnostic(
+                                d,
+                                item.StatusResult);
                         }
                         else
                         {
@@ -1103,14 +1123,86 @@ namespace MultiQuest_Management
                                 d.EncodedFrameCountSameAtUtc = DateTime.MinValue;
                                 d.RunningZeroFramesSinceUtc = DateTime.MinValue;
                             }
+                            UpdateConnectionDiagnostic(
+                                d,
+                                item.StatusResult);
                         }
                     }
+                    ApplyFleetDiagnostic(
+                        NetworkInterface.GetIsNetworkAvailable(),
+                        Devices.ToList());
                 });
+            }
+            catch (OperationCanceledException)
+                when (_recoveryLifetimeCts.IsCancellationRequested)
+            {
             }
             finally
             {
                 _isStatusCheckRunning = false;
             }
+        }
+
+        private void UpdateConnectionDiagnostic(
+            Device device,
+            AgentStatusResult result)
+        {
+            if (device == null || result == null)
+                return;
+
+            ConnectionDiagnosticSnapshot previous =
+                device.ConnectionDiagnostic.Snapshot;
+            bool recoveryInProgress;
+            lock (_rtspHealthLock)
+            {
+                recoveryInProgress =
+                    _deviceRecoveryInProgress.Contains(
+                        device.AgentHost) ||
+                    _rtspRestartInProgress.Contains(
+                        device.AgentHost);
+            }
+
+            ConnectionDiagnosticSnapshot diagnostic =
+                ConnectionDiagnosticPolicy.Evaluate(
+                    new DeviceDiagnosticInput
+                    {
+                        Device = device,
+                        Result = result,
+                        NowUtc = DateTimeOffset.UtcNow,
+                        ManagerNetworkAvailable =
+                            NetworkInterface.GetIsNetworkAvailable(),
+                        RecoveryInProgress = recoveryInProgress,
+                        PreviousFailureCount =
+                            previous.ConsecutiveFailures,
+                        PreviousLastSuccessfulConnectionUtc =
+                            previous.LastSuccessfulConnectionUtc,
+                        PreviousLastStatusResponseUtc =
+                            previous.LastStatusResponseUtc,
+                        PlayerStalled =
+                            device.Rtsp?.IsFrozen == true ||
+                            device.Rtsp?.IsProbablyStalled() == true,
+                        PlayerHasDecodedFrame =
+                            device.Rtsp?.HasDecodedFrame == true,
+                        ManualReconnectQueued = recoveryInProgress
+                    });
+            device.ApplyConnectionDiagnostic(diagnostic);
+        }
+
+        private void ApplyFleetDiagnostic(
+            bool managerNetworkAvailable,
+            IReadOnlyList<Device> devices)
+        {
+            FleetDiagnosticSnapshot fleet =
+                ConnectionDiagnosticPolicy.EvaluateFleet(
+                    managerNetworkAvailable,
+                    devices);
+            FleetDiagnosticBanner.Visibility =
+                fleet.IsVisible
+                    ? Visibility.Visible
+                    : Visibility.Collapsed;
+            FleetDiagnosticText.Text = fleet.IsVisible
+                ? fleet.Message
+                : string.Empty;
         }
 
         /// <summary>
@@ -5919,6 +6011,8 @@ namespace MultiQuest_Management
                     lock (_missLock) _missCounts.Remove(d.Ip);
                 }
             }
+            for (int index = 0; index < Devices.Count; index++)
+                Devices[index].ManagementNumber = index + 1;
         }
 
         private void HookDevice(Device d) { }
@@ -6338,6 +6432,14 @@ namespace MultiQuest_Management
             if ((sender as Button)?.CommandParameter is not Device device)
                 return;
 
+            await RequestManualReconnectAsync(device);
+        }
+
+        internal async Task RequestManualReconnectAsync(
+            Device device)
+        {
+            ArgumentNullException.ThrowIfNull(device);
+
             if (device.HasIdentityConflict)
             {
                 MessageBox.Show(
@@ -6375,6 +6477,7 @@ namespace MultiQuest_Management
                 MessageBox.Show("이 기기는 이미 새로고침 중입니다.");
                 return;
             }
+            device.SetManualReconnectInProgress(true);
 
             int port =
                 device.AgentStatusPort > 0
@@ -6441,6 +6544,7 @@ namespace MultiQuest_Management
             }
             finally
             {
+                device.SetManualReconnectInProgress(false);
                 if (recoverySlotAcquired)
                     _deviceRecoveryGate.Release();
 
@@ -6510,8 +6614,9 @@ namespace MultiQuest_Management
             int port,
             CancellationToken cancellationToken)
         {
-            QuestAgentInfo initialStatus =
-                await AgentApi.GetStatusFastAsync(
+            QuestAgentInfo? initialStatus =
+                await GetStatusForRecoveryAsync(
+                    device,
                     host,
                     port,
                     cancellationToken);
@@ -6567,6 +6672,7 @@ namespace MultiQuest_Management
 
                 interactiveStatus =
                     await WaitForInteractiveStatusAsync(
+                        device,
                         host,
                         port,
                         TimeSpan.FromSeconds(8),
@@ -6587,12 +6693,26 @@ namespace MultiQuest_Management
                     level: 0);
             }
 
-            QuestAgentInfo statusBeforePlayer =
-                await AgentApi.GetStatusFastAsync(
+            QuestAgentInfo? statusBeforePlayer =
+                await GetStatusForRecoveryAsync(
+                    device,
                     host,
                     port,
                     cancellationToken) ??
                 interactiveStatus;
+
+            if (statusBeforePlayer == null ||
+                !string.Equals(
+                    statusBeforePlayer.DeviceId,
+                    device.AgentDeviceId,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return MirroringRecoveryResult.Failure(
+                    "등록된 기기 ID를 다시 확인하지 못했습니다.",
+                    operationId: null,
+                    streamGeneration: null,
+                    level: 0);
+            }
 
             if (IsCaptureHealthy(statusBeforePlayer))
             {
@@ -6643,6 +6763,7 @@ namespace MultiQuest_Management
 
                 interactiveStatus =
                     await WaitForInteractiveStatusAsync(
+                        device,
                         host,
                         port,
                         TimeSpan.FromSeconds(
@@ -6690,6 +6811,7 @@ namespace MultiQuest_Management
 
             QuestAgentInfo? readyStatus =
                 await WaitForCaptureReadyAsync(
+                    device,
                     host,
                     port,
                     statusBeforePlayer,
@@ -6827,6 +6949,7 @@ namespace MultiQuest_Management
         }
 
         private static async Task<QuestAgentInfo?> WaitForInteractiveStatusAsync(
+            Device device,
             string host,
             int port,
             TimeSpan timeout,
@@ -6839,8 +6962,9 @@ namespace MultiQuest_Management
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                QuestAgentInfo status =
-                    await AgentApi.GetStatusFastAsync(
+                QuestAgentInfo? status =
+                    await GetStatusForRecoveryAsync(
+                        device,
                         host,
                         port,
                         cancellationToken);
@@ -6858,6 +6982,7 @@ namespace MultiQuest_Management
         }
 
         private static async Task<QuestAgentInfo?> WaitForCaptureReadyAsync(
+            Device device,
             string host,
             int port,
             QuestAgentInfo baseline,
@@ -6873,8 +6998,9 @@ namespace MultiQuest_Management
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                QuestAgentInfo status =
-                    await AgentApi.GetStatusFastAsync(
+                QuestAgentInfo? status =
+                    await GetStatusForRecoveryAsync(
+                        device,
                         host,
                         port,
                         cancellationToken);
@@ -6891,6 +7017,25 @@ namespace MultiQuest_Management
             }
 
             return null;
+        }
+
+        private static async Task<QuestAgentInfo?>
+            GetStatusForRecoveryAsync(
+                Device device,
+                string host,
+                int port,
+                CancellationToken cancellationToken)
+        {
+            AgentStatusResult result =
+                await AgentApi.GetStatusDetailedAsync(
+                    host,
+                    port,
+                    TimeSpan.FromSeconds(2),
+                    device.AgentDeviceId,
+                    cancellationToken);
+            if (!result.IsSuccess)
+                return null;
+            return result.Status;
         }
 
         private static async Task<bool> WaitForPlayerReadyAsync(
@@ -6992,6 +7137,19 @@ namespace MultiQuest_Management
                 device.Rtsp?.Stop();
             }
             catch { }
+        }
+
+        private void OpenDiagnosticDetails_Click(
+            object sender,
+            RoutedEventArgs e)
+        {
+            if ((sender as Button)?.CommandParameter is not Device device)
+                return;
+
+            new ConnectionDiagnosticWindow(device)
+            {
+                Owner = this
+            }.ShowDialog();
         }
 
         //====================== 디바이스 윈도우 영역 ======================
@@ -7472,6 +7630,12 @@ namespace MultiQuest_Management
         public bool KeepAliveEnabled { get; set; }
         public bool CpuWakeLockHeld { get; set; }
         public bool WifiLockHeld { get; set; }
+        public JsonElement? CaptureRecovery { get; set; }
+        public JsonElement? AutoCapturePause { get; set; }
+
+        [JsonIgnore]
+        public HashSet<string> ReportedFields { get; } =
+            new(StringComparer.OrdinalIgnoreCase);
 
         public override string ToString()
         {
@@ -7972,7 +8136,95 @@ namespace MultiQuest_Management
         private string _streamState;
         private string _identityConflictMessage;
         private string _identityPendingMessage;
+        private QuestAgentInfo? _lastAgentStatus;
+        private bool _manualReconnectInProgress;
+        private readonly ConnectionDiagnosticState _connectionDiagnostic =
+            new();
         internal long LastAgentStatusSequence;
+        public DateTimeOffset RegisteredAtUtc { get; } =
+            DateTimeOffset.UtcNow;
+
+        public ConnectionDiagnosticState ConnectionDiagnostic =>
+            _connectionDiagnostic;
+
+        public QuestAgentInfo? LastAgentStatus
+        {
+            get => _lastAgentStatus;
+            set
+            {
+                if (!ReferenceEquals(_lastAgentStatus, value))
+                {
+                    _lastAgentStatus = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        public int ManagementNumber { get; set; }
+
+        public int DisplayNumber => ManagementNumber;
+
+        public bool HasDiagnostic =>
+            _connectionDiagnostic.IsVisible;
+
+        public string DiagnosticCode =>
+            _connectionDiagnostic.Code;
+
+        public string DiagnosticTitle =>
+            _connectionDiagnostic.Title;
+
+        public string DiagnosticGuidance =>
+            _connectionDiagnostic.Guidance;
+
+        public string DiagnosticIcon =>
+            _connectionDiagnostic.Icon;
+
+        public string DiagnosticColor =>
+            _connectionDiagnostic.Severity switch
+            {
+                ConnectionDiagnosticSeverity.Information => "#5BD5FF",
+                ConnectionDiagnosticSeverity.Warning => "#FFD166",
+                ConnectionDiagnosticSeverity.Critical => "#FF6B6B",
+                _ => "#3CE48C"
+            };
+
+        public string DiagnosticShortText =>
+            _connectionDiagnostic.IsVisible
+                ? $"{_connectionDiagnostic.Icon} {_connectionDiagnostic.Title}"
+                : string.Empty;
+
+        public bool CanRequestReconnect =>
+            _connectionDiagnostic.CanRequestReconnect &&
+            !_manualReconnectInProgress;
+
+        public bool DiagnosticIsRecovering =>
+            _connectionDiagnostic.IsRecovering ||
+            _manualReconnectInProgress;
+
+        public void SetManualReconnectInProgress(bool isInProgress)
+        {
+            if (_manualReconnectInProgress == isInProgress)
+                return;
+
+            _manualReconnectInProgress = isInProgress;
+            OnPropertyChanged(nameof(CanRequestReconnect));
+            OnPropertyChanged(nameof(DiagnosticIsRecovering));
+        }
+
+        public void ApplyConnectionDiagnostic(
+            ConnectionDiagnosticSnapshot snapshot)
+        {
+            _connectionDiagnostic.Update(snapshot);
+            OnPropertyChanged(nameof(HasDiagnostic));
+            OnPropertyChanged(nameof(DiagnosticCode));
+            OnPropertyChanged(nameof(DiagnosticTitle));
+            OnPropertyChanged(nameof(DiagnosticGuidance));
+            OnPropertyChanged(nameof(DiagnosticIcon));
+            OnPropertyChanged(nameof(DiagnosticColor));
+            OnPropertyChanged(nameof(DiagnosticShortText));
+            OnPropertyChanged(nameof(CanRequestReconnect));
+            OnPropertyChanged(nameof(DiagnosticIsRecovering));
+        }
 
         // Agent encodedFrameCount 정체 감지용
         internal long LastKnownEncodedFrameCount = -1;

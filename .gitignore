@@ -12,6 +12,9 @@ TestTools/multiquest-test-paths.local.cmd
 /MultiQuest-AgentSimulator/bin/
 /MultiQuest-Management.IntegrationTests/bin/
 /TestTools/bin/
+/TestTools/LocalTools/*.exe
+/TestTools/LocalTools/*.dll
+/TestTools/LocalTools/*.yml
 Thumbs.db
 .DS_Store
 /MultiQuest-GitCleanup.cmd

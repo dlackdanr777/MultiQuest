@@ -42,6 +42,11 @@
 `autoCapturePause`, `appLaunchGuard`, `lastApp`, `latestOperation`,
 wake lock 상태는 현재 Android가 제공하는 선택/확장 필드입니다.
 
+관리자 MQ-03B DTO는 `captureRecovery`와 `autoCapturePause`를
+`JsonElement`로 보존해 하위 호환성을 유지합니다. 구형 Agent에서 이 필드가
+없거나 선택 bool 필드가 없을 때는 false로 해석하지 않고 `Unknown`으로
+표시합니다. 실제 응답에 포함된 필드는 `ReportedFields`로 전달됩니다.
+
 ## 명령 API
 
 모든 명령은 `POST /command/{name}`입니다.
@@ -79,3 +84,9 @@ Quest의 `/status`를 같은 필수 필드·자료형·API 버전 기준으로 �
 Android도 `AgentHttpContract.verifyStatus()`로 응답 직전 필수 필드를
 검사하므로 어느 한쪽에서 필드가 제거되거나 API 버전이 어긋나면 통합
 테스트 또는 실제 기기 응답에서 발견됩니다.
+
+`AgentApi.GetStatusDetailedAsync`는 기존
+`GetStatusAsync`/`GetStatusFastAsync`의 null 반환 계약을 유지하면서
+연결 시간 초과와 응답 본문 시간 초과, 연결 거절, HTTP 오류, 손상 JSON,
+응답 형식 오류, DeviceId 불일치를 별도 결과로 제공합니다. 헤더 수신 후
+본문 읽기에도 동일한 취소 토큰과 제한 시간이 적용됩니다.
