@@ -292,23 +292,12 @@
                         <vlc:VideoView x:Name="RtspVideoView"
                                        Background="#0B1019"
                                        HorizontalAlignment="Stretch"
-                                       VerticalAlignment="Stretch">
-                            <vlc:VideoView.Style>
-                                <Style TargetType="{x:Type vlc:VideoView}">
-                                    <Setter Property="Visibility" Value="Visible"/>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding CurrentDevice.HasDiagnostic}"
-                                                     Value="True">
-                                            <Setter Property="Visibility" Value="Collapsed"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </vlc:VideoView.Style>
-                        </vlc:VideoView>
+                                       VerticalAlignment="Stretch"/>
 
                         <!-- 로딩/상태 오버레이 -->
                         <Border x:Name="StatusOverlay"
                                 Background="#CC0E1116"
+                                Panel.ZIndex="10"
                                 CornerRadius="8">
                             <Border.DataContext>
                                 <Binding Path="CurrentDevice"/>

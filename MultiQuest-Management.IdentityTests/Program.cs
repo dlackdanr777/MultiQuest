@@ -40,6 +40,8 @@ internal static class Program
         ("검색 실패 백오프와 네트워크 초기화", DiscoveryBackoffAndReset),
         ("등록 발견 중복 요청 병합", RegisteredDiscoveryMergesDuplicateTargets),
         ("16대 등록 발견 동시성 제한", SixteenRegisteredAgentsStayBounded)
+        ,
+        ("동일 IP DeviceViewModel 참조 독립성", SameIpDeviceViewModelsRemainDistinct)
     ];
 
     private static async Task<int> Main()
@@ -70,6 +72,34 @@ internal static class Program
         Require(
             AgentIdentity.IsValidDeviceId("ABCDEF0123456789"),
             "16자리 기존 해시 ID는 유효해야 합니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task SameIpDeviceViewModelsRemainDistinct()
+    {
+        var first = new Device
+        {
+            Ip = "127.0.0.1",
+            AgentHost = "127.0.0.1",
+            AgentStatusPort = 18080
+        };
+        var second = new Device
+        {
+            Ip = "127.0.0.1",
+            AgentHost = "127.0.0.1",
+            AgentStatusPort = 18081
+        };
+        int firstHash = first.GetHashCode();
+        int secondHash = second.GetHashCode();
+        first.AgentDeviceId = "7D44C00FADA338DB";
+        second.AgentDeviceId = "DD98F3F231EFC686";
+        Require(
+            !first.Equals(second),
+            "동일 loopback 주소의 다른 Device 인스턴스가 병합됐습니다.");
+        Require(
+            firstHash == first.GetHashCode() &&
+            secondHash == second.GetHashCode(),
+            "DeviceId 변경이 ViewModel 해시 키를 바꾸면 안 됩니다.");
         return Task.CompletedTask;
     }
 

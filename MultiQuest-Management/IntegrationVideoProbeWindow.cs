@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using LibVLCSharp.Shared;
 using LibVLCSharp.WPF;
@@ -18,10 +19,25 @@ internal sealed class IntegrationVideoProbeWindow : Window
             agent,
             qualityManager,
             disableHardwareDecoding: true,
-            profile);
+            profile,
+            snapshotDirectory:
+                Path.Combine(
+                    IntegrationTestRuntime.DataRoot,
+                    "Video",
+                    "Snapshots",
+                    agent.DeviceId));
         var videoView = new VideoView
         {
             MediaPlayer = Tile.MediaPlayer
+        };
+        Tile.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName ==
+                nameof(RtspTileViewModel.MediaPlayer))
+            {
+                videoView.MediaPlayer =
+                    Tile.MediaPlayer;
+            }
         };
 
         Width = 320;

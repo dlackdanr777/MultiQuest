@@ -43,6 +43,11 @@ namespace MultiQuest_Management
         private DispatcherTimer _statusCheckTimer;
         private DispatcherTimer _qualityInfoTimer;
         private DispatcherTimer _integrationVideoSnapshotTimer;
+        private int _integrationActionStep;
+        private bool _integrationActionRunning;
+        private DateTime _lastIntegrationActionUtc;
+        private readonly List<string>
+            _integrationActionResults = [];
         private readonly Dictionary<string, IntegrationVideoProbeWindow>
             _integrationVideoProbes =
             new(StringComparer.OrdinalIgnoreCase);
@@ -562,6 +567,22 @@ namespace MultiQuest_Management
             if (!IntegrationTestRuntime.IsEnabled)
                 return;
 
+            await RunIntegrationProductTileActionsAsync();
+
+            foreach (Device device in Devices)
+            {
+                device.Rtsp?
+                    .CaptureOutputSnapshotForVerification();
+                EnsureRtspVideoViewAttachment(
+                    device);
+            }
+            foreach (IntegrationVideoProbeWindow probe
+                     in _integrationVideoProbes.Values)
+            {
+                probe.Tile
+                    .CaptureOutputSnapshotForVerification();
+            }
+
             string directory =
                 Path.Combine(
                     IntegrationTestRuntime.DataRoot,
@@ -570,6 +591,11 @@ namespace MultiQuest_Management
             var deviceSnapshots =
                 Devices
                     .Select(device =>
+                    {
+                        ProductTileVisualState visual =
+                            GetProductTileVisualState(
+                                device);
+                        return
                         new
                         {
                             DeviceId = device.AgentDeviceId,
@@ -585,9 +611,47 @@ namespace MultiQuest_Management
                                 device.Rtsp?.IsPlaying == true,
                             IsFrozen =
                                 device.Rtsp?.IsFrozen == true,
-                            DecodedFrameCount =
-                                device.Rtsp?.DecodedFrameCount ?? 0
-                        })
+                            DecodedVideoBlocks =
+                                device.Rtsp?.DecodedVideoBlocks ?? 0,
+                            DisplayedPictures =
+                                device.Rtsp?.DisplayedPictures ?? 0,
+                            LostPictures =
+                                device.Rtsp?.LostPictures ?? 0,
+                            TimeChangedCount =
+                                device.Rtsp?.TimeChangedCount ?? 0,
+                            PlayerSessionGeneration =
+                                device.Rtsp?.PlayerSessionGeneration ?? 0,
+                            HardwareDecodingRequested =
+                                device.Rtsp?.HardwareDecodingRequested ?? false,
+                            DecoderMode =
+                                device.Rtsp?.DecoderMode ?? "Unknown",
+                            OutputSnapshotCount =
+                                device.Rtsp?.OutputSnapshotCount ?? 0,
+                            LastSnapshotLength =
+                                device.Rtsp?.LastSnapshotLength ?? 0,
+                            SnapshotVerificationEnabled =
+                                device.Rtsp?.SnapshotVerificationEnabled ?? false,
+                            LastSnapshotAttemptUtc =
+                                device.Rtsp?.LastSnapshotAttemptUtc,
+                            SnapshotStatus =
+                                device.Rtsp?.SnapshotStatus ?? "Unavailable",
+                            DeviceTileCreated =
+                            visual.TileCreated,
+                            ProductTileCreated =
+                            visual.TileCreated &&
+                            device.Rtsp != null,
+                            DiagnosticVisible =
+                            device.HasDiagnostic,
+                            VideoViewConnected =
+                                visual.VideoViewConnected,
+                            VideoViewVisible =
+                                visual.VideoViewVisible,
+                            VideoViewWidth =
+                                visual.Width,
+                            VideoViewHeight =
+                                visual.Height
+                        };
+                    })
                     .ToArray();
             var probeSnapshots =
                 _integrationVideoProbes
@@ -603,13 +667,51 @@ namespace MultiQuest_Management
                             PlayerStatus = probe.Tile.Status,
                             IsPlaying = probe.Tile.IsPlaying,
                             IsFrozen = probe.Tile.IsFrozen,
-                            DecodedFrameCount =
-                                probe.Tile.DecodedFrameCount
+                            DecodedVideoBlocks =
+                                probe.Tile.DecodedVideoBlocks,
+                            DisplayedPictures =
+                                probe.Tile.DisplayedPictures,
+                            LostPictures =
+                                probe.Tile.LostPictures,
+                            TimeChangedCount =
+                                probe.Tile.TimeChangedCount,
+                            PlayerSessionGeneration =
+                                probe.Tile.PlayerSessionGeneration,
+                            HardwareDecodingRequested =
+                                probe.Tile.HardwareDecodingRequested,
+                            DecoderMode =
+                                probe.Tile.DecoderMode,
+                            OutputSnapshotCount =
+                                probe.Tile.OutputSnapshotCount,
+                            LastSnapshotLength =
+                                probe.Tile.LastSnapshotLength,
+                            SnapshotVerificationEnabled =
+                                probe.Tile.SnapshotVerificationEnabled,
+                            LastSnapshotAttemptUtc =
+                                (DateTime?)probe.Tile
+                                    .LastSnapshotAttemptUtc,
+                            SnapshotStatus =
+                                probe.Tile.SnapshotStatus,
+                            DeviceTileCreated = false,
+                            ProductTileCreated = false,
+                            DiagnosticVisible = false,
+                            VideoViewConnected = true,
+                            VideoViewVisible = true,
+                            VideoViewWidth = 320d,
+                            VideoViewHeight = 180d
                         })
                     .ToArray();
             var snapshot = new
             {
                 CapturedAtUtc = DateTime.UtcNow,
+                Mode =
+                    IntegrationTestRuntime.VideoMode,
+                ProductTileStage =
+                    IntegrationTestRuntime.ProductTileStage,
+                ProductTileCount =
+                    deviceSnapshots.Count(
+                        snapshot =>
+                            snapshot.ProductTileCreated),
                 Devices =
                     probeSnapshots.Length > 0
                         ? probeSnapshots
@@ -641,6 +743,196 @@ namespace MultiQuest_Management
                     $"[IntegrationVideo] snapshot failed: {ex.Message}");
             }
         }
+
+        private async Task RunIntegrationProductTileActionsAsync()
+        {
+            if (!IntegrationTestRuntime.UsesProductTile ||
+                !string.Equals(
+                    IntegrationTestRuntime.ProductTileStage,
+                    IntegrationTestRuntime
+                        .ProductTileStageVideo,
+                    StringComparison.OrdinalIgnoreCase) ||
+                _integrationActionRunning ||
+                Devices.Count == 0 ||
+                DateTime.UtcNow -
+                    _lastIntegrationActionUtc <
+                        TimeSpan.FromSeconds(3))
+            {
+                return;
+            }
+
+            _integrationActionRunning = true;
+            _lastIntegrationActionUtc = DateTime.UtcNow;
+            int step = _integrationActionStep++;
+            Device? primary =
+                Devices.FirstOrDefault(
+                    device => device.Rtsp != null) ??
+                Devices.FirstOrDefault();
+            if (primary == null)
+            {
+                _integrationActionRunning = false;
+                return;
+            }
+            try
+            {
+                if (step < 10)
+                {
+                    await RequestManualReconnectAsync(
+                        primary);
+                    _integrationActionResults.Add(
+                        $"refresh:{step + 1}:completed");
+                }
+                else if (step == 10)
+                {
+                    ApplyIntegrationDiagnosticOverlay();
+                    _integrationActionResults.Add(
+                        "diagnostic:show");
+                }
+                else if (step == 11)
+                {
+                    foreach (Device device in Devices)
+                    {
+                        device.ApplyConnectionDiagnostic(
+                            ConnectionDiagnosticSnapshot.Normal());
+                    }
+                    _integrationActionResults.Add(
+                        "diagnostic:hide");
+                }
+                else if (step == 12)
+                {
+                    WindowState = WindowState.Minimized;
+                    _integrationActionResults.Add(
+                        "window:minimize");
+                }
+                else if (step == 13)
+                {
+                    WindowState = WindowState.Normal;
+                    Width = 1200;
+                    Height = 720;
+                    _integrationActionResults.Add(
+                        "window:restore-resize");
+                }
+                else if (step == 14)
+                {
+                    OpenDeviceWindow(primary);
+                    _integrationActionResults.Add(
+                        "device-window:open");
+                }
+                else if (step == 15)
+                {
+                    _deviceWindow?.Close();
+                    _integrationActionResults.Add(
+                        "device-window:close");
+                }
+                else if (step == 16)
+                {
+                    Width = 1600;
+                    Height = 900;
+                    _integrationActionResults.Add(
+                        "window:resize-large");
+                }
+                else
+                {
+                    return;
+                }
+
+                string actionDirectory =
+                    Path.Combine(
+                        IntegrationTestRuntime.DataRoot,
+                        "Video");
+                Directory.CreateDirectory(
+                    actionDirectory);
+                await File.WriteAllTextAsync(
+                    Path.Combine(
+                        actionDirectory,
+                        "product-tile-actions.json"),
+                    JsonSerializer.Serialize(
+                        new
+                        {
+                            CompletedActions =
+                                _integrationActionResults.ToArray()
+                        },
+                        new JsonSerializerOptions
+                        {
+                            WriteIndented = true
+                        }));
+            }
+            catch (Exception ex)
+            {
+                _integrationActionResults.Add(
+                    $"action:{step}:failed:{ex.GetType().Name}");
+                Debug.WriteLine(
+                    $"[ProductTileAction] {step} failed: {ex}");
+            }
+            finally
+            {
+                _integrationActionRunning = false;
+            }
+        }
+
+        private ProductTileVisualState GetProductTileVisualState(
+            Device device)
+        {
+            DependencyObject? container =
+                Tiles?.ItemContainerGenerator
+                    .ContainerFromItem(device);
+            if (container == null)
+                return default;
+
+            LibVLCSharp.WPF.VideoView? videoView =
+                FindVisualChild<
+                    LibVLCSharp.WPF.VideoView>(
+                    container);
+            bool connected =
+                videoView != null &&
+                device.Rtsp != null &&
+                ReferenceEquals(
+                    videoView.MediaPlayer,
+                    device.Rtsp.MediaPlayer);
+            return new ProductTileVisualState(
+                container != null,
+                connected,
+                connected &&
+                    videoView!.IsVisible &&
+                    videoView.Visibility ==
+                        Visibility.Visible,
+                videoView?.ActualWidth ?? 0,
+                videoView?.ActualHeight ?? 0);
+        }
+
+        private static T? FindVisualChild<T>(
+            DependencyObject parent)
+            where T : DependencyObject
+        {
+            int count =
+                System.Windows.Media.VisualTreeHelper
+                    .GetChildrenCount(parent);
+            for (int index = 0;
+                 index < count;
+                 index++)
+            {
+                DependencyObject child =
+                    System.Windows.Media.VisualTreeHelper
+                        .GetChild(
+                            parent,
+                            index);
+                if (child is T match)
+                    return match;
+                T? nested =
+                    FindVisualChild<T>(
+                        child);
+                if (nested != null)
+                    return nested;
+            }
+            return null;
+        }
+
+        private readonly record struct ProductTileVisualState(
+            bool TileCreated,
+            bool VideoViewConnected,
+            bool VideoViewVisible,
+            double Width,
+            double Height);
 
         private Task EnsureRtspComponentsAsync()
         {
@@ -791,6 +1083,14 @@ namespace MultiQuest_Management
         /// </summary>
         private async void UpdateStatus(object? sender, EventArgs e)
         {
+            if (IntegrationTestRuntime.UsesProductTile &&
+                !string.Equals(
+                    IntegrationTestRuntime.ProductTileStage,
+                    IntegrationTestRuntime.ProductTileStageVideo,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
             // 전체 앱 실행 중에는 16대 상태 폴링 버스트를 잠시 중지합니다.
             // 4GB 메모리/저전력 CPU 환경에서 명령 HTTP가 상태 조회와 경쟁하지 않게 합니다.
             if (_isFleetLaunchRunning) return;
@@ -1035,7 +1335,8 @@ namespace MultiQuest_Management
 
                                     d.MirrorError = "RTSP 영상 정지 감지 - 타일 재연결 중";
 
-                                    string key = $"rtspfrozen:{d.AgentHost}";
+                                    string key =
+                                        $"rtspfrozen:{GetDeviceOperationKey(d)}";
 
                                     if (CanHardRestartRtsp(key, cooldownMs: 20_000))
                                     {
@@ -1151,7 +1452,8 @@ namespace MultiQuest_Management
                                                     (DateTime.UtcNow - d.EncodedFrameCountSameAtUtc).TotalSeconds;
                                                 if (stuckSec >= 60)
                                                 {
-                                                    string key = $"encstall:{d.AgentHost}";
+                                                    string key =
+                                                        $"encstall:{GetDeviceOperationKey(d)}";
                                                     if (CanHardRestartRtsp(key, cooldownMs: 60_000))
                                                     {
                                                         Debug.WriteLine(
@@ -1171,7 +1473,8 @@ namespace MultiQuest_Management
                                         // frameAgeMs 60초 이상: WPF 타일만 재연결
                                         if (ageMs >= 60_000)
                                         {
-                                            string key = $"frameage:{d.AgentHost}";
+                                            string key =
+                                                $"frameage:{GetDeviceOperationKey(d)}";
                                             if (CanHardRestartRtsp(key, cooldownMs: 60_000))
                                             {
                                                 Debug.WriteLine(
@@ -1186,7 +1489,8 @@ namespace MultiQuest_Management
                                         {
                                             // 8초 이상 프레임이 안 오면 RTSP 세션이 죽은 것으로 판단
                                             // Dispose 후 재생성 (단순 재연결로는 복구 안 됨)
-                                            string key = $"frameage8k:{d.AgentHost}";
+                                            string key =
+                                                $"frameage8k:{GetDeviceOperationKey(d)}";
                                             if (CanHardRestartRtsp(key, cooldownMs: 20_000))
                                             {
                                                 Debug.WriteLine(
@@ -1210,7 +1514,8 @@ namespace MultiQuest_Management
                                                 (DateTime.UtcNow - d.RunningZeroFramesSinceUtc).TotalSeconds;
                                             if (zeroSec >= 30)
                                             {
-                                                string key = $"zeroframes:{d.AgentHost}";
+                                                string key =
+                                                    $"zeroframes:{GetDeviceOperationKey(d)}";
                                                 if (CanHardRestartRtsp(key, cooldownMs: 60_000))
                                                 {
                                                     Debug.WriteLine(
@@ -1262,14 +1567,16 @@ namespace MultiQuest_Management
 
             ConnectionDiagnosticSnapshot previous =
                 device.ConnectionDiagnostic.Snapshot;
+            string operationKey =
+                GetDeviceOperationKey(device);
             bool recoveryInProgress;
             lock (_rtspHealthLock)
             {
                 recoveryInProgress =
                     _deviceRecoveryInProgress.Contains(
-                        device.AgentHost) ||
+                        operationKey) ||
                     _rtspRestartInProgress.Contains(
-                        device.AgentHost);
+                        operationKey);
             }
 
             ConnectionDiagnosticSnapshot diagnostic =
@@ -1957,6 +2264,8 @@ namespace MultiQuest_Management
                     if (device.Rtsp != null && device.HasRtsp)
                     {
                         device.Rtsp.UpdateQualityInfo();
+                        EnsureRtspVideoViewAttachment(
+                            device);
                     }
                 }
             }
@@ -2027,7 +2336,8 @@ namespace MultiQuest_Management
                 foreach (var device in Devices)
                 {
                     if (device.Rtsp == null) continue;
-                    var info = _rtspQualityManager.GetStreamInfo(device.AgentHost);
+                    var info = _rtspQualityManager.GetStreamInfo(
+                        device.Rtsp.StreamKey);
                     // 연결 초기 60초는 VLC 버퍼링 이벤트가 많이 발생 → 제외
                     if (info == null || info.Uptime < 60) continue;
                     totalRate += info.BufferingRate;
@@ -4920,29 +5230,50 @@ namespace MultiQuest_Management
 
                 ApplyResolvedAgentName(agent, device);
 
+                if (IntegrationTestRuntime.UsesProductTile &&
+                    (!agent.IntegrationVideoEnabled ||
+                     !IntegrationTestRuntime.IsVideoTarget(
+                         agent.Host,
+                         agent.StatusPort)))
+                {
+                    continue;
+                }
+
                 bool needNewTile =
-                    device.Rtsp == null ||
-                    !string.Equals(device.Rtsp.Agent.RtspUrl, agent.RtspUrl, StringComparison.OrdinalIgnoreCase);
+                    device.Rtsp == null;
+                bool urlChanged =
+                    device.Rtsp != null &&
+                    !string.Equals(
+                        device.Rtsp.Agent.RtspUrl,
+                        agent.RtspUrl,
+                        StringComparison.OrdinalIgnoreCase);
 
                 if (needNewTile)
                 {
                     try { device.Rtsp?.Dispose(); } catch { }
 
-                    var rtsp = new RtspTileViewModel(
-                        _rtspLibVlc,
-                        agent,
-                        _rtspQualityManager,
-                        disableHardwareDecoding:
-                            IntegrationTestRuntime.IsEnabled,
-                        profile: _operationProfile);
+                    var rtsp =
+                        CreateRtspTile(
+                            agent);
                     rtsp.FrozenDetected += (s, _) => OnRtspFrozen(device);
-                    var capturedHost = host;
+                    string capturedOperationKey =
+                        GetDeviceOperationKey(
+                            device);
                     rtsp.VideoAliveRestored += (s, _) =>
                     {
-                        string k = $"stall:{capturedHost}";
+                        string k =
+                            $"stall:{capturedOperationKey}";
                         lock (_rtspHealthLock) { _rtspHardRestartCounts.Remove(k); }
                     };
-                    device.Rtsp = rtsp;
+                    AssignRtspTile(
+                        device,
+                        rtsp);
+                    newRtspAgents.Add(agent);
+                }
+                else if (urlChanged)
+                {
+                    device.Rtsp!
+                        .UpdateAgent(agent);
                     newRtspAgents.Add(agent);
                 }
 
@@ -4969,6 +5300,71 @@ namespace MultiQuest_Management
             }
 
             return activeStreamCount;
+        }
+
+        private RtspTileViewModel CreateRtspTile(
+            QuestAgentInfo agent)
+        {
+            return new RtspTileViewModel(
+                _rtspLibVlc,
+                agent,
+                _rtspQualityManager,
+                disableHardwareDecoding:
+                    IntegrationTestRuntime.IsEnabled &&
+                    !IntegrationTestRuntime.UsesProductTile,
+                profile: _operationProfile,
+                snapshotDirectory:
+                    IntegrationTestRuntime.IsEnabled
+                        ? Path.Combine(
+                            IntegrationTestRuntime.DataRoot,
+                            "Video",
+                            "Snapshots",
+                            agent.DeviceId)
+                        : null);
+        }
+
+        private void AssignRtspTile(
+            Device device,
+            RtspTileViewModel tile)
+        {
+            device.Rtsp = tile;
+            _ = Dispatcher.InvokeAsync(
+                () =>
+                {
+                    if (!ReferenceEquals(
+                            device.Rtsp,
+                            tile))
+                        return;
+                    EnsureRtspVideoViewAttachment(
+                        device);
+                },
+                DispatcherPriority.Background);
+        }
+
+        private void EnsureRtspVideoViewAttachment(
+            Device device)
+        {
+            if (device.Rtsp == null)
+                return;
+            DependencyObject? container =
+                Tiles.ItemContainerGenerator
+                    .ContainerFromItem(device);
+            if (container == null)
+                return;
+            LibVLCSharp.WPF.VideoView? view =
+                FindVisualChild<
+                    LibVLCSharp.WPF.VideoView>(
+                    container);
+            if (view == null ||
+                ReferenceEquals(
+                    view.MediaPlayer,
+                    device.Rtsp.MediaPlayer))
+            {
+                return;
+            }
+            view.MediaPlayer = null;
+            view.MediaPlayer =
+                device.Rtsp.MediaPlayer;
         }
 
         private async Task StartRtspTilesStaggeredAsync(
@@ -5306,6 +5702,27 @@ namespace MultiQuest_Management
             return s;
         }
 
+        private static string GetDeviceOperationKey(
+            Device device)
+        {
+            if (device == null)
+                return string.Empty;
+            if (AgentIdentity.IsValidDeviceId(
+                    device.AgentDeviceId))
+            {
+                return device.AgentDeviceId;
+            }
+            string host =
+                device.AgentHost ??
+                GetHostOnly(device.Ip) ??
+                string.Empty;
+            int port =
+                device.AgentStatusPort > 0
+                    ? device.AgentStatusPort
+                    : 18080;
+            return $"{host}:{port}";
+        }
+
         private void DeleteDeviceBtn_Click(object sender, RoutedEventArgs e)
         {
             if (sender is Button btn && btn.CommandParameter is Device device)
@@ -5536,11 +5953,13 @@ namespace MultiQuest_Management
                 : GetHostOnly(device.Ip);
 
             if (string.IsNullOrWhiteSpace(host)) return;
+            string operationKey =
+                GetDeviceOperationKey(device);
 
             // 동시 HardRestart 차단
             lock (_rtspHealthLock)
             {
-                if (_deviceRecoveryInProgress.Contains(host) &&
+                if (_deviceRecoveryInProgress.Contains(operationKey) &&
                     !reason.StartsWith(
                         "manual refresh:",
                         StringComparison.OrdinalIgnoreCase))
@@ -5550,23 +5969,24 @@ namespace MultiQuest_Management
                     return;
                 }
 
-                if (_rtspRestartInProgress.Contains(host))
+                if (_rtspRestartInProgress.Contains(operationKey))
                 {
                     Debug.WriteLine($"[RTSP] HardRestart 무시: {device.Name} 이미 재시작 진행 중");
                     return;
                 }
-                _rtspRestartInProgress.Add(host);
+                _rtspRestartInProgress.Add(operationKey);
             }
 
             try
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                var oldAgent = device.Rtsp?.Agent;
-                var agent = oldAgent ?? new QuestAgentInfo();
+                var agent = new QuestAgentInfo();
 
                 agent.Host = host;
                 agent.Ip = host;
+                agent.DeviceId =
+                    device.AgentDeviceId;
                 agent.StatusPort = device.AgentStatusPort > 0 ? device.AgentStatusPort : 18080;
                 agent.RtspUrl = device.RtspUrl;
                 agent.RtspPort = 8554;
@@ -5576,23 +5996,14 @@ namespace MultiQuest_Management
 
                 Debug.WriteLine($"[RTSP] HardRestart: {device.Name}, reason={reason}, url={device.RtspUrl}");
 
-                // Stop과 Dispose를 백그라운드 스레드에서 실행 (블로킹 방지)
-                var oldRtsp = device.Rtsp;
-                await Task.Run(() =>
-                {
-                    try { oldRtsp?.Stop(); } catch { }
-                    try { oldRtsp?.Dispose(); } catch { }
-                }, cancellationToken);
-
-                cancellationToken.ThrowIfCancellationRequested();
-
-                // UI 스레드에서 새 ViewModel 생성
-                RtspTileViewModel? newRtsp = null;
+                RtspTileViewModel? newRtsp =
+                    device.Rtsp;
                 int activeStreams = 0;
 
                 await Dispatcher.InvokeAsync(() =>
                 {
-                    string stallKey = $"stall:{host}";
+                    string stallKey =
+                        $"stall:{operationKey}";
                     int cnt = 0;
 
                     lock (_rtspHealthLock)
@@ -5606,21 +6017,36 @@ namespace MultiQuest_Management
                         }
                     }
 
-                    newRtsp = new RtspTileViewModel(
-                        _rtspLibVlc,
-                        agent,
-                        _rtspQualityManager,
-                        disableHardwareDecoding: false,
-                        profile: _operationProfile);
-
-                    newRtsp.FrozenDetected += (s, _) => OnRtspFrozen(device);
-                    newRtsp.VideoAliveRestored += (s, _) =>
+                    if (newRtsp == null)
                     {
-                        string k = $"stall:{host}";
-                        lock (_rtspHealthLock) { _rtspHardRestartCounts.Remove(k); }
-                        Debug.WriteLine($"[StallRecovery] {device.Name} 영상 신호 복구 → stall 카운트 리셋");
-                    };
-                    device.Rtsp = newRtsp;
+                        newRtsp =
+                            CreateRtspTile(
+                                agent);
+                        newRtsp.FrozenDetected +=
+                            (s, _) =>
+                                OnRtspFrozen(device);
+                        newRtsp.VideoAliveRestored +=
+                            (s, _) =>
+                            {
+                                string k =
+                                    $"stall:{operationKey}";
+                                lock (_rtspHealthLock)
+                                {
+                                    _rtspHardRestartCounts.Remove(
+                                        k);
+                                }
+                                Debug.WriteLine(
+                                    $"[StallRecovery] {device.Name} 영상 신호 복구 → stall 카운트 리셋");
+                            };
+                        AssignRtspTile(
+                            device,
+                            newRtsp);
+                    }
+                    else
+                    {
+                        newRtsp.UpdateAgent(
+                            agent);
+                    }
                     activeStreams = Math.Max(1, Devices.Count(d => d.Rtsp != null));
                 });
 
@@ -5638,7 +6064,7 @@ namespace MultiQuest_Management
             }
             finally
             {
-                lock (_rtspHealthLock) { _rtspRestartInProgress.Remove(host); }
+                lock (_rtspHealthLock) { _rtspRestartInProgress.Remove(operationKey); }
             }
         }
 
@@ -5657,42 +6083,37 @@ namespace MultiQuest_Management
                 : GetHostOnly(device.Ip);
 
             if (string.IsNullOrWhiteSpace(host)) return;
+            string operationKey =
+                GetDeviceOperationKey(device);
 
             // Serialize against HardRestartRtspTileAsync: prevent both from tearing down
             // the same native LibVLC player concurrently (→ AccessViolationException).
             lock (_rtspHealthLock)
             {
-                if (_deviceRecoveryInProgress.Contains(host))
+                if (_deviceRecoveryInProgress.Contains(operationKey))
                 {
                     Debug.WriteLine(
                         $"[RTSP] ForceRecreate 무시: {device.Name} 명시적 복구 진행 중");
                     return;
                 }
 
-                if (_rtspRestartInProgress.Contains(host))
+                if (_rtspRestartInProgress.Contains(operationKey))
                 {
                     Debug.WriteLine($"[RTSP] ForceRecreate 무시: {device.Name} 이미 재시작 진행 중");
                     return;
                 }
-                _rtspRestartInProgress.Add(host);
+                _rtspRestartInProgress.Add(operationKey);
             }
 
             try
             {
                 Debug.WriteLine($"[RTSP] ForceRecreate: {device.Name}, reason={reason}, url={device.RtspUrl}");
 
-                // 1) 기존 플레이어 즉시 Dispose (백그라운드)
-                var oldRtsp = device.Rtsp;
-                await Task.Run(() =>
-                {
-                    try { oldRtsp?.Stop(); } catch { }
-                    try { oldRtsp?.Dispose(); } catch { }
-                });
+                RtspTileViewModel? oldRtsp =
+                    device.Rtsp;
+                oldRtsp?.Stop();
 
-                // UI 스레드에서 device.Rtsp 참조 제거
-                await Dispatcher.InvokeAsync(() => device.Rtsp = null);
-
-                // 2) 700ms 대기 (Android 측 새 RTSP 서버가 Listen 상태가 될 시간)
+                // Android 측 새 RTSP 서버가 Listen 상태가 될 시간을 흡수합니다.
                 await Task.Delay(700);
 
                 if (string.IsNullOrWhiteSpace(device.RtspUrl)) return;
@@ -5706,6 +6127,8 @@ namespace MultiQuest_Management
                     {
                         Host = host,
                         Ip = host,
+                        DeviceId =
+                            device.AgentDeviceId,
                         StatusPort = device.AgentStatusPort > 0 ? device.AgentStatusPort : 18080,
                         RtspUrl = device.RtspUrl,
                         RtspPort = 8554,
@@ -5715,23 +6138,37 @@ namespace MultiQuest_Management
                     };
 
                     // URL 변경 재생성은 항상 HW 디코딩으로 리셋 (새 세션이므로)
-                    string stallKey = $"stall:{host}";
+                    string stallKey =
+                        $"stall:{operationKey}";
                     lock (_rtspHealthLock) { _rtspHardRestartCounts.Remove(stallKey); }
 
-                    var newRtsp = new RtspTileViewModel(
-                        _rtspLibVlc,
-                        agent,
-                        _rtspQualityManager,
-                        disableHardwareDecoding: false,
-                        profile: _operationProfile);
-
-                    newRtsp.FrozenDetected += (s, _) => OnRtspFrozen(device);
-                    newRtsp.VideoAliveRestored += (s, _) =>
+                    var newRtsp = oldRtsp;
+                    if (newRtsp == null)
                     {
-                        lock (_rtspHealthLock) { _rtspHardRestartCounts.Remove(stallKey); }
-                    };
-
-                    device.Rtsp = newRtsp;
+                        newRtsp =
+                            CreateRtspTile(
+                                agent);
+                        newRtsp.FrozenDetected +=
+                            (s, _) =>
+                                OnRtspFrozen(device);
+                        newRtsp.VideoAliveRestored +=
+                            (s, _) =>
+                            {
+                                lock (_rtspHealthLock)
+                                {
+                                    _rtspHardRestartCounts.Remove(
+                                        stallKey);
+                                }
+                            };
+                        AssignRtspTile(
+                            device,
+                            newRtsp);
+                    }
+                    else
+                    {
+                        newRtsp.UpdateAgent(
+                            agent);
+                    }
 
                     int activeStreams = Math.Max(1, Devices.Count(d => d.Rtsp != null));
                     try { newRtsp.Start(activeStreams); }
@@ -5743,7 +6180,7 @@ namespace MultiQuest_Management
             } // end try
             finally
             {
-                lock (_rtspHealthLock) { _rtspRestartInProgress.Remove(host); }
+                lock (_rtspHealthLock) { _rtspRestartInProgress.Remove(operationKey); }
             }
         }
 
@@ -5766,7 +6203,8 @@ namespace MultiQuest_Management
 
             if (!device.Rtsp.IsProbablyStalled()) return;
 
-            string key = $"stall:{device.AgentHost}";
+            string key =
+                $"stall:{GetDeviceOperationKey(device)}";
 
             // 호스트별 재시작 횟수 확인: 3회 이상이면 중단 (무한 루프 방지)
             int restartCount;
@@ -6447,7 +6885,8 @@ namespace MultiQuest_Management
                     return;
 
                 int connectedCount;
-                if (IntegrationTestRuntime.IsEnabled)
+                if (IntegrationTestRuntime.IsEnabled &&
+                    !IntegrationTestRuntime.UsesProductTile)
                 {
                     connectedCount =
                         StartIntegrationVideoProbes(
@@ -6459,6 +6898,15 @@ namespace MultiQuest_Management
                         ApplyRtspAgentsToDeviceTiles(
                             batch.Values.ToArray(),
                             stopMissingAgents: false);
+                }
+
+                if (IntegrationTestRuntime.UsesProductTile &&
+                    string.Equals(
+                        IntegrationTestRuntime.ProductTileStage,
+                        IntegrationTestRuntime.ProductTileStageDiagnostic,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    ApplyIntegrationDiagnosticOverlay();
                 }
 
                 if (connectedCount > 0 &&
@@ -6517,6 +6965,28 @@ namespace MultiQuest_Management
                         agents.Count));
             }
             return _integrationVideoProbes.Count;
+        }
+
+        private void ApplyIntegrationDiagnosticOverlay()
+        {
+            foreach (Device device in Devices)
+            {
+                device.ApplyConnectionDiagnostic(
+                    new ConnectionDiagnosticSnapshot
+                    {
+                        Code = "MQ-TEST-LAYOUT",
+                        Title = "레이아웃 진단 테스트",
+                        Guidance =
+                            "한글과 긴 문장을 포함한 제품 타일 진단 오버레이입니다. " +
+                            "영상 경로와 레이아웃 반복 전환을 검증합니다.",
+                        ActionText = "다시 연결",
+                        Icon = "!",
+                        Severity =
+                            ConnectionDiagnosticSeverity.Warning,
+                        IsVisible = true,
+                        CanRequestReconnect = true
+                    });
+            }
         }
 
         private void Window_StateChanged(object sender, EventArgs e)
@@ -6631,16 +7101,18 @@ namespace MultiQuest_Management
                 MessageBox.Show("Agent 주소를 찾을 수 없습니다.");
                 return;
             }
+            string operationKey =
+                GetDeviceOperationKey(device);
 
             bool recoveryStarted = false;
             lock (_rtspHealthLock)
             {
-                if (_rtspRestartInProgress.Contains(host))
+                if (_rtspRestartInProgress.Contains(operationKey))
                 {
                     return;
                 }
 
-                if (_deviceRecoveryInProgress.Add(host))
+                if (_deviceRecoveryInProgress.Add(operationKey))
                 {
                     recoveryStarted = true;
                 }
@@ -6725,7 +7197,8 @@ namespace MultiQuest_Management
                 stopwatch.Stop();
                 lock (_rtspHealthLock)
                 {
-                    _deviceRecoveryInProgress.Remove(host);
+                    _deviceRecoveryInProgress.Remove(
+                        operationKey);
                 }
 
                 if (result != null && !_isShuttingDown)
@@ -7756,6 +8229,8 @@ namespace MultiQuest_Management
 
         public int RtspPort { get; set; }
         public string RtspUrl { get; set; }
+        [JsonIgnore]
+        public bool IntegrationVideoEnabled { get; set; } = true;
 
         public int Battery { get; set; }
         public string StreamState { get; set; }
@@ -7833,6 +8308,7 @@ namespace MultiQuest_Management
         public int Port { get; init; } = 18080;
         public string RtspHost { get; init; } = string.Empty;
         public int RtspPort { get; init; }
+        public string Source { get; init; } = string.Empty;
     }
 
     // ====================== Agent mDNS Discovery ======================
@@ -8211,6 +8687,18 @@ namespace MultiQuest_Management
                 info,
                 host,
                 port);
+            info.IntegrationVideoEnabled =
+                IntegrationTestRuntime.IsVideoTarget(
+                    host,
+                    port);
+            if (IntegrationTestRuntime.UsesProductTile &&
+                !string.Equals(
+                    IntegrationTestRuntime.ProductTileStage,
+                    IntegrationTestRuntime.ProductTileStageVideo,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                info.StreamState = "STOPPED";
+            }
             info.DiscoverySource = source;
             if (string.IsNullOrWhiteSpace(info.Ip) ||
                 info.Ip == "0.0.0.0")
@@ -8697,8 +9185,11 @@ namespace MultiQuest_Management
         protected void OnPropertyChanged([CallerMemberName] string prop = null)
             => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(prop));
 
-        public override bool Equals(object obj) => obj is Device d && Ip == d.Ip;
-        public override int GetHashCode() => Ip != null ? Ip.GetHashCode() : 0;
+        public override bool Equals(object obj) =>
+            ReferenceEquals(this, obj);
+
+        public override int GetHashCode() =>
+            RuntimeHelpers.GetHashCode(this);
     }
 
     internal static class TaskExtensions

@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
@@ -15,6 +16,7 @@ namespace MultiQuest_Management
     /// </summary>
     public partial class App : Application
     {
+        private int _uiExceptionHandling;
         private static Mutex? _singleInstanceMutex;
         private static bool _ownsSingleInstanceMutex;
         private string MutexName =>
@@ -39,10 +41,46 @@ namespace MultiQuest_Management
             // 전역 예외 핸들러 등록 — 0xe0434352 오류 원인 파악용
             this.DispatcherUnhandledException += (s, ex) =>
             {
+                ex.Handled = true;
+                if (Interlocked.Exchange(
+                        ref _uiExceptionHandling,
+                        1) != 0)
+                {
+                    Trace.WriteLine(
+                        $"[UI 스레드 예외 재진입] " +
+                        $"{ex.Exception}");
+                    return;
+                }
+
+                string detail =
+                    $"[UI 스레드 예외]\n" +
+                    $"{ex.Exception?.GetType().FullName}\n\n" +
+                    $"{ex.Exception?.Message}\n\n" +
+                    $"{ex.Exception?.StackTrace}";
+                Trace.WriteLine(detail);
+                if (IntegrationTestRuntime.IsEnabled)
+                {
+                    try
+                    {
+                        File.WriteAllText(
+                            Path.Combine(
+                                IntegrationTestRuntime.DataRoot,
+                                "unhandled-ui.log"),
+                            detail);
+                    }
+                    catch (IOException loggingError)
+                    {
+                        Trace.WriteLine(
+                            $"[UI 예외 기록 실패] {loggingError}");
+                    }
+                    return;
+                }
+
                 System.Windows.MessageBox.Show(
-                    $"[UI 스레드 예외]\n{ex.Exception?.GetType().FullName}\n\n{ex.Exception?.Message}\n\n{ex.Exception?.StackTrace}",
-                    "오류", MessageBoxButton.OK, MessageBoxImage.Error);
-                ex.Handled = true; // 앱이 강제 종료되지 않도록 처리
+                    detail,
+                    "오류",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
             };
 
             AppDomain.CurrentDomain.UnhandledException += (s, ex) =>

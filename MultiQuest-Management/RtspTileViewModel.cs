@@ -1,5 +1,7 @@
 using System;
 using System.ComponentModel;
+using System.IO;
+using System.Linq;
 using System.Runtime.CompilerServices;
 
 using VlcLib = LibVLCSharp.Shared.LibVLC;
@@ -22,6 +24,7 @@ namespace MultiQuest_Management
         private readonly RtspOperationProfile _profile;
 
         private VlcMedia? _media;
+        private VlcMediaPlayer _mediaPlayer = null!;
 
         private string _status = "대기 중";
         private WpfBrush _statusBrush = WpfBrushes.LightGray;
@@ -50,6 +53,21 @@ namespace MultiQuest_Management
         private volatile int _errorCount;
         private int _timeChangedCount;
         private long _lastVideoAliveTick;
+        private int _sessionGeneration;
+        private ThreadingTimer? _statisticsTimer;
+        private long _decodedVideoBlocks;
+        private long _displayedPictures;
+        private long _lostPictures;
+        private long _demuxReadBytes;
+        private double _demuxBitrate;
+        private DateTime _statisticsUpdatedUtc;
+        private string _decoderMode = "Unknown";
+        private bool _firstDisplayedFrameReported;
+        private readonly string? _snapshotDirectory;
+        private int _outputSnapshotCount;
+        private long _lastSnapshotLength;
+        private DateTime _lastSnapshotAttemptUtc;
+        private string _snapshotStatus = "NotStarted";
 
         // Stability 모드는 30초, 그 외 20초
         private int FirstVideoSignalTimeoutSeconds =>
@@ -62,14 +80,82 @@ namespace MultiQuest_Management
         public bool IsFrozen => _isFrozen;
 
         public bool HasDecodedFrame =>
-            System.Threading.Volatile.Read(ref _timeChangedCount) > 0;
+            DecodedVideoBlocks > 0;
 
-        public int DecodedFrameCount =>
+        public int TimeChangedCount =>
             System.Threading.Volatile.Read(ref _timeChangedCount);
+
+        public long DecodedVideoBlocks =>
+            System.Threading.Interlocked.Read(
+                ref _decodedVideoBlocks);
+
+        public long DisplayedPictures =>
+            System.Threading.Interlocked.Read(
+                ref _displayedPictures);
+
+        public long LostPictures =>
+            System.Threading.Interlocked.Read(
+                ref _lostPictures);
+
+        public long DemuxReadBytes =>
+            System.Threading.Interlocked.Read(
+                ref _demuxReadBytes);
+
+        public double DemuxBitrate =>
+            System.Threading.Volatile.Read(
+                ref _demuxBitrate);
+
+        public DateTime StatisticsUpdatedUtc =>
+            _statisticsUpdatedUtc;
+
+        public int PlayerSessionGeneration =>
+            System.Threading.Volatile.Read(
+                ref _sessionGeneration);
+
+        public bool HardwareDecodingRequested =>
+            !_disableHardwareDecoding;
+
+        public string DecoderMode => _decoderMode;
+
+        public string StreamKey =>
+            AgentIdentity.IsValidDeviceId(
+                Agent.DeviceId)
+                ? Agent.DeviceId
+                : $"{Agent.Host}:{Agent.StatusPort}";
+
+        public int OutputSnapshotCount =>
+            System.Threading.Volatile.Read(
+                ref _outputSnapshotCount);
+
+        public long LastSnapshotLength =>
+            System.Threading.Interlocked.Read(
+                ref _lastSnapshotLength);
+
+        public DateTime LastSnapshotAttemptUtc =>
+            _lastSnapshotAttemptUtc;
+
+        public string SnapshotStatus =>
+            _snapshotStatus;
+
+        public bool SnapshotVerificationEnabled =>
+            !string.IsNullOrWhiteSpace(
+                _snapshotDirectory);
 
         public QuestAgentInfo Agent { get; }
 
-        public VlcMediaPlayer MediaPlayer { get; }
+        public VlcMediaPlayer MediaPlayer
+        {
+            get => _mediaPlayer;
+            private set
+            {
+                if (ReferenceEquals(
+                        _mediaPlayer,
+                        value))
+                    return;
+                _mediaPlayer = value;
+                OnPropertyChanged();
+            }
+        }
 
         public string Title =>
             string.IsNullOrWhiteSpace(Agent.Model)
@@ -150,27 +236,40 @@ namespace MultiQuest_Management
             QuestAgentInfo agent,
             RtspQualityManager qualityManager,
             bool disableHardwareDecoding = false,
-            RtspOperationProfile profile = RtspOperationProfile.Balanced)
+            RtspOperationProfile profile = RtspOperationProfile.Balanced,
+            string? snapshotDirectory = null)
         {
             _libVlc = libVlc;
             Agent = agent;
             _qualityManager = qualityManager;
             _disableHardwareDecoding = disableHardwareDecoding;
             _profile = profile;
+            _snapshotDirectory = snapshotDirectory;
 
-            MediaPlayer = new VlcMediaPlayer(_libVlc)
-            {
-                EnableHardwareDecoding = !disableHardwareDecoding,
-                Mute = true
-            };
+            MediaPlayer =
+                CreateMediaPlayer();
+        }
 
-            MediaPlayer.Playing += (_, __) =>
+        private VlcMediaPlayer CreateMediaPlayer()
+        {
+            var player =
+                new VlcMediaPlayer(_libVlc)
+                {
+                    EnableHardwareDecoding =
+                        !_disableHardwareDecoding,
+                    Mute = true
+                };
+
+            player.Playing += (_, __) =>
             {
+                if (!IsCurrentPlayer(player))
+                    return;
                 _isFrozen = false;
                 _errorAtUtc = default;
+                if (_disposed)
+                    return;
 
                 TouchTransportAlive();
-                TouchVideoAlive();
 
                 StartHealthDetector();
 
@@ -178,26 +277,28 @@ namespace MultiQuest_Management
                 IsPlaying = true;
             };
 
-            MediaPlayer.TimeChanged += (_, __) =>
+            player.TimeChanged += (_, __) =>
             {
+                if (!IsCurrentPlayer(player))
+                    return;
                 // TimeChanged는 25~30fps로 발생 → 1초에 1번만 처리 (CPU 절감)
                 long now = Environment.TickCount64;
                 long prev = System.Threading.Interlocked.Read(ref _lastVideoAliveTick);
                 if (now - prev < 1000) return;
                 System.Threading.Interlocked.Exchange(ref _lastVideoAliveTick, now);
 
-                TouchVideoAlive();
-                if (System.Threading.Interlocked.Increment(ref _timeChangedCount) == 1)
-                    VideoAliveRestored?.Invoke(this, EventArgs.Empty);
+                System.Threading.Interlocked.Increment(
+                    ref _timeChangedCount);
             };
 
-            MediaPlayer.Vout += (_, e) =>
+            player.Vout += (_, e) =>
             {
+                if (!IsCurrentPlayer(player))
+                    return;
                 _voutCount = e.Count;
 
                 if (e.Count > 0)
                 {
-                    TouchVideoAlive();
                     _isFrozen = false;
 
                     if (!IsPlaying)
@@ -207,8 +308,10 @@ namespace MultiQuest_Management
                 }
             };
 
-            MediaPlayer.Buffering += (_, e) =>
+            player.Buffering += (_, e) =>
             {
+                if (!IsCurrentPlayer(player))
+                    return;
                 System.Threading.Interlocked.Increment(ref _bufferingCount);
                 TouchTransportAlive();
 
@@ -218,8 +321,10 @@ namespace MultiQuest_Management
                     SetStatus("버퍼링", WpfBrushes.Khaki);
             };
 
-            MediaPlayer.EncounteredError += (_, __) =>
+            player.EncounteredError += (_, __) =>
             {
+                if (!IsCurrentPlayer(player))
+                    return;
                 _errorCount++;
                 _errorAtUtc = DateTime.UtcNow;
 
@@ -227,8 +332,40 @@ namespace MultiQuest_Management
                 IsPlaying = false;
             };
 
-            MediaPlayer.Stopped += (_, __) =>
+            if (!string.IsNullOrWhiteSpace(
+                    _snapshotDirectory))
             {
+                player.SnapshotTaken +=
+                    (_, args) =>
+                    {
+                        if (!IsCurrentPlayer(player) ||
+                            _disposed ||
+                            !File.Exists(args.Filename))
+                            return;
+                        long length =
+                            new FileInfo(
+                                args.Filename).Length;
+                        if (length <= 0)
+                            return;
+                        _lastSnapshotLength = length;
+                        _snapshotStatus = "Completed";
+                        int count =
+                            System.Threading.Interlocked.Increment(
+                                ref _outputSnapshotCount);
+                        TouchVideoAlive();
+                        if (count == 1)
+                        {
+                            VideoAliveRestored?.Invoke(
+                                this,
+                                EventArgs.Empty);
+                        }
+                    };
+            }
+
+            player.Stopped += (_, __) =>
+            {
+                if (!IsCurrentPlayer(player))
+                    return;
                 StopHealthDetector();
 
                 if (!_isFrozen)
@@ -237,13 +374,79 @@ namespace MultiQuest_Management
                 IsPlaying = false;
             };
 
-            MediaPlayer.EndReached += (_, __) =>
+            player.EndReached += (_, __) =>
             {
+                if (!IsCurrentPlayer(player))
+                    return;
                 StopHealthDetector();
 
                 SetStatus("스트림 종료됨", WpfBrushes.Orange);
                 IsPlaying = false;
             };
+            return player;
+        }
+
+        private bool IsCurrentPlayer(
+            object? sender) =>
+            !_disposed &&
+            ReferenceEquals(
+                sender,
+                MediaPlayer);
+
+        private void ReplaceMediaPlayer()
+        {
+            VlcMediaPlayer previous =
+                MediaPlayer;
+            VlcMediaPlayer replacement =
+                CreateMediaPlayer();
+            MediaPlayer = replacement;
+            try
+            {
+                previous.Stop();
+            }
+            catch (InvalidOperationException)
+            {
+            }
+            try
+            {
+                previous.Dispose();
+            }
+            catch (InvalidOperationException)
+            {
+            }
+        }
+
+        public void UpdateAgent(
+            QuestAgentInfo source)
+        {
+            if (source == null)
+                return;
+            Agent.Host = source.Host;
+            Agent.Ip = source.Ip;
+            Agent.StatusPort =
+                source.StatusPort;
+            Agent.RtspPort =
+                source.RtspPort;
+            Agent.RtspUrl =
+                source.RtspUrl;
+            Agent.Model =
+                source.Model;
+            Agent.DeviceId =
+                source.DeviceId;
+            Agent.Serial =
+                source.Serial;
+            Agent.StreamState =
+                source.StreamState;
+            Agent.DeviceName =
+                source.DeviceName;
+            Agent.DeviceNameRevision =
+                source.DeviceNameRevision;
+            Agent.DeviceNameSource =
+                source.DeviceNameSource;
+            OnPropertyChanged(
+                nameof(Subtitle));
+            OnPropertyChanged(
+                nameof(Title));
         }
 
         public bool IsProbablyStalled()
@@ -308,6 +511,7 @@ namespace MultiQuest_Management
             try
             {
                 Stop();
+                ReplaceMediaPlayer();
 
                 _isFrozen = false;
                 _startedAtUtc = DateTime.UtcNow;
@@ -318,9 +522,19 @@ namespace MultiQuest_Management
                 _voutCount = 0;
                 _timeChangedCount = 0;
                 _bufferingCount = 0;
+                _firstDisplayedFrameReported = false;
+                System.Threading.Interlocked.Exchange(
+                    ref _outputSnapshotCount,
+                    0);
+                System.Threading.Interlocked.Exchange(
+                    ref _lastSnapshotLength,
+                    0);
+                ResetStatistics();
+                System.Threading.Interlocked.Increment(
+                    ref _sessionGeneration);
 
                 _currentQuality = _qualityManager.RegisterStream(
-                    Agent.Host,
+                    StreamKey,
                     activeStreamCount);
 
                 int effectiveCachingMs = GetNetworkCachingValueByProfile(_currentQuality);
@@ -353,6 +567,7 @@ namespace MultiQuest_Management
                 _lastPlayedUrl = Agent.RtspUrl;
 
                 StartHealthDetector();
+                StartStatisticsSampler();
             }
             catch (Exception ex)
             {
@@ -386,8 +601,9 @@ namespace MultiQuest_Management
             try
             {
                 StopHealthDetector();
+                StopStatisticsSampler();
 
-                _qualityManager.UnregisterStream(Agent.Host);
+                _qualityManager.UnregisterStream(StreamKey);
 
                 try { MediaPlayer.Stop(); } catch { }
 
@@ -420,6 +636,163 @@ namespace MultiQuest_Management
         {
             _healthTimer?.Dispose();
             _healthTimer = null;
+        }
+
+        private void StartStatisticsSampler()
+        {
+            StopStatisticsSampler();
+            int generation = PlayerSessionGeneration;
+            VlcMedia? media = _media;
+            _statisticsTimer =
+                new ThreadingTimer(
+                    _ => SampleStatistics(
+                        generation,
+                        media),
+                    null,
+                    TimeSpan.FromSeconds(1),
+                    TimeSpan.FromSeconds(1));
+        }
+
+        private void StopStatisticsSampler()
+        {
+            _statisticsTimer?.Dispose();
+            _statisticsTimer = null;
+        }
+
+        private void SampleStatistics(
+            int generation,
+            VlcMedia? media)
+        {
+            if (_disposed ||
+                media == null ||
+                generation != PlayerSessionGeneration ||
+                !ReferenceEquals(media, _media))
+            {
+                return;
+            }
+
+            try
+            {
+                var stats = media.Statistics;
+                System.Threading.Interlocked.Exchange(
+                    ref _decodedVideoBlocks,
+                    Convert.ToInt64(
+                        stats.DecodedVideo));
+                System.Threading.Interlocked.Exchange(
+                    ref _displayedPictures,
+                    Convert.ToInt64(
+                        stats.DisplayedPictures));
+                System.Threading.Interlocked.Exchange(
+                    ref _lostPictures,
+                    Convert.ToInt64(
+                        stats.LostPictures));
+                System.Threading.Interlocked.Exchange(
+                    ref _demuxReadBytes,
+                    Convert.ToInt64(
+                        stats.DemuxReadBytes));
+                System.Threading.Volatile.Write(
+                    ref _demuxBitrate,
+                    Convert.ToDouble(
+                        stats.DemuxBitrate));
+                _statisticsUpdatedUtc = DateTime.UtcNow;
+
+                if (DisplayedPictures > 0 &&
+                    !_firstDisplayedFrameReported)
+                {
+                    _firstDisplayedFrameReported = true;
+                    TouchVideoAlive();
+                    VideoAliveRestored?.Invoke(
+                        this,
+                        EventArgs.Empty);
+                }
+            }
+            catch (ObjectDisposedException)
+            {
+                if (!_disposed)
+                {
+                    _decoderMode = "StatisticsUnavailable";
+                }
+            }
+            catch (InvalidOperationException ex)
+            {
+                _decoderMode = "StatisticsUnavailable";
+                System.Diagnostics.Trace.WriteLine(
+                    $"[RtspTileStatistics] {ex.GetType().Name}: {ex.Message}");
+            }
+        }
+
+        private void ResetStatistics()
+        {
+            System.Threading.Interlocked.Exchange(
+                ref _decodedVideoBlocks,
+                0);
+            System.Threading.Interlocked.Exchange(
+                ref _displayedPictures,
+                0);
+            System.Threading.Interlocked.Exchange(
+                ref _lostPictures,
+                0);
+            System.Threading.Interlocked.Exchange(
+                ref _demuxReadBytes,
+                0);
+            System.Threading.Volatile.Write(
+                ref _demuxBitrate,
+                0);
+            _statisticsUpdatedUtc = DateTime.MinValue;
+            _decoderMode =
+                _disableHardwareDecoding
+                    ? "SoftwareForced"
+                    : "Unknown";
+        }
+
+        private void CaptureOutputSnapshot(
+            int generation)
+        {
+            if (generation != PlayerSessionGeneration ||
+                string.IsNullOrWhiteSpace(
+                    _snapshotDirectory))
+            {
+                return;
+            }
+            _lastSnapshotAttemptUtc = DateTime.UtcNow;
+            _snapshotStatus = "Requested";
+
+            Directory.CreateDirectory(
+                _snapshotDirectory);
+            string safeId =
+                string.Concat(
+                    Agent.DeviceId
+                        .Where(char.IsLetterOrDigit));
+            string path =
+                Path.Combine(
+                    _snapshotDirectory,
+                    $"session-{generation}-{safeId}.png");
+            if (File.Exists(path))
+                File.Delete(path);
+            if (!MediaPlayer.TakeSnapshot(
+                    0,
+                    path,
+                    0,
+                    0))
+            {
+                _snapshotStatus = "Rejected";
+            }
+            else
+            {
+                _snapshotStatus = "Accepted";
+            }
+        }
+
+        public void CaptureOutputSnapshotForVerification()
+        {
+            if (!string.IsNullOrWhiteSpace(
+                    _snapshotDirectory) &&
+                !_disposed &&
+                MediaPlayer.IsPlaying)
+            {
+                CaptureOutputSnapshot(
+                    PlayerSessionGeneration);
+            }
         }
 
         private void CheckHealth(object? _)
@@ -478,7 +851,7 @@ namespace MultiQuest_Management
 
             System.Diagnostics.Debug.WriteLine(
                 $"[RtspTile] {Agent.Host} WPF 타일 재연결 필요: {reason} " +
-                $"(timeChanges={_timeChangedCount}, vout={_voutCount})");
+                $"(timeChanges={_timeChangedCount}, decoded={DecodedVideoBlocks}, displayed={DisplayedPictures}, vout={_voutCount})");
 
             SetStatus("RTSP 재연결 필요", WpfBrushes.OrangeRed);
             IsPlaying = false;
@@ -519,7 +892,7 @@ namespace MultiQuest_Management
 
             app.Dispatcher.InvokeAsync(() =>
             {
-                var streamInfo = _qualityManager.GetStreamInfo(Agent.Host);
+                var streamInfo = _qualityManager.GetStreamInfo(StreamKey);
 
                 if (streamInfo != null)
                 {
@@ -628,9 +1001,10 @@ namespace MultiQuest_Management
 
             IsPlaying = false;
 
+            StopStatisticsSampler();
             StopHealthDetector();
 
-            try { _qualityManager.UnregisterStream(Agent.Host); } catch { }
+            try { _qualityManager.UnregisterStream(StreamKey); } catch { }
             try { MediaPlayer.Stop(); } catch { }
             try { _media?.Dispose(); } catch { }
             try { MediaPlayer.Dispose(); } catch { }

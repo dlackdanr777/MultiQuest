@@ -90,6 +90,30 @@ public sealed class EmulatorProcessResource
     public double PrivateMemoryMb { get; init; }
 }
 
+public sealed class ManagerProcessMetrics
+{
+    public int ProcessId { get; init; }
+    public DateTimeOffset StartedAtUtc { get; init; }
+    public DateTimeOffset FinishedAtUtc { get; set; }
+    public long SampleCount { get; set; }
+    public double CpuAveragePercent { get; set; }
+    public double CpuP95Percent { get; set; }
+    public double CpuMaxPercent { get; set; }
+    public long WorkingSetStartBytes { get; set; }
+    public long WorkingSetEndBytes { get; set; }
+    public long WorkingSetMaxBytes { get; set; }
+    public long PrivateBytesStart { get; set; }
+    public long PrivateBytesEnd { get; set; }
+    public long PrivateBytesMax { get; set; }
+    public int HandleCountMax { get; set; }
+    public int ThreadCountMax { get; set; }
+    public double GpuVideoDecodeAveragePercent { get; set; }
+    public double GpuVideoDecodeP95Percent { get; set; }
+    public double GpuVideoDecodeMaxPercent { get; set; }
+    public bool GpuVideoDecodeAvailable { get; set; }
+    public List<string> Errors { get; } = [];
+}
+
 public static class EmulatorReportWriter
 {
     private static readonly System.Text.Json.JsonSerializerOptions Options =

@@ -10,9 +10,24 @@ namespace MultiQuest_Management;
 
 public static class IntegrationTestRuntime
 {
+    public const string VideoModeProbe = "Probe";
+    public const string VideoModeProductTile = "ProductTile";
+    public const string ProductTileStageTileOnly = "TileOnly";
+    public const string ProductTileStageDiagnostic = "Diagnostic";
+    public const string ProductTileStageVideo = "Video";
     public static bool IsEnabled { get; private set; }
     public static string DataRoot { get; private set; } = string.Empty;
     public static string ManifestPath { get; private set; } = string.Empty;
+    public static string VideoMode { get; private set; } =
+        VideoModeProbe;
+    public static string ProductTileStage { get; private set; } =
+        ProductTileStageVideo;
+    public static bool UsesProductTile =>
+        IsEnabled &&
+        string.Equals(
+            VideoMode,
+            VideoModeProductTile,
+            StringComparison.OrdinalIgnoreCase);
     public static int ExitAfterMilliseconds { get; private set; }
     public static bool IsDiscoveryInjectionEnabled =>
         IsEnabled && !string.IsNullOrWhiteSpace(ManifestPath);
@@ -48,6 +63,28 @@ public static class IntegrationTestRuntime
             ? string.Empty
             : Path.GetFullPath(manifestPath);
         ExitAfterMilliseconds = Math.Max(0, exitAfterMilliseconds);
+        string? requestedVideoMode =
+            ArgumentValue(
+                values,
+                "--mq-test-video-mode");
+        VideoMode =
+            string.Equals(
+                requestedVideoMode,
+                VideoModeProductTile,
+                StringComparison.OrdinalIgnoreCase)
+                ? VideoModeProductTile
+                : VideoModeProbe;
+        string? requestedStage =
+            ArgumentValue(
+                values,
+                "--mq-test-product-tile-stage");
+        ProductTileStage =
+            requestedStage?.ToLowerInvariant() switch
+            {
+                "tileonly" => ProductTileStageTileOnly,
+                "diagnostic" => ProductTileStageDiagnostic,
+                _ => ProductTileStageVideo
+            };
     }
 
     public static string SingleInstanceMutexName
@@ -97,11 +134,33 @@ public static class IntegrationTestRuntime
                     Host = host,
                     Port = port,
                     RtspHost = ReadString(agent, "rtspHost"),
-                    RtspPort = ReadInt32(agent, "rtspPort")
+                    RtspPort = ReadInt32(agent, "rtspPort"),
+                    Source = ReadString(agent, "source")
                 });
         }
 
         return targets;
+    }
+
+    public static bool IsVideoTarget(
+        string host,
+        int port)
+    {
+        if (!UsesProductTile)
+            return true;
+        RegisteredAgentTarget? target =
+            LoadInjectedTargets().FirstOrDefault(
+                candidate =>
+                    string.Equals(
+                        candidate.Host,
+                        host,
+                        StringComparison.OrdinalIgnoreCase) &&
+                    candidate.Port == port);
+        return target != null &&
+            string.Equals(
+                target.Source,
+                "android-emulator",
+                StringComparison.OrdinalIgnoreCase);
     }
 
     public static void ApplyEndpointOverrides(

@@ -1423,8 +1423,8 @@ ResizeMode="CanResize">
                                                         <TextBlock Foreground="{StaticResource Text}"
                                                                    FontWeight="SemiBold" FontSize="11"
                                                                    TextTrimming="CharacterEllipsis" MaxWidth="90">
-                                                            <Run Text="{Binding DisplayNumber, StringFormat={}{0:D2}번 }"/>
-                                                            <Run Text="{Binding Name}"/>
+                                                            <Run Text="{Binding DisplayNumber, StringFormat={}{0:D2}번, Mode=OneWay}"/>
+                                                            <Run Text="{Binding Name, Mode=OneWay}"/>
                                                         </TextBlock>
                                                         <!-- 연결 불안정/오프라인일 때만 표시 -->
                                                         <TextBlock Text="{Binding ConnectionStatusText}"
@@ -1567,21 +1567,11 @@ ResizeMode="CanResize">
                                                         ClipToBounds="True">
                                                     <Grid>
                                                         <!-- 진단 상태일 때 Airspace 충돌을 피하도록 VideoView를 숨깁니다. -->
-                                                        <vlc:VideoView MediaPlayer="{Binding Rtsp.MediaPlayer}">
-                                                            <vlc:VideoView.Style>
-                                                                <Style TargetType="{x:Type vlc:VideoView}">
-                                                                    <Setter Property="Visibility" Value="Visible"/>
-                                                                    <Style.Triggers>
-                                                                        <DataTrigger Binding="{Binding HasDiagnostic}" Value="True">
-                                                                            <Setter Property="Visibility" Value="Collapsed"/>
-                                                                        </DataTrigger>
-                                                                    </Style.Triggers>
-                                                                </Style>
-                                                            </vlc:VideoView.Style>
-                                                        </vlc:VideoView>
+                                                        <vlc:VideoView MediaPlayer="{Binding Rtsp.MediaPlayer}"/>
 
                                                         <Border Background="#E61A2230"
                                                                 CornerRadius="6"
+                                                                Panel.ZIndex="10"
                                                                 Padding="10,7">
                                                             <Border.Style>
                                                                 <Style TargetType="Border">

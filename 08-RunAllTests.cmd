@@ -18,11 +18,13 @@ call "%~dp005-RunIntegration.cmd"
 if errorlevel 1 exit /b %errorlevel%
 call "%~dp006-RunNetworkFaults.cmd"
 if errorlevel 1 exit /b %errorlevel%
+call "%~dp0TestTools\BuildDotNet.cmd" "%MQ_TEST_TOOLS%" --configuration Debug --artifacts-path "%MQ_TOOLS_ARTIFACTS%" --nologo --disable-build-servers
+if errorlevel 1 exit /b %errorlevel%
 if defined MQ_RTSP_TEST_ENDPOINT (
   if not defined MQ_RTSP_TEST_PROFILE set "MQ_RTSP_TEST_PROFILE=640x360-12"
-  dotnet run --project "%MQ_TEST_TOOLS%" -- video --rtsp "%MQ_RTSP_TEST_ENDPOINT%" --profile "%MQ_RTSP_TEST_PROFILE%" --output "%MQ_RESULTS_ROOT%\video"
+  dotnet "%MQ_TOOLS_ARTIFACTS%\bin\TestTools\debug\TestTools.dll" video --rtsp "%MQ_RTSP_TEST_ENDPOINT%" --profile "%MQ_RTSP_TEST_PROFILE%" --output "%MQ_RESULTS_ROOT%\video"
 ) else (
-  dotnet run --project "%MQ_TEST_TOOLS%" -- video --output "%MQ_RESULTS_ROOT%\video"
+  dotnet "%MQ_TOOLS_ARTIFACTS%\bin\TestTools\debug\TestTools.dll" video --output "%MQ_RESULTS_ROOT%\video"
 )
 if errorlevel 1 exit /b %errorlevel%
   if /I "%MQ_RUN_EMULATOR%"=="1" call "%~dp017-RunEmulatorQuick.cmd"

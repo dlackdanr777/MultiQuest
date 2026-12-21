@@ -4,7 +4,7 @@ setlocal
 call "%~dp0TestTools\_common.cmd"
 if errorlevel 1 exit /b %errorlevel%
 
-dotnet build "%MQ_IDENTITY_TESTS%" --configuration Release --artifacts-path "%MQ_DOTNET_ARTIFACTS%\regression" --nologo --disable-build-servers -m:1
+call "%~dp0TestTools\BuildDotNet.cmd" "%MQ_IDENTITY_TESTS%" --configuration Release --artifacts-path "%MQ_DOTNET_ARTIFACTS%\regression" --nologo --disable-build-servers
 if errorlevel 1 exit /b %errorlevel%
 dotnet "%MQ_DOTNET_ARTIFACTS%\regression\bin\MultiQuest-Management.IdentityTests\release\MultiQuest-Management.IdentityTests.dll" > "%MQ_RESULTS_ROOT%\manager-regression.txt" 2>&1
 set "MQ_MANAGER_TEST_EXIT=%ERRORLEVEL%"

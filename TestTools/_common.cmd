@@ -19,8 +19,13 @@ if not defined MQ_RUN_ID (
   for /f %%T in ('powershell -NoProfile -Command "[DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss')"') do set "MQ_RUN_ID=%%T"
 )
 if not defined MQ_RESULTS_ROOT set "MQ_RESULTS_ROOT=%MQ_MANAGER_ROOT%\TestResults\%MQ_RUN_ID%"
-if not defined MQ_DOTNET_ARTIFACTS set "MQ_DOTNET_ARTIFACTS=%MQ_RESULTS_ROOT%\artifacts\dotnet"
+if not defined MQ_TEST_ARTIFACTS_ROOT set "MQ_TEST_ARTIFACTS_ROOT=%MQ_MANAGER_ROOT%\TestArtifacts"
+if not defined MQ_DOTNET_ARTIFACTS set "MQ_DOTNET_ARTIFACTS=%MQ_TEST_ARTIFACTS_ROOT%\dotnet"
+if not defined MQ_EMULATOR_ARTIFACTS set "MQ_EMULATOR_ARTIFACTS=%MQ_DOTNET_ARTIFACTS%\emulator"
+if not defined MQ_SIMULATOR_ARTIFACTS set "MQ_SIMULATOR_ARTIFACTS=%MQ_DOTNET_ARTIFACTS%\simulator"
+if not defined MQ_TOOLS_ARTIFACTS set "MQ_TOOLS_ARTIFACTS=%MQ_DOTNET_ARTIFACTS%\tools"
 if not exist "%MQ_RESULTS_ROOT%" mkdir "%MQ_RESULTS_ROOT%"
+if not exist "%MQ_TEST_ARTIFACTS_ROOT%" mkdir "%MQ_TEST_ARTIFACTS_ROOT%"
 
 if not defined JAVA_HOME (
   for /d %%D in ("%ProgramFiles%\Eclipse Adoptium\jdk-17*") do if not defined JAVA_HOME set "JAVA_HOME=%%~fD"
@@ -33,6 +38,5 @@ set "MQ_SIMULATOR=%MQ_MANAGER_ROOT%\MultiQuest-AgentSimulator\MultiQuest-AgentSi
 set "MQ_INTEGRATION_TESTS=%MQ_MANAGER_ROOT%\MultiQuest-Management.IntegrationTests\MultiQuest-Management.IntegrationTests.csproj"
 set "MQ_IDENTITY_TESTS=%MQ_MANAGER_ROOT%\MultiQuest-Management.IdentityTests\MultiQuest-Management.IdentityTests.csproj"
 set "MQ_EMULATOR_PROJECT=%MQ_MANAGER_ROOT%\MultiQuest-EmulatorTools\MultiQuest-EmulatorTools.csproj"
-set "MQ_EMULATOR_ARTIFACTS=%MQ_DOTNET_ARTIFACTS%\emulator"
 set "MQ_EMULATOR_DLL=%MQ_EMULATOR_ARTIFACTS%\bin\MultiQuest-EmulatorTools\debug\MultiQuest-EmulatorTools.dll"
 exit /b 0

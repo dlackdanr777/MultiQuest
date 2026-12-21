@@ -159,6 +159,7 @@ public sealed class SimulatorManifestAgent
     public string Name { get; init; } = string.Empty;
     public string RtspHost { get; init; } = string.Empty;
     public int RtspPort { get; init; }
+    public string Source { get; init; } = string.Empty;
 }
 
 public static class SimulatorJson

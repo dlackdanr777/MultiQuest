@@ -475,7 +475,15 @@ static async Task<int> RunIntegrationAsync(string[] args)
         report,
         output,
         launchManager: !HasOption(args, "--skip-manager"),
-        CancellationToken.None);
+        videoMode: Option(args, "--video-mode") ??
+            IntegrationTestRuntime.VideoModeProductTile,
+        productTileStage: Option(args, "--product-tile-stage") ??
+            IntegrationTestRuntime.ProductTileStageVideo,
+        managerDurationMilliseconds: IntOption(
+            args,
+            "--manager-duration-ms",
+            120_000),
+        cancellationToken: CancellationToken.None);
     return WriteAndReturn(
         report,
         output,
@@ -560,7 +568,8 @@ static async Task<int> RunHybridAsync(string[] args)
                 DeviceId = instance.DeviceId,
                 Name = $"Emulator-{instance.AvdName}",
                 RtspHost = "127.0.0.1",
-                RtspPort = instance.RtspHostPort
+                RtspPort = instance.RtspHostPort,
+                Source = "android-emulator"
             }).ToList();
     var combined = new SimulatorManifest
     {
@@ -610,11 +619,64 @@ static async Task<int> RunHybridAsync(string[] args)
         "실제 APK + 가상 Agent 발견",
         ok ? "PASS" : "FAIL",
         $"real={realCount}, virtual={virtualCount}, discovered={discovered.Count}");
+    bool managerOk = ok;
+    string managerExe = Path.Combine(
+        AppContext.BaseDirectory,
+        "MultiQuest-Management.exe");
+    if (ok && File.Exists(managerExe))
+    {
+        HashSet<string> expectedVideoDeviceIds =
+            actual
+                .Select(agent => agent.DeviceId)
+                .ToHashSet(
+                    StringComparer.OrdinalIgnoreCase);
+        (
+            bool launched,
+            int registered,
+            int decoded,
+            string decoderMode
+        ) =
+            await LaunchManagerSmokeAsync(
+                managerExe,
+                manifest,
+                Path.Combine(
+                    output,
+                    "hybrid-manager-data"),
+                "ProductTile",
+                "Video",
+                IntOption(
+                    args,
+                    "--manager-duration-ms",
+                    120_000),
+                expectedDeviceIds,
+                expectedVideoDeviceIds,
+                CancellationToken.None);
+        managerOk = launched &&
+            registered == expectedDeviceIds.Count &&
+            decoded == expectedVideoDeviceIds.Count;
+        report.ManagerRegisteredEmulators =
+            registered;
+        AddScenario(
+            report,
+            "혼합 관리자 실제 2대 영상",
+            managerOk ? "PASS" : "FAIL",
+            $"registered={registered}/{expectedDeviceIds.Count}, decoded={decoded}/{expectedVideoDeviceIds.Count}, decoder={decoderMode}");
+    }
+    else if (ok)
+    {
+        managerOk = false;
+        AddScenario(
+            report,
+            "혼합 관리자 실제 2대 영상",
+            "FAIL",
+            "MultiQuest-Management.exe를 찾지 못했습니다.");
+    }
     return WriteAndReturn(
         report,
         output,
         stopwatch,
-        forcedFailure: !ok);
+        forcedFailure:
+            !ok || !managerOk);
 }
 
 static async Task<int> RunStressAsync(string[] args)
@@ -968,7 +1030,15 @@ static async Task<int> RunQuickAsync(string[] args)
             report,
             output,
             launchManager: true,
-            CancellationToken.None);
+            videoMode: Option(args, "--video-mode") ??
+                IntegrationTestRuntime.VideoModeProductTile,
+            productTileStage: Option(args, "--product-tile-stage") ??
+                IntegrationTestRuntime.ProductTileStageVideo,
+            managerDurationMilliseconds: IntOption(
+                args,
+                "--manager-duration-ms",
+                120_000),
+            cancellationToken: CancellationToken.None);
         SaveState(state);
         bool finalCleanup =
             await StopStateAsync(
@@ -1522,6 +1592,9 @@ static async Task<bool> VerifyProductConnectionsAsync(
     EmulatorTestReport report,
     string output,
     bool launchManager,
+    string videoMode,
+    string productTileStage,
+    int managerDurationMilliseconds,
     CancellationToken cancellationToken)
 {
     string manifestPath = Path.Combine(
@@ -1624,6 +1697,33 @@ static async Task<bool> VerifyProductConnectionsAsync(
                 "127.0.0.1",
                 instance.HttpHostPort,
                 cancellationToken);
+        if (status != null &&
+            !string.Equals(
+                status.StreamState,
+                "RUNNING",
+                StringComparison.OrdinalIgnoreCase))
+        {
+            AgentCommandReply finalRestart =
+                await AgentApi.RestartCaptureDetailedAsync(
+                    "127.0.0.1",
+                    instance.HttpHostPort,
+                    cancellationToken);
+            AddScenario(
+                report,
+                $"{instance.AvdName} 동시 미러링 전 최종 복구",
+                finalRestart.IsAcceptedSuccess
+                    ? "PASS"
+                    : "FAIL",
+                finalRestart.Message);
+            if (finalRestart.IsAcceptedSuccess)
+            {
+                status =
+                    await WaitForRunningCaptureAsync(
+                        instance,
+                        TimeSpan.FromMinutes(1),
+                        cancellationToken);
+            }
+        }
         if (status != null)
             simultaneous.Add(status);
     }
@@ -1704,7 +1804,8 @@ static async Task<bool> VerifyProductConnectionsAsync(
             (
                 bool launched,
                 int registrations,
-                int decoded
+                int decoded,
+                string decoderMode
             ) =
                 await LaunchManagerSmokeAsync(
                     managerExe,
@@ -1712,7 +1813,11 @@ static async Task<bool> VerifyProductConnectionsAsync(
                     Path.Combine(
                         output,
                         "manager-process-data"),
+                    videoMode,
+                    productTileStage,
+                        managerDurationMilliseconds,
                     expectedDeviceIds,
+                        expectedDeviceIds,
                     cancellationToken);
             report.ManagerRegisteredEmulators = registrations;
             AddScenario(
@@ -1720,8 +1825,8 @@ static async Task<bool> VerifyProductConnectionsAsync(
                 "실제 WPF 관리자 테스트 모드",
                 launched ? "PASS" : "FAIL",
                 launched
-                    ? $"manifest={state.Instances.Count}, registered={registrations}, decoded={decoded}, 정상 종료"
-                    : $"프로세스/등록/LibVLC 검증 실패: registered={registrations}, decoded={decoded}");
+                    ? $"mode={videoMode}, manifest={state.Instances.Count}, registered={registrations}, decoded={decoded}, decoder={decoderMode}, 정상 종료"
+                    : $"mode={videoMode}, 프로세스/등록/LibVLC 검증 실패: registered={registrations}, decoded={decoded}, decoder={decoderMode}");
         }
     }
     return true;
@@ -1876,6 +1981,54 @@ static async Task VerifyRtspAsync(
         $"{instance.AvdName} E 실제 APK RTSP",
         "PASS",
         $"frame={runningCapture.EncodedFrameCount}->{advanced?.EncodedFrameCount}, rtspPacketBytes={rtspPacketBytes}");
+
+    for (int cycle = 2; cycle <= 5; cycle++)
+    {
+        AgentCommandReply cycleRestart =
+            await AgentApi.RestartCaptureDetailedAsync(
+                "127.0.0.1",
+                instance.HttpHostPort,
+                cancellationToken);
+        if (!cycleRestart.IsAcceptedSuccess)
+        {
+            AddScenario(
+                report,
+                $"{instance.AvdName} 미러링 5회 재시작",
+                "FAIL",
+                $"cycle={cycle}, command={cycleRestart.Message}");
+            return;
+        }
+
+        QuestAgentInfo? cycleStatus =
+            await WaitForRunningCaptureAsync(
+                instance,
+                TimeSpan.FromMinutes(1),
+                cancellationToken);
+        QuestAgentInfo? cycleFrame =
+            cycleStatus == null
+                ? null
+                : await WaitForFrameAdvanceAsync(
+                    instance,
+                    cycleStatus.EncodedFrameCount ?? 0,
+                    TimeSpan.FromSeconds(20),
+                    cancellationToken);
+        if (cycleStatus == null ||
+            cycleFrame == null)
+        {
+            AddScenario(
+                report,
+                $"{instance.AvdName} 미러링 5회 재시작",
+                "FAIL",
+                $"cycle={cycle}, state={cycleStatus?.StreamState ?? "Unknown"}");
+            return;
+        }
+    }
+
+    AddScenario(
+        report,
+        $"{instance.AvdName} 미러링 5회 재시작",
+        "PASS",
+        "Agent MediaProjection과 인코딩 프레임을 5회 재시작 확인했습니다.");
 }
 
 static async Task<QuestAgentInfo?> WaitForRunningCaptureAsync(
@@ -2126,11 +2279,16 @@ static async Task<int> ReadNetworkByteAsync(
 static async Task<(
     bool Passed,
     int RegisteredCount,
-    int DecodedCount)> LaunchManagerSmokeAsync(
+    int DecodedCount,
+    string DecoderMode)> LaunchManagerSmokeAsync(
     string executable,
     string manifest,
     string dataRoot,
+    string videoMode,
+    string productTileStage,
+    int managerDurationMilliseconds,
     HashSet<string> expectedDeviceIds,
+    HashSet<string> expectedVideoDeviceIds,
     CancellationToken cancellationToken)
 {
     var startInfo = new ProcessStartInfo
@@ -2149,7 +2307,23 @@ static async Task<(
     startInfo.ArgumentList.Add("--mq-test-data-root");
     startInfo.ArgumentList.Add(dataRoot);
     startInfo.ArgumentList.Add("--mq-test-exit-after-ms");
-    startInfo.ArgumentList.Add("60000");
+    bool requiresVideo =
+        string.Equals(
+            productTileStage,
+            IntegrationTestRuntime.ProductTileStageVideo,
+            StringComparison.OrdinalIgnoreCase);
+    int exitAfterMilliseconds =
+        requiresVideo
+            ? managerDurationMilliseconds
+            : Math.Min(
+                managerDurationMilliseconds,
+                15_000);
+    startInfo.ArgumentList.Add(
+        exitAfterMilliseconds.ToString());
+    startInfo.ArgumentList.Add("--mq-test-video-mode");
+    startInfo.ArgumentList.Add(videoMode);
+    startInfo.ArgumentList.Add("--mq-test-product-tile-stage");
+    startInfo.ArgumentList.Add(productTileStage);
     using Process process = Process.Start(startInfo) ??
         throw new InvalidOperationException(
             "WPF 관리자를 시작하지 못했습니다.");
@@ -2157,15 +2331,21 @@ static async Task<(
         process.StandardOutput.ReadToEndAsync();
     Task<string> stderr =
         process.StandardError.ReadToEndAsync();
+    Task<ManagerProcessMetrics> metricsTask =
+        MonitorManagerProcessAsync(
+            process,
+            cancellationToken);
     try
     {
         await Task.Delay(
             1_000,
             cancellationToken);
         if (process.HasExited)
-            return (false, 0, 0);
+            return (false, 0, 0, "Unknown");
         await process.WaitForExitAsync(cancellationToken)
-            .WaitAsync(TimeSpan.FromSeconds(75));
+            .WaitAsync(
+                TimeSpan.FromMilliseconds(
+                    exitAfterMilliseconds + 15_000));
         int registered =
             CountManagerRegistrations(
                 dataRoot,
@@ -2173,7 +2353,9 @@ static async Task<(
         int decoded =
             CountManagerDecodedStreams(
                 dataRoot,
-                expectedDeviceIds);
+                expectedVideoDeviceIds);
+        ManagerProcessMetrics metrics =
+            await metricsTask;
         await File.WriteAllTextAsync(
             Path.Combine(
                 dataRoot,
@@ -2186,13 +2368,55 @@ static async Task<(
                 "manager-stderr.log"),
             await stderr,
             cancellationToken);
+        await File.WriteAllTextAsync(
+            Path.Combine(
+                dataRoot,
+                "manager-process-metrics.json"),
+            JsonSerializer.Serialize(
+                metrics,
+                new JsonSerializerOptions
+                {
+                    WriteIndented = true,
+                    PropertyNamingPolicy =
+                        JsonNamingPolicy.CamelCase
+                }),
+            cancellationToken);
+        string decoderMode =
+            DetectManagerDecoderMode(
+                dataRoot);
         return (
             process.ExitCode == 0 &&
+            !File.Exists(
+                Path.Combine(
+                    dataRoot,
+                    "unhandled-ui.log")) &&
             registered == expectedDeviceIds.Count &&
-            decoded == expectedDeviceIds.Count,
+            (!requiresVideo ||
+             decoded == expectedVideoDeviceIds.Count) &&
+            (!string.Equals(
+                 videoMode,
+                 IntegrationTestRuntime
+                     .VideoModeProductTile,
+                 StringComparison.OrdinalIgnoreCase) ||
+             ValidateManagerStage(
+                 dataRoot,
+                 productTileStage,
+                 expectedDeviceIds.Count,
+                 expectedVideoDeviceIds.Count)) &&
+            (!requiresVideo ||
+             !string.Equals(
+                 videoMode,
+                 IntegrationTestRuntime
+                     .VideoModeProductTile,
+                 StringComparison.OrdinalIgnoreCase) ||
+             decoderMode.StartsWith(
+                 "Hardware",
+                 StringComparison.OrdinalIgnoreCase)),
             registered,
-            decoded);
+            decoded,
+            decoderMode);
     }
+
     finally
     {
         if (!process.HasExited)
@@ -2207,6 +2431,331 @@ static async Task<(
         }
 
     }
+}
+
+static bool ValidateManagerStage(
+    string dataRoot,
+    string productTileStage,
+    int expectedRegistered,
+    int expectedVideo)
+{
+    if (File.Exists(
+            Path.Combine(
+                dataRoot,
+                "unhandled-ui.log")))
+    {
+        return false;
+    }
+    string snapshotPath =
+        Path.Combine(
+            dataRoot,
+            "Video",
+            "manager-video.json");
+    if (!File.Exists(snapshotPath))
+        return false;
+    try
+    {
+        using JsonDocument document =
+            JsonDocument.Parse(
+                File.ReadAllText(
+                    snapshotPath));
+        JsonElement root =
+            document.RootElement;
+        if (!root.TryGetProperty(
+                "Devices",
+                out JsonElement devices) ||
+            devices.ValueKind !=
+                JsonValueKind.Array)
+        {
+            return false;
+        }
+        if (string.Equals(
+                productTileStage,
+                IntegrationTestRuntime
+                    .ProductTileStageTileOnly,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return devices
+                .EnumerateArray()
+                .Count(device =>
+                    device.TryGetProperty(
+                        "DeviceTileCreated",
+                        out JsonElement created) &&
+                    created.GetBoolean()) ==
+                expectedRegistered;
+        }
+        if (string.Equals(
+                productTileStage,
+                IntegrationTestRuntime
+                    .ProductTileStageDiagnostic,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return devices
+                .EnumerateArray()
+                .Any(device =>
+                    device.TryGetProperty(
+                        "DiagnosticVisible",
+                        out JsonElement visible) &&
+                    visible.GetBoolean());
+        }
+        return devices
+            .EnumerateArray()
+            .Count(device =>
+                device.TryGetProperty(
+                    "ProductTileCreated",
+                    out JsonElement created) &&
+                created.GetBoolean()) ==
+            expectedVideo;
+    }
+    catch (JsonException)
+    {
+        return false;
+    }
+}
+
+static async Task<ManagerProcessMetrics> MonitorManagerProcessAsync(
+    Process process,
+    CancellationToken cancellationToken)
+{
+    var metrics = new ManagerProcessMetrics
+    {
+        ProcessId = process.Id,
+        StartedAtUtc =
+            process.StartTime.ToUniversalTime()
+    };
+    var cpu = new List<double>();
+    var gpu = new List<double>();
+    TimeSpan previousCpu =
+        process.TotalProcessorTime;
+    Stopwatch sampleClock =
+        Stopwatch.StartNew();
+    while (!process.HasExited)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        await Task.Delay(
+            1_000,
+            cancellationToken);
+        try
+        {
+            process.Refresh();
+            if (process.HasExited)
+                break;
+            double elapsedSeconds =
+                Math.Max(
+                    0.001,
+                    sampleClock.Elapsed
+                        .TotalSeconds);
+            sampleClock.Restart();
+            TimeSpan currentCpu =
+                process.TotalProcessorTime;
+            double percent =
+                (currentCpu - previousCpu)
+                    .TotalSeconds /
+                (elapsedSeconds *
+                 Environment.ProcessorCount) *
+                100d;
+            previousCpu = currentCpu;
+            cpu.Add(
+                Math.Clamp(
+                    percent,
+                    0,
+                    100));
+            metrics.SampleCount++;
+            if (metrics.SampleCount == 1)
+            {
+                metrics.WorkingSetStartBytes =
+                    process.WorkingSet64;
+                metrics.PrivateBytesStart =
+                    process.PrivateMemorySize64;
+            }
+            metrics.WorkingSetEndBytes =
+                process.WorkingSet64;
+            metrics.PrivateBytesEnd =
+                process.PrivateMemorySize64;
+            metrics.WorkingSetMaxBytes =
+                Math.Max(
+                    metrics.WorkingSetMaxBytes,
+                    process.WorkingSet64);
+            metrics.PrivateBytesMax =
+                Math.Max(
+                    metrics.PrivateBytesMax,
+                    process.PrivateMemorySize64);
+            metrics.HandleCountMax =
+                Math.Max(
+                    metrics.HandleCountMax,
+                    process.HandleCount);
+            metrics.ThreadCountMax =
+                Math.Max(
+                    metrics.ThreadCountMax,
+                    process.Threads.Count);
+            if (metrics.SampleCount % 5 == 0)
+            {
+                double? gpuSample =
+                    SampleGpuVideoDecode(
+                        process.Id);
+                if (gpuSample.HasValue)
+                {
+                    metrics.GpuVideoDecodeAvailable =
+                        true;
+                    gpu.Add(gpuSample.Value);
+                }
+            }
+        }
+        catch (InvalidOperationException)
+            when (process.HasExited)
+        {
+            break;
+        }
+        catch (Exception ex)
+        {
+            metrics.Errors.Add(
+                $"{ex.GetType().Name}: {ex.Message}");
+        }
+    }
+    metrics.FinishedAtUtc =
+        DateTimeOffset.UtcNow;
+    metrics.CpuAveragePercent =
+        Average(cpu);
+    metrics.CpuP95Percent =
+        Percentile95(cpu);
+    metrics.CpuMaxPercent =
+        cpu.Count > 0
+            ? cpu.Max()
+            : 0;
+    metrics.GpuVideoDecodeAveragePercent =
+        Average(gpu);
+    metrics.GpuVideoDecodeP95Percent =
+        Percentile95(gpu);
+    metrics.GpuVideoDecodeMaxPercent =
+        gpu.Count > 0
+            ? gpu.Max()
+            : 0;
+    return metrics;
+}
+
+static double? SampleGpuVideoDecode(
+    int processId)
+{
+    const string categoryName = "GPU Engine";
+    const string counterName =
+        "Utilization Percentage";
+    try
+    {
+        var category =
+            new PerformanceCounterCategory(
+                categoryName);
+        string marker =
+            $"pid_{processId}_";
+        string[] instances =
+            category.GetInstanceNames()
+                .Where(name =>
+                    name.Contains(
+                        marker,
+                        StringComparison
+                            .OrdinalIgnoreCase) &&
+                    name.Contains(
+                        "engtype_VideoDecode",
+                        StringComparison
+                            .OrdinalIgnoreCase))
+                .ToArray();
+        if (instances.Length == 0)
+            return null;
+        PerformanceCounter[] counters =
+            instances
+                .Select(instance =>
+                    new PerformanceCounter(
+                        categoryName,
+                        counterName,
+                        instance))
+                .ToArray();
+        try
+        {
+            foreach (PerformanceCounter counter
+                     in counters)
+            {
+                counter.NextValue();
+            }
+            Thread.Sleep(100);
+            return counters.Sum(
+                counter =>
+                    counter.NextValue());
+        }
+        finally
+        {
+            foreach (PerformanceCounter counter
+                     in counters)
+            {
+                counter.Dispose();
+            }
+        }
+    }
+    catch (InvalidOperationException)
+    {
+        return null;
+    }
+    catch (Win32Exception)
+    {
+        return null;
+    }
+}
+
+static double Average(
+    IReadOnlyCollection<double> values) =>
+    values.Count == 0
+        ? 0
+        : values.Average();
+
+static double Percentile95(
+    IReadOnlyCollection<double> values)
+{
+    if (values.Count == 0)
+        return 0;
+    double[] ordered =
+        values.Order().ToArray();
+    int index =
+        Math.Min(
+            ordered.Length - 1,
+            (int)Math.Ceiling(
+                ordered.Length * 0.95) - 1);
+    return ordered[index];
+}
+
+static string DetectManagerDecoderMode(
+    string dataRoot)
+{
+    string logPath =
+        Path.Combine(
+            dataRoot,
+            "manager-stderr.log");
+    if (!File.Exists(logPath))
+        return "Unknown";
+    string text =
+        File.ReadAllText(logPath);
+    if (text.Contains(
+            "using hw decoder module",
+            StringComparison.OrdinalIgnoreCase) &&
+        text.Contains(
+            "for hardware decoding",
+            StringComparison.OrdinalIgnoreCase))
+    {
+        Match device =
+            Regex.Match(
+                text,
+                @"Using D3D11VA \((?<device>[^)]+)\)");
+        return device.Success
+            ? $"HardwareD3D11VA:{device.Groups["device"].Value}"
+            : "HardwareD3D11VA";
+    }
+    if (text.Contains(
+            "avcodec-hw=none",
+            StringComparison.OrdinalIgnoreCase) ||
+        text.Contains(
+            "hardware decoding is disabled",
+            StringComparison.OrdinalIgnoreCase))
+    {
+        return "SoftwareForced";
+    }
+    return "Unknown";
 }
 
 static int CountManagerRegistrations(
@@ -2292,11 +2841,31 @@ static int CountManagerDecodedStreams(
                         out JsonElement frozen) &&
                     !frozen.GetBoolean() &&
                     device.TryGetProperty(
-                        "DecodedFrameCount",
-                        out JsonElement frames) &&
-                    frames.TryGetInt32(
-                        out int frameCount) &&
-                    frameCount > 0;
+                        "OutputSnapshotCount",
+                        out JsonElement snapshots) &&
+                    snapshots.TryGetInt32(
+                        out int snapshotCount) &&
+                    snapshotCount >= 2 &&
+                    device.TryGetProperty(
+                        "VideoViewConnected",
+                        out JsonElement connected) &&
+                    connected.GetBoolean() &&
+                    device.TryGetProperty(
+                        "VideoViewVisible",
+                        out JsonElement visible) &&
+                    visible.GetBoolean() &&
+                    device.TryGetProperty(
+                        "VideoViewWidth",
+                        out JsonElement width) &&
+                    width.TryGetDouble(
+                        out double videoWidth) &&
+                    videoWidth > 0 &&
+                    device.TryGetProperty(
+                        "VideoViewHeight",
+                        out JsonElement height) &&
+                    height.TryGetDouble(
+                        out double videoHeight) &&
+                    videoHeight > 0;
             })
             .Select(device =>
                 device.GetProperty(

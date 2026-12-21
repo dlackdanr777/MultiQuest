@@ -8,6 +8,7 @@ obj/
 *_wpftmp.csproj
 *.wpftmp.csproj
 TestResults/
+TestArtifacts/
 TestTools/multiquest-test-paths.local.cmd
 /MultiQuest-AgentSimulator/bin/
 /MultiQuest-Management.IntegrationTests/bin/
