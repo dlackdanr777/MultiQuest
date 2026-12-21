@@ -42,6 +42,10 @@ namespace MultiQuest_Management
 
         private DispatcherTimer _statusCheckTimer;
         private DispatcherTimer _qualityInfoTimer;
+        private DispatcherTimer _integrationVideoSnapshotTimer;
+        private readonly Dictionary<string, IntegrationVideoProbeWindow>
+            _integrationVideoProbes =
+            new(StringComparer.OrdinalIgnoreCase);
         private static readonly string[] MindStepPackages =
             { "com.StoryWing.XRMindSteps" };
 
@@ -520,6 +524,18 @@ namespace MultiQuest_Management
             _qualityInfoTimer.Tick += QualityInfoTimer_Tick;
             _qualityInfoTimer.Start();
 
+            if (IntegrationTestRuntime.IsEnabled)
+            {
+                _integrationVideoSnapshotTimer =
+                    new DispatcherTimer
+                    {
+                        Interval = TimeSpan.FromSeconds(1)
+                    };
+                _integrationVideoSnapshotTimer.Tick +=
+                    IntegrationVideoSnapshotTimer_Tick;
+                _integrationVideoSnapshotTimer.Start();
+            }
+
             SettingsService.Instance.Changed += OnChangeSerialName;
             OnChangeSerialName(_serialNameDic);
             // 이름 변경 즉시 UI 반영
@@ -537,6 +553,93 @@ namespace MultiQuest_Management
             UpdateProfileUI();
 
             StartupTimeline.Record("main-window-constructor-complete");
+        }
+
+        private async void IntegrationVideoSnapshotTimer_Tick(
+            object sender,
+            EventArgs e)
+        {
+            if (!IntegrationTestRuntime.IsEnabled)
+                return;
+
+            string directory =
+                Path.Combine(
+                    IntegrationTestRuntime.DataRoot,
+                    "Video");
+            Directory.CreateDirectory(directory);
+            var deviceSnapshots =
+                Devices
+                    .Select(device =>
+                        new
+                        {
+                            DeviceId = device.AgentDeviceId,
+                            Host = device.AgentHost,
+                            Port = device.AgentStatusPort,
+                            TilePort =
+                                device.Rtsp?.Agent.StatusPort ?? 0,
+                            RtspUrl =
+                                device.Rtsp?.Agent.RtspUrl ?? string.Empty,
+                            PlayerStatus =
+                                device.Rtsp?.Status ?? string.Empty,
+                            IsPlaying =
+                                device.Rtsp?.IsPlaying == true,
+                            IsFrozen =
+                                device.Rtsp?.IsFrozen == true,
+                            DecodedFrameCount =
+                                device.Rtsp?.DecodedFrameCount ?? 0
+                        })
+                    .ToArray();
+            var probeSnapshots =
+                _integrationVideoProbes
+                    .Values
+                    .Select(probe =>
+                        new
+                        {
+                            DeviceId = probe.DeviceId,
+                            Host = probe.Tile.Agent.Host,
+                            Port = probe.Tile.Agent.StatusPort,
+                            TilePort = probe.Tile.Agent.StatusPort,
+                            RtspUrl = probe.Tile.Agent.RtspUrl,
+                            PlayerStatus = probe.Tile.Status,
+                            IsPlaying = probe.Tile.IsPlaying,
+                            IsFrozen = probe.Tile.IsFrozen,
+                            DecodedFrameCount =
+                                probe.Tile.DecodedFrameCount
+                        })
+                    .ToArray();
+            var snapshot = new
+            {
+                CapturedAtUtc = DateTime.UtcNow,
+                Devices =
+                    probeSnapshots.Length > 0
+                        ? probeSnapshots
+                        : deviceSnapshots
+            };
+            string target =
+                Path.Combine(
+                    directory,
+                    "manager-video.json");
+            string temp = target + ".tmp";
+            try
+            {
+                await File.WriteAllTextAsync(
+                    temp,
+                    JsonSerializer.Serialize(
+                        snapshot,
+                        new JsonSerializerOptions
+                        {
+                            WriteIndented = true
+                        }));
+                File.Move(
+                    temp,
+                    target,
+                    overwrite: true);
+            }
+            catch (IOException ex)
+            {
+                Debug.WriteLine(
+                    $"[IntegrationVideo] snapshot failed: {ex.Message}");
+            }
         }
 
         private Task EnsureRtspComponentsAsync()
@@ -611,6 +714,21 @@ namespace MultiQuest_Management
 
             try
             {
+                    var libVlcOptions =
+                        new List<string>
+                        {
+                            "--no-audio",
+                            "--rtsp-tcp",
+                            "--network-caching=1000",
+                            "--live-caching=1000",
+                            "--clock-jitter=0",
+                            "--drop-late-frames",
+                            "--skip-frames",
+                            IntegrationTestRuntime.IsEnabled
+                                ? "--verbose=2"
+                                : "--verbose=-1",
+                            "--no-stats"
+                        };
                 (LibVLC LibVlc, RtspQualityManager Manager) components =
                     await Task.Run(() =>
                     {
@@ -618,15 +736,7 @@ namespace MultiQuest_Management
                         Core.Initialize();
                         return (
                             new LibVLC(
-                                "--no-audio",
-                                "--rtsp-tcp",
-                                "--network-caching=1000",
-                                "--live-caching=1000",
-                                "--clock-jitter=0",
-                                "--drop-late-frames",
-                                "--skip-frames",
-                                "--verbose=-1",
-                                "--no-stats"),
+                                libVlcOptions.ToArray()),
                             new RtspQualityManager());
                     }, token);
 
@@ -4818,7 +4928,13 @@ namespace MultiQuest_Management
                 {
                     try { device.Rtsp?.Dispose(); } catch { }
 
-                    var rtsp = new RtspTileViewModel(_rtspLibVlc, agent, _rtspQualityManager, profile: _operationProfile);
+                    var rtsp = new RtspTileViewModel(
+                        _rtspLibVlc,
+                        agent,
+                        _rtspQualityManager,
+                        disableHardwareDecoding:
+                            IntegrationTestRuntime.IsEnabled,
+                        profile: _operationProfile);
                     rtsp.FrozenDetected += (s, _) => OnRtspFrozen(device);
                     var capturedHost = host;
                     rtsp.VideoAliveRestored += (s, _) =>
@@ -5225,6 +5341,13 @@ namespace MultiQuest_Management
             try { SettingsService.Instance.Changed -= OnChangeSerialName; } catch { }
             try { _statusCheckTimer?.Stop(); } catch { }
             try { _qualityInfoTimer?.Stop(); } catch { }
+            try { _integrationVideoSnapshotTimer?.Stop(); } catch { }
+            foreach (IntegrationVideoProbeWindow probe
+                     in _integrationVideoProbes.Values.ToArray())
+            {
+                try { probe.Close(); } catch { }
+            }
+            _integrationVideoProbes.Clear();
             try { _profileAutoTimer?.Stop(); } catch { }
             try { _cpuSampleTimer?.Dispose(); } catch { }
             try { _cpuCounter?.Dispose(); } catch { }
@@ -6269,6 +6392,18 @@ namespace MultiQuest_Management
                     agent.DeviceId);
             }
 
+            if (IntegrationTestRuntime.IsDiscoveryInjectionEnabled)
+            {
+                _agentNameRecoveryStore.ObserveConnection(
+                    agent.DeviceId,
+                    agent.Serial,
+                    agent.Host,
+                    DateTime.UtcNow);
+                StartupTimeline.Record(
+                    "test-agent-registered",
+                    $"{agent.DeviceId}|{agent.Host}:{agent.StatusPort}");
+            }
+
             _pendingAutomaticAgents.Enqueue(
                 (agent, networkGeneration));
         }
@@ -6311,10 +6446,20 @@ namespace MultiQuest_Management
                 if (_isShuttingDown)
                     return;
 
-                int connectedCount =
-                    ApplyRtspAgentsToDeviceTiles(
-                    batch.Values.ToArray(),
-                    stopMissingAgents: false);
+                int connectedCount;
+                if (IntegrationTestRuntime.IsEnabled)
+                {
+                    connectedCount =
+                        StartIntegrationVideoProbes(
+                            batch.Values.ToArray());
+                }
+                else
+                {
+                    connectedCount =
+                        ApplyRtspAgentsToDeviceTiles(
+                            batch.Values.ToArray(),
+                            stopMissingAgents: false);
+                }
 
                 if (connectedCount > 0 &&
                     Interlocked.CompareExchange(
@@ -6343,6 +6488,35 @@ namespace MultiQuest_Management
                 if (!_isShuttingDown)
                     _automaticDiscoveryUiTimer?.Start();
             }
+        }
+
+        private int StartIntegrationVideoProbes(
+            IReadOnlyList<QuestAgentInfo> agents)
+        {
+            if (_rtspLibVlc == null ||
+                _rtspQualityManager == null)
+                return 0;
+
+            foreach (QuestAgentInfo agent in agents)
+            {
+                if (_integrationVideoProbes.ContainsKey(
+                        agent.DeviceId))
+                    continue;
+
+                var probe =
+                    new IntegrationVideoProbeWindow(
+                        _rtspLibVlc,
+                        agent,
+                        _rtspQualityManager,
+                        _operationProfile);
+                _integrationVideoProbes[
+                    agent.DeviceId] = probe;
+                probe.Start(
+                    Math.Max(
+                        1,
+                        agents.Count));
+            }
+            return _integrationVideoProbes.Count;
         }
 
         private void Window_StateChanged(object sender, EventArgs e)

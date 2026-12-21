@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.ComponentModel;
 using System.Net.Sockets;
+using System.Text.RegularExpressions;
 using System.Text.Json;
 using MultiQuest.AgentSimulator;
 using MultiQuest.EmulatorTools;
@@ -159,6 +160,9 @@ static async Task<int> RunCheckAsync(string[] args)
             "Android Emulator 버전",
             version.TimedOut ? "FAIL" : "INFO",
             version.Output.Trim());
+        await ResolveGpuModeAsync(
+            null,
+            report);
         AddScenario(
             report,
             "Agent APK ABI",
@@ -208,21 +212,103 @@ static async Task<int> RunPrepareAsync(string[] args)
     string output = OutputDirectory(args, "prepare");
     int count = IntOption(args, "--count", 1);
     count = Math.Clamp(count, 1, 16);
-    string package =
-        Option(args, "--system-image") ??
-        FindPreferredSystemImage();
     var report = NewReport(
         "prepare",
         args,
         managerRoot,
         agentRoot);
     var stopwatch = Stopwatch.StartNew();
+    string package;
+    try
+    {
+        package =
+            Option(args, "--system-image") ??
+            FindPreferredSystemImage();
+    }
+    catch (Exception ex)
+    {
+        AddScenario(
+            report,
+            "시스템 이미지 준비",
+            "BLOCKED",
+            ex.Message);
+        return WriteAndReturn(
+            report,
+            output,
+            stopwatch,
+            forcedFailure: true);
+    }
+
+    if (!SystemImageIsInstalled(package))
+    {
+        AddScenario(
+            report,
+            "시스템 이미지 준비",
+            "BLOCKED",
+            $"요청 이미지가 설치되지 않았습니다: {package}");
+        return WriteAndReturn(
+            report,
+            output,
+            stopwatch,
+            forcedFailure: true);
+    }
+
+    EmulatorRunState? active =
+        LoadState(managerRoot);
     for (int index = 1; index <= count; index++)
     {
         string name = $"MQ-Test-{index:D2}";
         string avdIni = Path.Combine(
             EmulatorHost.AvdHome,
             name + ".ini");
+        if (!File.Exists(avdIni) &&
+            Directory.Exists(GetAvdDataPath(name)) &&
+            AvdMatchesSystemImage(name, package))
+        {
+            RestoreArchivedIni(
+                name,
+                managerRoot);
+            AddScenario(
+                report,
+                $"{name} AVD 메타데이터",
+                "INFO",
+                "보존된 Archive에서 테스트 소유 .ini를 복구했습니다.");
+        }
+        string activeSerial =
+            active?.Instances.FirstOrDefault(
+                    instance =>
+                        instance.AvdName == name &&
+                        ProcessAliveAndOwned(instance))
+                ?.Serial ??
+            string.Empty;
+        if (!string.IsNullOrWhiteSpace(activeSerial))
+        {
+            AddScenario(
+                report,
+                name,
+                "BLOCKED",
+                $"활성 테스트 에뮬레이터가 실행 중입니다: {activeSerial}");
+            continue;
+        }
+
+        if (File.Exists(avdIni) &&
+            !AvdMatchesSystemImage(name, package))
+        {
+            try
+            {
+                ArchiveOwnedAvd(name, managerRoot);
+            }
+            catch (Exception ex)
+            {
+                AddScenario(
+                    report,
+                    name,
+                    "FAIL",
+                    $"시스템 이미지 불일치 AVD 보존 실패: {ex.Message}");
+                continue;
+            }
+        }
+
         if (!File.Exists(avdIni))
         {
             ProcessResult created =
@@ -242,14 +328,29 @@ static async Task<int> RunPrepareAsync(string[] args)
             }
         }
 
-        ConfigureAvd(name, index);
+        ConfigureAvd(name);
+        if (!AvdMatchesSystemImage(name, package))
+        {
+            AddScenario(
+                report,
+                name,
+                "FAIL",
+                $"생성 후 이미지 불일치: requested={package}, actual={ReadAvdSystemImage(name)}");
+            continue;
+        }
         AddScenario(
             report,
             name,
             "PASS",
             $"image={package}, data={GetAvdDataPath(name)}");
     }
-    return WriteAndReturn(report, output, stopwatch);
+    return WriteAndReturn(
+        report,
+        output,
+        stopwatch,
+        forcedFailure: report.Scenarios.Any(
+            scenario =>
+                scenario.Status is "FAIL" or "BLOCKED"));
 }
 
 static async Task<int> RunStartAsync(string[] args)
@@ -261,8 +362,6 @@ static async Task<int> RunStartAsync(string[] args)
     string output = OutputDirectory(args, "start");
     Directory.CreateDirectory(output);
     int count = IntOption(args, "--count", 1);
-    string gpuMode =
-        Option(args, "--gpu") ?? "swiftshader_indirect";
     bool allowSoftware =
         HasOption(args, "--allow-software") ||
         Environment.GetEnvironmentVariable(
@@ -287,7 +386,7 @@ static async Task<int> RunStartAsync(string[] args)
         state,
         count,
         allowSoftware,
-        gpuMode,
+        Option(args, "--gpu"),
         HasOption(args, "--window"),
         null,
         processes,
@@ -310,7 +409,8 @@ static async Task<int> RunInstallAsync(string[] args)
     string output = OutputDirectory(args, "install");
     var report = NewReport("install", args, managerRoot, agentRoot);
     var stopwatch = Stopwatch.StartNew();
-    EmulatorRunState? state = LoadState();
+    EmulatorRunState? state =
+        LoadState(managerRoot);
     if (state == null || state.Instances.Count == 0)
     {
         AddScenario(
@@ -331,6 +431,8 @@ static async Task<int> RunInstallAsync(string[] args)
             report,
             CancellationToken.None);
     SaveState(state);
+    report.RunningEmulators =
+        state.Instances.Count;
     return WriteAndReturn(
         report,
         output,
@@ -345,9 +447,11 @@ static async Task<int> RunIntegrationAsync(string[] args)
         EmulatorRunLock.Acquire(managerRoot);
     string agentRoot = RequiredRoot(args, "MultiQuestAgent");
     string output = OutputDirectory(args, "integration");
+    Directory.CreateDirectory(output);
     var report = NewReport("D-apk-http", args, managerRoot, agentRoot);
     var stopwatch = Stopwatch.StartNew();
-    EmulatorRunState? state = LoadState();
+    EmulatorRunState? state =
+        LoadState(managerRoot);
     if (state == null || state.Instances.Count == 0)
     {
         AddScenario(
@@ -358,6 +462,14 @@ static async Task<int> RunIntegrationAsync(string[] args)
         return WriteAndReturn(report, output, stopwatch);
     }
 
+    report.RunningEmulators = state.Instances.Count;
+    report.BootedEmulators = state.Instances.Count;
+    report.InstalledApks =
+        state.Instances.Count(
+            instance => instance.ApkInstalled);
+    report.ApkConnections =
+        state.Instances.Count(
+            instance => instance.HttpConnected);
     bool ok = await VerifyProductConnectionsAsync(
         state,
         report,
@@ -378,9 +490,11 @@ static async Task<int> RunHybridAsync(string[] args)
         EmulatorRunLock.Acquire(managerRoot);
     string agentRoot = RequiredRoot(args, "MultiQuestAgent");
     string output = OutputDirectory(args, "hybrid");
+    Directory.CreateDirectory(output);
     var report = NewReport("hybrid", args, managerRoot, agentRoot);
     var stopwatch = Stopwatch.StartNew();
-    EmulatorRunState? state = LoadState();
+    EmulatorRunState? state =
+        LoadState(managerRoot);
     if (state == null || state.Instances.Count == 0)
     {
         AddScenario(
@@ -391,6 +505,14 @@ static async Task<int> RunHybridAsync(string[] args)
         return WriteAndReturn(report, output, stopwatch);
     }
 
+    report.RunningEmulators = state.Instances.Count;
+    report.BootedEmulators = state.Instances.Count;
+    report.InstalledApks =
+        state.Instances.Count(
+            instance => instance.ApkInstalled);
+    report.ApkConnections =
+        state.Instances.Count(
+            instance => instance.HttpConnected);
     int realCount = state.Instances.Count;
     int virtualCount = IntOption(
         args,
@@ -472,8 +594,17 @@ static async Task<int> RunHybridAsync(string[] args)
         await AgentMdnsDiscovery.DiscoverAsync(
             mdnsTimeoutMs: 0,
             directScanTimeoutMs: 5_000);
-    bool ok = discovered.Count ==
-        realCount + virtualCount;
+    HashSet<string> expectedDeviceIds =
+        combined.Agents
+            .Select(agent => agent.DeviceId)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+    bool ok =
+        discovered.Count == expectedDeviceIds.Count &&
+        discovered
+            .Select(agent => agent.DeviceId)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase)
+            .SetEquals(expectedDeviceIds);
+    report.HybridConnections = discovered.Count;
     AddScenario(
         report,
         "실제 APK + 가상 Agent 발견",
@@ -519,14 +650,41 @@ static async Task<int> RunStressAsync(string[] args)
 
     try
     {
-        await RunPrepareAsync(
+        string[] prepareArgs =
         [
             "--count", maximum.ToString(),
             "--manager-root", managerRoot,
             "--agent-root", agentRoot,
             "--output", Path.Combine(output, "prepare"),
             "--internal"
-        ]);
+        ];
+        string? requestedSystemImage =
+            Option(args, "--system-image");
+        if (!string.IsNullOrWhiteSpace(
+                requestedSystemImage))
+        {
+            prepareArgs =
+            [
+                .. prepareArgs,
+                "--system-image",
+                requestedSystemImage
+            ];
+        }
+        int prepared =
+            await RunPrepareAsync(prepareArgs);
+        if (prepared != 0)
+        {
+            AddScenario(
+                report,
+                "스트레스 AVD 준비",
+                "BLOCKED",
+                "AVD 준비가 실패해 에뮬레이터 부팅을 시작하지 않았습니다.");
+            return WriteAndReturn(
+                report,
+                output,
+                stopwatch,
+                forcedFailure: true);
+        }
         string apk =
             await BuildEmulatorApkAsync(agentRoot);
         int stable = 0;
@@ -566,8 +724,7 @@ static async Task<int> RunStressAsync(string[] args)
                 state,
                 stage,
                 HasOption(args, "--allow-software"),
-                Option(args, "--gpu") ??
-                    "swiftshader_indirect",
+                Option(args, "--gpu"),
                 HasOption(args, "--window"),
                 job,
                 processes,
@@ -667,7 +824,8 @@ static async Task<int> RunStopAsync(string[] args)
     string output = OutputDirectory(args, "stop");
     var report = NewReport("stop", args, managerRoot, agentRoot);
     var stopwatch = Stopwatch.StartNew();
-    EmulatorRunState? state = LoadState();
+    EmulatorRunState? state =
+        LoadState(managerRoot);
     if (state == null)
     {
         AddScenario(
@@ -708,25 +866,57 @@ static async Task<int> RunQuickAsync(string[] args)
 
     try
     {
-        int prepared = await RunPrepareAsync(
+        string[] prepareArgs =
         [
             "--count", "1",
             "--manager-root", managerRoot,
             "--agent-root", agentRoot,
             "--output", Path.Combine(output, "prepare"),
             "--internal"
-        ]);
+        ];
+        string? requestedSystemImage =
+            Option(args, "--system-image");
+        if (!string.IsNullOrWhiteSpace(
+                requestedSystemImage))
+        {
+            prepareArgs =
+            [
+                .. prepareArgs,
+                "--system-image",
+                requestedSystemImage
+            ];
+        }
+        int prepared =
+            await RunPrepareAsync(prepareArgs);
+        if (prepared != 0)
+        {
+            AddScenario(
+                report,
+                "AVD 준비",
+                "BLOCKED",
+                "AVD 준비가 실패해 에뮬레이터 부팅을 시작하지 않았습니다.");
+            bool prepareCleanup =
+                await StopStateAsync(
+                    state,
+                    keepState: false);
+            if (!prepareCleanup)
+                AddCleanupFailure(report, state);
+            return WriteAndReturn(
+                report,
+                output,
+                stopwatch,
+                forcedFailure: true);
+        }
         AddScenario(
             report,
             "AVD 준비",
-            prepared == 0 ? "PASS" : "FAIL",
+            "PASS",
             "MQ-Test-01");
         bool started = await StartEmulatorsAsync(
             state,
             1,
             allowSoftware: HasOption(args, "--allow-software"),
-            gpuMode: Option(args, "--gpu") ??
-                "swiftshader_indirect",
+            gpuMode: Option(args, "--gpu"),
             showWindow: HasOption(args, "--window"),
             job: job,
             processes: processes,
@@ -828,15 +1018,37 @@ static async Task<bool> StartEmulatorsAsync(
     EmulatorRunState state,
     int count,
     bool allowSoftware,
-    string gpuMode,
+    string? gpuMode,
     bool showWindow,
     WindowsOwnedProcessJob? job,
     List<Process> processes,
     EmulatorTestReport report,
     CancellationToken cancellationToken)
 {
+    string? resolvedGpuMode =
+        await ResolveGpuModeAsync(
+            gpuMode,
+            report);
+    if (resolvedGpuMode == null)
+        return false;
+
+    ProcessResult acceleration =
+        await EmulatorHost.RunAsync(
+            EmulatorHost.Emulator,
+            "-accel-check",
+            timeout: TimeSpan.FromSeconds(30));
     bool accelUsable =
-        await IsAccelerationAvailableAsync();
+        IsPositiveAccelerationResult(
+            acceleration);
+    AddScenario(
+        report,
+        "에뮬레이터 가속",
+        accelUsable
+            ? "PASS"
+            : allowSoftware
+                ? "WARN"
+                : "BLOCKED",
+        acceleration.Output.Trim());
     if (!accelUsable && !allowSoftware)
     {
         report.MissingRequirements.Add(
@@ -877,6 +1089,7 @@ static async Task<bool> StartEmulatorsAsync(
         int consolePort =
             EmulatorHost.FindFreePort(5600 + (index - 1) * 2);
         string serial = $"emulator-{consolePort}";
+        Stopwatch bootStopwatch = Stopwatch.StartNew();
         string logPath = Path.Combine(
             state.ManagerRoot,
             "TestResults",
@@ -905,7 +1118,7 @@ static async Task<bool> StartEmulatorsAsync(
         startInfo.ArgumentList.Add("-no-snapshot");
         startInfo.ArgumentList.Add("-gpu");
         startInfo.ArgumentList.Add(
-            gpuMode);
+            resolvedGpuMode);
         startInfo.ArgumentList.Add("-memory");
         startInfo.ArgumentList.Add("1536");
         startInfo.ArgumentList.Add("-cores");
@@ -967,6 +1180,7 @@ static async Task<bool> StartEmulatorsAsync(
             ProcessStartedUtc =
                 process.StartTime.ToUniversalTime(),
             ConsolePort = consolePort,
+            GpuMode = resolvedGpuMode,
             HttpHostPort =
                 EmulatorHost.FindFreePort(
                     19001 + (index - 1)),
@@ -1005,6 +1219,8 @@ static async Task<bool> StartEmulatorsAsync(
             }
             break;
         }
+        instance.BootElapsedMilliseconds =
+            bootStopwatch.ElapsedMilliseconds;
 
         instance.AndroidId =
             await EmulatorHost.GetAndroidIdAsync(serial) ??
@@ -1023,7 +1239,7 @@ static async Task<bool> StartEmulatorsAsync(
             report,
             avdName,
             "PASS",
-            $"serial={serial}, androidId={MaskId(instance.AndroidId)}, softwareAccel={!accelUsable}");
+            $"serial={serial}, androidId={MaskId(instance.AndroidId)}, cpuAccel={accelUsable}, gpu={resolvedGpuMode}");
 
         if (state.Instances
                 .Any(other =>
@@ -1039,7 +1255,8 @@ static async Task<bool> StartEmulatorsAsync(
             return false;
         }
     }
-    report.RunningEmulators = state.Instances.Count;
+    report.BootedEmulators = started;
+    report.RunningEmulators = started;
     SaveState(state);
     return started == count;
 }
@@ -1050,10 +1267,60 @@ static async Task<bool> InstallAndConnectAsync(
     EmulatorTestReport report,
     CancellationToken cancellationToken)
 {
+    ApkMetadata? expected =
+        await ReadApkMetadataAsync(apk);
+    if (expected == null)
+    {
+        AddScenario(
+            report,
+            "현재 빌드 APK 메타데이터",
+            "FAIL",
+            "aapt dump badging에서 package/version 정보를 읽지 못했습니다.");
+        return false;
+    }
+
     int success = 0;
     foreach (EmulatorInstanceState instance in state.Instances)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        instance.ApkInstalled = false;
+        instance.HttpConnected = false;
+        Stopwatch installStopwatch =
+            Stopwatch.StartNew();
+        ProcessResult device =
+            await EmulatorHost.RunAsync(
+                EmulatorHost.Adb,
+                $"-s {EmulatorHost.Quote(instance.Serial)} get-state",
+                timeout: TimeSpan.FromSeconds(20));
+        bool deviceReady =
+            !device.TimedOut &&
+            device.ExitCode == 0 &&
+            device.Output.Trim().EndsWith(
+                "device",
+                StringComparison.OrdinalIgnoreCase);
+        AddScenario(
+            report,
+            $"{instance.AvdName} ADB device",
+            deviceReady ? "PASS" : "FAIL",
+            device.Output.Trim());
+        if (!deviceReady)
+            continue;
+
+        bool packageManagerReady =
+            await WaitForPackageManagerAsync(
+                instance.Serial,
+                TimeSpan.FromMinutes(1),
+                cancellationToken);
+        AddScenario(
+            report,
+            $"{instance.AvdName} Package Manager",
+            packageManagerReady ? "PASS" : "FAIL",
+            packageManagerReady
+                ? "pm list packages 응답 확인"
+                : "Package Manager가 제한 시간 안에 응답하지 않았습니다.");
+        if (!packageManagerReady)
+            continue;
+
         ProcessResult install =
             await EmulatorHost.RunAsync(
                 EmulatorHost.Adb,
@@ -1071,7 +1338,54 @@ static async Task<bool> InstallAndConnectAsync(
                 install.Output.Trim());
             continue;
         }
+
+        ApkMetadata? installed =
+            await ReadInstalledPackageAsync(
+                instance.Serial,
+                expected.Package);
+        if (installed == null ||
+            installed.VersionCode !=
+                expected.VersionCode ||
+            !string.Equals(
+                installed.VersionName,
+                expected.VersionName,
+                StringComparison.Ordinal))
+        {
+            AddScenario(
+                report,
+                $"{instance.AvdName} 설치 package/version",
+                "FAIL",
+                $"expected={expected.Package} v{expected.VersionName}/{expected.VersionCode}, " +
+                $"actual={(installed == null ? "missing" : $"{installed.Package} v{installed.VersionName}/{installed.VersionCode}")}");
+            continue;
+        }
         instance.ApkInstalled = true;
+        instance.InstallElapsedMilliseconds =
+            installStopwatch.ElapsedMilliseconds;
+        instance.InstalledVersionCode =
+            installed.VersionCode;
+        instance.InstalledVersionName =
+            installed.VersionName;
+        AddScenario(
+            report,
+            $"{instance.AvdName} APK 설치",
+            "PASS",
+            $"package={installed.Package}, version={installed.VersionName}/{installed.VersionCode}, elapsedMs={instance.InstallElapsedMilliseconds}");
+
+        (
+            bool appOpAllowed,
+            string appOpBefore,
+            string appOpAfter,
+            bool appOpChanged
+        ) = await EnsureMediaProjectionAllowedAsync(
+            instance.Serial);
+        AddScenario(
+            report,
+            $"{instance.AvdName} MediaProjection AppOp",
+            appOpAllowed ? "PASS" : "FAIL",
+            $"before={appOpBefore}, after={appOpAfter}, changed={appOpChanged}");
+        if (!appOpAllowed)
+            continue;
 
         ProcessResult launched =
             await EmulatorHost.RunAsync(
@@ -1079,19 +1393,67 @@ static async Task<bool> InstallAndConnectAsync(
                 $"-s {EmulatorHost.Quote(instance.Serial)} shell am start -W -n " +
                 "tdg.MultiquestAgent/tdg.oculuswirelessadb.MainActivity",
                 timeout: TimeSpan.FromMinutes(1));
-        if (launched.ExitCode != 0)
+        bool activityStarted =
+            launched.ExitCode == 0 &&
+            !launched.TimedOut &&
+            launched.Output.Contains(
+                "Status: ok",
+                StringComparison.OrdinalIgnoreCase);
+        AddScenario(
+            report,
+            $"{instance.AvdName} MainActivity",
+            activityStarted ? "PASS" : "FAIL",
+            launched.Output.Trim());
+        if (!activityStarted)
         {
-            AddScenario(
-                report,
-                $"{instance.AvdName} 앱 실행",
-                "FAIL",
-                launched.Output.Trim());
             continue;
         }
 
-        await ForwardAsync(
-            state,
-            instance);
+        bool serviceRunning =
+            await WaitForAgentServiceAsync(
+                instance.Serial,
+                TimeSpan.FromMinutes(1),
+                cancellationToken);
+        AddScenario(
+            report,
+            $"{instance.AvdName} AgentService",
+            serviceRunning ? "PASS" : "FAIL",
+            serviceRunning
+                ? "tdg.MultiquestAgent/tdg.oculuswirelessadb.agent.AgentService"
+                : "실행 중인 AgentService를 확인하지 못했습니다.");
+        if (!serviceRunning)
+            continue;
+
+        try
+        {
+            await ForwardAsync(
+                state,
+                instance);
+        }
+        catch (Exception ex)
+        {
+            AddScenario(
+                report,
+                $"{instance.AvdName} ADB 포워딩",
+                "FAIL",
+                ex.Message);
+            continue;
+        }
+
+        bool health =
+            await WaitForHealthAsync(
+                "127.0.0.1",
+                instance.HttpHostPort,
+                TimeSpan.FromMinutes(2),
+                cancellationToken);
+        AddScenario(
+            report,
+            $"{instance.AvdName} GET /health",
+            health ? "PASS" : "FAIL",
+            health ? "HTTP 200, body=ok" : "HTTP 200/body ok를 확인하지 못했습니다.");
+        if (!health)
+            continue;
+
         bool http = await EmulatorHost.WaitForHttpAsync(
             "127.0.0.1",
             instance.HttpHostPort,
@@ -1139,11 +1501,18 @@ static async Task<bool> InstallAndConnectAsync(
             $"{instance.AvdName} 실제 APK HTTP",
             "PASS",
             $"deviceId={MaskId(instance.DeviceId)}, api={status.ApiVersion}, state={status.StreamState}");
+        AddScenario(
+            report,
+            $"{instance.AvdName} GET /status",
+            "PASS",
+            $"api={status.ApiVersion}, state={status.StreamState}");
         success++;
     }
 
     report.ApkConnections = success;
-    report.RunningEmulators = state.Instances.Count;
+    report.InstalledApks =
+        state.Instances.Count(
+            instance => instance.ApkInstalled);
     return success == state.Instances.Count &&
         state.Instances.Count > 0;
 }
@@ -1229,11 +1598,52 @@ static async Task<bool> VerifyProductConnectionsAsync(
         if (!restarted)
             return false;
 
+        (bool appOpAllowed, string appOpOutput) =
+            await ReadMediaProjectionAppOpAsync(
+                instance.Serial);
+        AddScenario(
+            report,
+            $"{instance.AvdName} AppOp 재시작 유지",
+            appOpAllowed ? "PASS" : "FAIL",
+            appOpOutput);
+        if (!appOpAllowed)
+            return false;
+
         await VerifyRtspAsync(
             instance,
             report,
             cancellationToken);
     }
+    var simultaneous =
+        new List<QuestAgentInfo>();
+    foreach (EmulatorInstanceState instance
+             in state.Instances)
+    {
+        QuestAgentInfo? status =
+            await AgentApi.GetStatusAsync(
+                "127.0.0.1",
+                instance.HttpHostPort,
+                cancellationToken);
+        if (status != null)
+            simultaneous.Add(status);
+    }
+    bool simultaneousMirroring =
+        simultaneous.Count == state.Instances.Count &&
+        simultaneous.All(status =>
+            string.Equals(
+                status.StreamState,
+                "RUNNING",
+                StringComparison.OrdinalIgnoreCase) &&
+            status.EncodedFrameCount > 0 &&
+            status.FrameAgeMs is >= 0 and <= 5_000);
+    AddScenario(
+        report,
+        "두 에뮬레이터 동시 미러링",
+        simultaneousMirroring ? "PASS" : "FAIL",
+        string.Join(
+            ", ",
+            simultaneous.Select(status =>
+                $"{MaskId(status.DeviceId)}:{status.StreamState}/{status.EncodedFrameCount}")));
     await File.WriteAllTextAsync(
         manifestPath,
         JsonSerializer.Serialize(
@@ -1256,8 +1666,18 @@ static async Task<bool> VerifyProductConnectionsAsync(
             mdnsTimeoutMs: 0,
             directScanTimeoutMs: 5_000,
             cancellationToken);
+    HashSet<string> expectedDeviceIds =
+        state.Instances
+            .Select(instance => instance.DeviceId)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
     bool discoveredAll =
-        discovered.Count == state.Instances.Count;
+        discovered.Count == state.Instances.Count &&
+        discovered
+            .Select(agent => agent.DeviceId)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase)
+            .SetEquals(expectedDeviceIds);
+    report.ManagerRegisteredEmulators =
+        discoveredAll ? discovered.Count : 0;
     AddScenario(
         report,
         "관리자 발견 및 독립 endpoint",
@@ -1281,21 +1701,27 @@ static async Task<bool> VerifyProductConnectionsAsync(
         }
         else
         {
-            bool launched =
+            (
+                bool launched,
+                int registrations,
+                int decoded
+            ) =
                 await LaunchManagerSmokeAsync(
                     managerExe,
                     manifestPath,
                     Path.Combine(
                         output,
                         "manager-process-data"),
+                    expectedDeviceIds,
                     cancellationToken);
+            report.ManagerRegisteredEmulators = registrations;
             AddScenario(
                 report,
                 "실제 WPF 관리자 테스트 모드",
                 launched ? "PASS" : "FAIL",
                 launched
-                    ? "manifest로 실제 Agent 상태를 수집하고 정상 종료했습니다."
-                    : "프로세스가 조기에 종료되거나 제한 시간을 넘겼습니다.");
+                    ? $"manifest={state.Instances.Count}, registered={registrations}, decoded={decoded}, 정상 종료"
+                    : $"프로세스/등록/LibVLC 검증 실패: registered={registrations}, decoded={decoded}");
         }
     }
     return true;
@@ -1357,71 +1783,354 @@ static async Task VerifyRtspAsync(
     EmulatorTestReport report,
     CancellationToken cancellationToken)
 {
-    QuestAgentInfo? first =
+    QuestAgentInfo? before =
         await AgentApi.GetStatusAsync(
             "127.0.0.1",
             instance.HttpHostPort,
             cancellationToken);
-    if (first == null ||
-        !string.Equals(
-            first.StreamState,
+    AgentCommandReply restart =
+        await AgentApi.RestartCaptureDetailedAsync(
+            "127.0.0.1",
+            instance.HttpHostPort,
+            cancellationToken);
+    AddScenario(
+        report,
+        $"{instance.AvdName} 미러링 재시작 명령",
+        restart.IsAcceptedSuccess ? "PASS" : "FAIL",
+        restart.Message);
+    if (!restart.IsAcceptedSuccess)
+        return;
+
+    QuestAgentInfo? running =
+        await WaitForRunningCaptureAsync(
+            instance,
+            TimeSpan.FromMinutes(1),
+            cancellationToken);
+    bool started =
+        running != null &&
+        string.Equals(
+            running.StreamState,
             "RUNNING",
-            StringComparison.OrdinalIgnoreCase) ||
-        string.IsNullOrWhiteSpace(first.RtspUrl))
-    {
-        AddScenario(
-            report,
-            $"{instance.AvdName} E 실제 APK RTSP",
-            "SKIP",
-            $"streamState={first?.StreamState ?? "Unknown"}; MediaProjection 사용자 승인이 필요할 수 있습니다.");
+            StringComparison.OrdinalIgnoreCase) &&
+        !string.IsNullOrWhiteSpace(running.RtspUrl);
+    AddScenario(
+        report,
+        $"{instance.AvdName} MediaProjection 시작",
+        started ? "PASS" : "FAIL",
+        started
+            ? $"state={running!.StreamState}, generation={running.StreamGeneration}, frames={running.EncodedFrameCount}"
+            : $"state={running?.StreamState ?? "Unknown"}, generation={running?.StreamGeneration?.ToString() ?? "-"}");
+    if (!started)
         return;
-    }
+    QuestAgentInfo runningCapture = running!;
 
-    await Task.Delay(1_000, cancellationToken);
-    QuestAgentInfo? second =
-        await AgentApi.GetStatusAsync(
-            "127.0.0.1",
-            instance.HttpHostPort,
+    bool generationRestarted =
+        before?.StreamGeneration.HasValue == true &&
+        runningCapture.StreamGeneration.HasValue &&
+        runningCapture.StreamGeneration.Value >
+            before.StreamGeneration.Value;
+    AddScenario(
+        report,
+        $"{instance.AvdName} 미러링 중지/재시작",
+        generationRestarted ? "PASS" : "FAIL",
+        $"generation={before?.StreamGeneration?.ToString() ?? "-"}->{runningCapture.StreamGeneration?.ToString() ?? "-"}");
+    if (!generationRestarted)
+        return;
+
+    QuestAgentInfo? advanced =
+        await WaitForFrameAdvanceAsync(
+            instance,
+            runningCapture.EncodedFrameCount ?? 0,
+            TimeSpan.FromSeconds(20),
             cancellationToken);
-    if (second?.EncodedFrameCount <=
-        first.EncodedFrameCount)
-    {
-        AddScenario(
-            report,
-            $"{instance.AvdName} E 실제 APK RTSP",
-            "FAIL",
-            "RUNNING 상태에서 encodedFrameCount가 증가하지 않았습니다.");
+    bool framesAdvanced =
+        advanced?.EncodedFrameCount >
+            (runningCapture.EncodedFrameCount ?? 0);
+    AddScenario(
+        report,
+        $"{instance.AvdName} MediaCodec 프레임 증가",
+        framesAdvanced ? "PASS" : "FAIL",
+        $"frames={runningCapture.EncodedFrameCount}->{advanced?.EncodedFrameCount}, ageMs={advanced?.FrameAgeMs}");
+    if (!framesAdvanced)
         return;
-    }
 
+    int rtspPacketBytes =
+        await ReadRtspH264PacketAsync(
+            instance,
+            TimeSpan.FromSeconds(20),
+            cancellationToken);
+    AddScenario(
+        report,
+        $"{instance.AvdName} RTSP H264 데이터",
+        rtspPacketBytes > 0 ? "PASS" : "FAIL",
+        rtspPacketBytes > 0
+            ? $"RTP packet={rtspPacketBytes} bytes, port={instance.RtspHostPort}"
+            : "RTSP PLAY 이후 H264 RTP 패킷을 수신하지 못했습니다.");
+    if (rtspPacketBytes > 0)
+        instance.RtspConnected = true;
+    else
+        return;
+
+    AddScenario(
+        report,
+        $"{instance.AvdName} E 실제 APK RTSP",
+        "PASS",
+        $"frame={runningCapture.EncodedFrameCount}->{advanced?.EncodedFrameCount}, rtspPacketBytes={rtspPacketBytes}");
+}
+
+static async Task<QuestAgentInfo?> WaitForRunningCaptureAsync(
+    EmulatorInstanceState instance,
+    TimeSpan timeout,
+    CancellationToken cancellationToken)
+{
+    Stopwatch stopwatch = Stopwatch.StartNew();
+    while (stopwatch.Elapsed < timeout)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        QuestAgentInfo? status =
+            await AgentApi.GetStatusAsync(
+                "127.0.0.1",
+                instance.HttpHostPort,
+                cancellationToken);
+        if (status != null &&
+            string.Equals(
+                status.StreamState,
+                "RUNNING",
+                StringComparison.OrdinalIgnoreCase) &&
+            status.EncodedFrameCount > 0 &&
+            !string.IsNullOrWhiteSpace(status.RtspUrl))
+        {
+            return status;
+        }
+        await Task.Delay(
+            1_000,
+            cancellationToken);
+    }
+    return null;
+}
+
+static async Task<QuestAgentInfo?> WaitForFrameAdvanceAsync(
+    EmulatorInstanceState instance,
+    long baseline,
+    TimeSpan timeout,
+    CancellationToken cancellationToken)
+{
+    Stopwatch stopwatch = Stopwatch.StartNew();
+    while (stopwatch.Elapsed < timeout)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        QuestAgentInfo? status =
+            await AgentApi.GetStatusAsync(
+                "127.0.0.1",
+                instance.HttpHostPort,
+                cancellationToken);
+        if (status?.EncodedFrameCount > baseline)
+            return status;
+        await Task.Delay(
+            500,
+            cancellationToken);
+    }
+    return null;
+}
+
+static async Task<int> ReadRtspH264PacketAsync(
+    EmulatorInstanceState instance,
+    TimeSpan timeout,
+    CancellationToken cancellationToken)
+{
+    using var tcp = new TcpClient();
+    using var timeoutCancellation =
+        CancellationTokenSource.CreateLinkedTokenSource(
+            cancellationToken);
+    timeoutCancellation.CancelAfter(timeout);
     try
     {
-        using var tcp = new TcpClient();
         await tcp.ConnectAsync(
             "127.0.0.1",
             instance.RtspHostPort,
-            cancellationToken);
-        instance.RtspConnected = true;
-        AddScenario(
-            report,
-            $"{instance.AvdName} E 실제 APK RTSP",
-            "PASS",
-            $"frame={first.EncodedFrameCount}->{second?.EncodedFrameCount}, forwardedPort={instance.RtspHostPort}");
+            timeoutCancellation.Token);
+        NetworkStream stream = tcp.GetStream();
+        string uri =
+            $"rtsp://127.0.0.1:{instance.RtspHostPort}/stream";
+        string session =
+            await SendRtspSequenceAsync(
+                stream,
+                uri,
+                timeoutCancellation.Token);
+        byte[] play =
+            System.Text.Encoding.ASCII.GetBytes(
+                $"PLAY {uri} RTSP/1.0\r\nCSeq: 4\r\nSession: {session}\r\n\r\n");
+        await stream.WriteAsync(
+            play,
+            timeoutCancellation.Token);
+        await ReadRtspResponseAsync(
+            stream,
+            timeoutCancellation.Token);
+
+        int marker =
+            await ReadNetworkByteAsync(
+                stream,
+                timeoutCancellation.Token);
+        if (marker != 0x24)
+            return 0;
+        int channel =
+            await ReadNetworkByteAsync(
+                stream,
+                timeoutCancellation.Token);
+        int lengthHigh =
+            await ReadNetworkByteAsync(
+                stream,
+                timeoutCancellation.Token);
+        int lengthLow =
+            await ReadNetworkByteAsync(
+                stream,
+                timeoutCancellation.Token);
+        if (channel < 0 ||
+            lengthHigh < 0 ||
+            lengthLow < 0)
+            return 0;
+        int length =
+            (lengthHigh << 8) | lengthLow;
+        int read = 0;
+        var payload = new byte[length];
+        while (read < length)
+        {
+            int count =
+                await stream.ReadAsync(
+                    payload.AsMemory(read),
+                    timeoutCancellation.Token);
+            if (count <= 0)
+                return 0;
+            read += count;
+        }
+        return read;
     }
-    catch (SocketException ex)
+    catch (OperationCanceledException)
+        when (!cancellationToken.IsCancellationRequested)
     {
-        AddScenario(
-            report,
-            $"{instance.AvdName} E 실제 APK RTSP",
-            "FAIL",
-            ex.Message);
+        return 0;
+    }
+    catch (SocketException)
+    {
+        return 0;
     }
 }
 
-static async Task<bool> LaunchManagerSmokeAsync(
+static async Task<string> SendRtspSequenceAsync(
+    NetworkStream stream,
+    string uri,
+    CancellationToken cancellationToken)
+{
+    string[] requests =
+    [
+        $"OPTIONS {uri} RTSP/1.0\r\nCSeq: 1\r\n\r\n",
+        $"DESCRIBE {uri} RTSP/1.0\r\nCSeq: 2\r\nAccept: application/sdp\r\n\r\n",
+        $"SETUP {uri}/trackID=1 RTSP/1.0\r\nCSeq: 3\r\nTransport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n\r\n"
+    ];
+    string setupHeaders = string.Empty;
+    foreach (string request in requests)
+    {
+        await stream.WriteAsync(
+            System.Text.Encoding.ASCII.GetBytes(request),
+            cancellationToken);
+        setupHeaders =
+            await ReadRtspResponseAsync(
+                stream,
+                cancellationToken);
+    }
+    Match session =
+        Regex.Match(
+            setupHeaders,
+            @"(?im)^Session:\s*([^;\r\n]+)");
+    return session.Success
+        ? session.Groups[1].Value.Trim()
+        : string.Empty;
+}
+
+static async Task<string> ReadRtspResponseAsync(
+    NetworkStream stream,
+    CancellationToken cancellationToken)
+{
+    var builder = new System.Text.StringBuilder();
+    int contentLength = 0;
+    while (true)
+    {
+        string line =
+            await ReadAsciiLineAsync(
+                stream,
+                cancellationToken);
+        builder.AppendLine(line);
+        if (line.StartsWith(
+                "Content-Length:",
+                StringComparison.OrdinalIgnoreCase) &&
+            int.TryParse(
+                line[
+                    (line.IndexOf(':') + 1)..]
+                    .Trim(),
+                out int length))
+        {
+            contentLength = length;
+        }
+        if (line.Length == 0)
+            break;
+    }
+    for (int index = 0;
+         index < contentLength;
+         index++)
+    {
+        if (await ReadNetworkByteAsync(
+                stream,
+                cancellationToken) < 0)
+            break;
+    }
+    return builder.ToString();
+}
+
+static async Task<string> ReadAsciiLineAsync(
+    NetworkStream stream,
+    CancellationToken cancellationToken)
+{
+    var bytes = new List<byte>();
+    while (true)
+    {
+        int value =
+            await ReadNetworkByteAsync(
+                stream,
+                cancellationToken);
+        if (value < 0)
+            return System.Text.Encoding.ASCII.GetString(
+                bytes.ToArray());
+        if (value == '\n')
+            break;
+        if (value != '\r')
+            bytes.Add((byte)value);
+    }
+    return System.Text.Encoding.ASCII.GetString(
+        bytes.ToArray());
+}
+
+static async Task<int> ReadNetworkByteAsync(
+    NetworkStream stream,
+    CancellationToken cancellationToken)
+{
+    var buffer = new byte[1];
+    int count =
+        await stream.ReadAsync(
+            buffer,
+            cancellationToken);
+    return count == 1
+        ? buffer[0]
+        : -1;
+}
+
+static async Task<(
+    bool Passed,
+    int RegisteredCount,
+    int DecodedCount)> LaunchManagerSmokeAsync(
     string executable,
     string manifest,
     string dataRoot,
+    HashSet<string> expectedDeviceIds,
     CancellationToken cancellationToken)
 {
     var startInfo = new ProcessStartInfo
@@ -1429,6 +2138,8 @@ static async Task<bool> LaunchManagerSmokeAsync(
         FileName = executable,
         UseShellExecute = false,
         CreateNoWindow = true,
+        RedirectStandardOutput = true,
+        RedirectStandardError = true,
         WorkingDirectory =
             Path.GetDirectoryName(executable)!
     };
@@ -1438,20 +2149,49 @@ static async Task<bool> LaunchManagerSmokeAsync(
     startInfo.ArgumentList.Add("--mq-test-data-root");
     startInfo.ArgumentList.Add(dataRoot);
     startInfo.ArgumentList.Add("--mq-test-exit-after-ms");
-    startInfo.ArgumentList.Add("5000");
+    startInfo.ArgumentList.Add("60000");
     using Process process = Process.Start(startInfo) ??
         throw new InvalidOperationException(
             "WPF 관리자를 시작하지 못했습니다.");
+    Task<string> stdout =
+        process.StandardOutput.ReadToEndAsync();
+    Task<string> stderr =
+        process.StandardError.ReadToEndAsync();
     try
     {
         await Task.Delay(
             1_000,
             cancellationToken);
         if (process.HasExited)
-            return false;
+            return (false, 0, 0);
         await process.WaitForExitAsync(cancellationToken)
-            .WaitAsync(TimeSpan.FromSeconds(20));
-        return process.ExitCode == 0;
+            .WaitAsync(TimeSpan.FromSeconds(75));
+        int registered =
+            CountManagerRegistrations(
+                dataRoot,
+                expectedDeviceIds);
+        int decoded =
+            CountManagerDecodedStreams(
+                dataRoot,
+                expectedDeviceIds);
+        await File.WriteAllTextAsync(
+            Path.Combine(
+                dataRoot,
+                "manager-stdout.log"),
+            await stdout,
+            cancellationToken);
+        await File.WriteAllTextAsync(
+            Path.Combine(
+                dataRoot,
+                "manager-stderr.log"),
+            await stderr,
+            cancellationToken);
+        return (
+            process.ExitCode == 0 &&
+            registered == expectedDeviceIds.Count &&
+            decoded == expectedDeviceIds.Count,
+            registered,
+            decoded);
     }
     finally
     {
@@ -1465,6 +2205,115 @@ static async Task<bool> LaunchManagerSmokeAsync(
             {
             }
         }
+
+    }
+}
+
+static int CountManagerRegistrations(
+    string dataRoot,
+    HashSet<string> expectedDeviceIds)
+{
+    string registryPath =
+        Path.Combine(
+            dataRoot,
+            "AgentRegistry",
+            "agent-registry-v2.json");
+    if (!File.Exists(registryPath))
+        return 0;
+    try
+    {
+        using JsonDocument document =
+            JsonDocument.Parse(
+                File.ReadAllText(registryPath));
+        JsonElement registrations =
+            document.RootElement.GetProperty(
+                "Registrations");
+        return registrations
+            .EnumerateArray()
+            .Select(record =>
+                record.TryGetProperty(
+                    "DeviceId",
+                    out JsonElement id)
+                    ? id.GetString()
+                    : null)
+            .Where(id =>
+                !string.IsNullOrWhiteSpace(id) &&
+                expectedDeviceIds.Contains(id!))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Count();
+    }
+    catch (JsonException)
+    {
+        return 0;
+    }
+    catch (KeyNotFoundException)
+    {
+        return 0;
+    }
+}
+
+static int CountManagerDecodedStreams(
+    string dataRoot,
+    HashSet<string> expectedDeviceIds)
+{
+    string snapshotPath =
+        Path.Combine(
+            dataRoot,
+            "Video",
+            "manager-video.json");
+    if (!File.Exists(snapshotPath))
+        return 0;
+    try
+    {
+        using JsonDocument document =
+            JsonDocument.Parse(
+                File.ReadAllText(snapshotPath));
+        JsonElement devices =
+            document.RootElement.GetProperty(
+                "Devices");
+        return devices
+            .EnumerateArray()
+            .Where(device =>
+            {
+                string? id =
+                    device.TryGetProperty(
+                        "DeviceId",
+                        out JsonElement idElement)
+                        ? idElement.GetString()
+                        : null;
+                return !string.IsNullOrWhiteSpace(id) &&
+                    expectedDeviceIds.Contains(id) &&
+                    device.TryGetProperty(
+                        "IsPlaying",
+                        out JsonElement playing) &&
+                    playing.GetBoolean() &&
+                    device.TryGetProperty(
+                        "IsFrozen",
+                        out JsonElement frozen) &&
+                    !frozen.GetBoolean() &&
+                    device.TryGetProperty(
+                        "DecodedFrameCount",
+                        out JsonElement frames) &&
+                    frames.TryGetInt32(
+                        out int frameCount) &&
+                    frameCount > 0;
+            })
+            .Select(device =>
+                device.GetProperty(
+                    "DeviceId")
+                    .GetString())
+            .Where(id =>
+                !string.IsNullOrWhiteSpace(id))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Count();
+    }
+    catch (JsonException)
+    {
+        return 0;
+    }
+    catch (KeyNotFoundException)
+    {
+        return 0;
     }
 }
 
@@ -1516,6 +2365,279 @@ static async Task<string> BuildEmulatorApkAsync(
             "에뮬레이터 APK에 ARM64 네이티브 라이브러리가 남아 있습니다.");
     }
     return apk;
+}
+
+static async Task<ApkMetadata?> ReadApkMetadataAsync(
+    string apk)
+{
+    string buildTools =
+        Path.Combine(
+            EmulatorHost.AndroidHome,
+            "build-tools");
+    if (!Directory.Exists(buildTools))
+        return null;
+    string? aapt =
+        Directory.GetDirectories(buildTools)
+            .OrderByDescending(Path.GetFileName)
+            .Select(directory =>
+                Path.Combine(directory, "aapt.exe"))
+            .FirstOrDefault(File.Exists);
+    if (aapt == null)
+        return null;
+    ProcessResult result =
+        await EmulatorHost.RunAsync(
+            aapt,
+            $"dump badging {EmulatorHost.Quote(apk)}",
+            timeout: TimeSpan.FromMinutes(1));
+    if (result.ExitCode != 0 ||
+        result.TimedOut)
+        return null;
+    Match match =
+        Regex.Match(
+            result.Output,
+            @"package:\s+name='(?<package>[^']+)'\s+versionCode='(?<code>\d+)'\s+versionName='(?<version>[^']+)'");
+    return match.Success &&
+        long.TryParse(
+            match.Groups["code"].Value,
+            out long versionCode)
+            ? new ApkMetadata(
+                match.Groups["package"].Value,
+                versionCode,
+                match.Groups["version"].Value)
+            : null;
+}
+
+static async Task<(
+    bool Allowed,
+    string Before,
+    string After,
+    bool Changed)> EnsureMediaProjectionAllowedAsync(
+        string serial)
+{
+    const string command =
+        "shell appops get tdg.MultiquestAgent PROJECT_MEDIA";
+    ProcessResult before =
+        await EmulatorHost.RunAsync(
+            EmulatorHost.Adb,
+            $"-s {EmulatorHost.Quote(serial)} {command}",
+            timeout: TimeSpan.FromSeconds(20));
+    string beforeText =
+        before.Output.Trim();
+    bool alreadyAllowed =
+        before.ExitCode == 0 &&
+        !before.TimedOut &&
+        IsProjectMediaAllowed(beforeText);
+    bool changed = false;
+    if (!alreadyAllowed)
+    {
+        ProcessResult set =
+            await EmulatorHost.RunAsync(
+                EmulatorHost.Adb,
+                $"-s {EmulatorHost.Quote(serial)} shell appops set tdg.MultiquestAgent PROJECT_MEDIA allow",
+                timeout: TimeSpan.FromSeconds(20));
+        changed =
+            set.ExitCode == 0 &&
+            !set.TimedOut;
+        if (!changed)
+        {
+            return (
+                false,
+                beforeText,
+                set.Output.Trim(),
+                false);
+        }
+    }
+
+    ProcessResult after =
+        await EmulatorHost.RunAsync(
+            EmulatorHost.Adb,
+            $"-s {EmulatorHost.Quote(serial)} {command}",
+            timeout: TimeSpan.FromSeconds(20));
+    string afterText =
+        after.Output.Trim();
+    return (
+        after.ExitCode == 0 &&
+        !after.TimedOut &&
+        IsProjectMediaAllowed(afterText),
+        beforeText,
+        afterText,
+        changed);
+}
+
+static async Task<(bool Allowed, string Output)>
+    ReadMediaProjectionAppOpAsync(
+        string serial)
+{
+    ProcessResult result =
+        await EmulatorHost.RunAsync(
+            EmulatorHost.Adb,
+            $"-s {EmulatorHost.Quote(serial)} shell appops get tdg.MultiquestAgent PROJECT_MEDIA",
+            timeout: TimeSpan.FromSeconds(20));
+    string output = result.Output.Trim();
+    return (
+        result.ExitCode == 0 &&
+        !result.TimedOut &&
+        IsProjectMediaAllowed(output),
+        output);
+}
+
+static bool IsProjectMediaAllowed(string output) =>
+    Regex.IsMatch(
+        output,
+        @"PROJECT_MEDIA\s*:\s*allow",
+        RegexOptions.IgnoreCase);
+
+static async Task<ApkMetadata?> ReadInstalledPackageAsync(
+    string serial,
+    string package)
+{
+    ProcessResult path =
+        await EmulatorHost.RunAsync(
+            EmulatorHost.Adb,
+            $"-s {EmulatorHost.Quote(serial)} shell pm path {EmulatorHost.Quote(package)}",
+            timeout: TimeSpan.FromSeconds(30));
+    if (path.ExitCode != 0 ||
+        path.TimedOut ||
+        !path.Output.Contains(
+            $"package:",
+            StringComparison.OrdinalIgnoreCase))
+    {
+        return null;
+    }
+
+    ProcessResult result =
+        await EmulatorHost.RunAsync(
+            EmulatorHost.Adb,
+            $"-s {EmulatorHost.Quote(serial)} shell dumpsys package {EmulatorHost.Quote(package)}",
+            timeout: TimeSpan.FromSeconds(30));
+    if (result.ExitCode != 0 ||
+        result.TimedOut)
+        return null;
+    Match code =
+        Regex.Match(
+            result.Output,
+            @"versionCode=(?<code>\d+)",
+            RegexOptions.IgnoreCase);
+    Match version =
+        Regex.Match(
+            result.Output,
+            @"versionName=(?<version>[^\s]+)",
+            RegexOptions.IgnoreCase);
+    return code.Success &&
+        version.Success &&
+        long.TryParse(
+            code.Groups["code"].Value,
+            out long versionCode)
+            ? new ApkMetadata(
+                package,
+                versionCode,
+                version.Groups["version"].Value)
+            : null;
+}
+
+static async Task<bool> WaitForPackageManagerAsync(
+    string serial,
+    TimeSpan timeout,
+    CancellationToken cancellationToken)
+{
+    Stopwatch stopwatch = Stopwatch.StartNew();
+    while (stopwatch.Elapsed < timeout)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ProcessResult result =
+            await EmulatorHost.RunAsync(
+                EmulatorHost.Adb,
+                $"-s {EmulatorHost.Quote(serial)} shell pm list packages",
+                timeout: TimeSpan.FromSeconds(15));
+        if (!result.TimedOut &&
+            result.ExitCode == 0 &&
+            result.Output.Contains(
+                "package:",
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+        await Task.Delay(
+            500,
+            cancellationToken);
+    }
+    return false;
+}
+
+static async Task<bool> WaitForAgentServiceAsync(
+    string serial,
+    TimeSpan timeout,
+    CancellationToken cancellationToken)
+{
+    Stopwatch stopwatch = Stopwatch.StartNew();
+    while (stopwatch.Elapsed < timeout)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ProcessResult result =
+            await EmulatorHost.RunAsync(
+                EmulatorHost.Adb,
+                $"-s {EmulatorHost.Quote(serial)} shell dumpsys activity services tdg.MultiquestAgent",
+                timeout: TimeSpan.FromSeconds(20));
+        if (!result.TimedOut &&
+            result.ExitCode == 0 &&
+            result.Output.Contains(
+                "tdg.MultiquestAgent/tdg.oculuswirelessadb.agent.AgentService",
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+        await Task.Delay(
+            1_000,
+            cancellationToken);
+    }
+    return false;
+}
+
+static async Task<bool> WaitForHealthAsync(
+    string host,
+    int port,
+    TimeSpan timeout,
+    CancellationToken cancellationToken)
+{
+    using var client =
+        new HttpClient
+        {
+            Timeout = TimeSpan.FromSeconds(2)
+        };
+    Stopwatch stopwatch = Stopwatch.StartNew();
+    while (stopwatch.Elapsed < timeout)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            using HttpResponseMessage response =
+                await client.GetAsync(
+                    $"http://{host}:{port}/health",
+                    cancellationToken);
+            string body =
+                await response.Content.ReadAsStringAsync(
+                    cancellationToken);
+            if (response.IsSuccessStatusCode &&
+                string.Equals(
+                    body.Trim(),
+                    "ok",
+                    StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+        catch (HttpRequestException)
+        {
+        }
+        catch (TaskCanceledException)
+            when (!cancellationToken.IsCancellationRequested)
+        {
+        }
+        await Task.Delay(
+            500,
+            cancellationToken);
+    }
+    return false;
 }
 
 static bool ApkContainsNativeLibraries(string apk)
@@ -1701,7 +2823,7 @@ static async Task<bool> StopStateAsync(
     }
     bool success = state.CleanupFailures.Count == 0;
     if (!keepState && success)
-        DeleteState();
+        DeleteState(state.ManagerRoot);
     else
         SaveState(state);
     return success;
@@ -1730,16 +2852,66 @@ static bool ProcessAliveAndOwned(
     }
 }
 
-static async Task<bool> IsAccelerationAvailableAsync()
+static async Task<string?> ResolveGpuModeAsync(
+    string? requestedMode,
+    EmulatorTestReport report)
 {
-    if (!File.Exists(EmulatorHost.Emulator))
-        return false;
-    ProcessResult result =
+    ProcessResult help =
         await EmulatorHost.RunAsync(
             EmulatorHost.Emulator,
-            "-accel-check",
+            "-help-all",
             timeout: TimeSpan.FromSeconds(30));
-    return IsPositiveAccelerationResult(result);
+    string[] supported =
+        help.Output
+            .Split(
+                ['\r', '\n'],
+                StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => line.Trim())
+            .Where(line =>
+                line.Contains(
+                    "->",
+                    StringComparison.Ordinal))
+            .Select(line =>
+                line.Split(
+                    [' ', '\t'],
+                    2,
+                    StringSplitOptions.RemoveEmptyEntries)
+                    .FirstOrDefault())
+            .Where(mode =>
+                !string.IsNullOrWhiteSpace(mode))
+            .Select(mode => mode!)
+            .Where(mode =>
+                mode is "auto" or
+                    "host" or
+                    "software" or
+                    "lavapipe" or
+                    "swiftshader" or
+                    "swangle" or
+                    "guest" or
+                    "mesa" or
+                    "angle" or
+                    "swiftshader_indirect" or
+                    "angle_indirect")
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    string mode =
+        string.IsNullOrWhiteSpace(requestedMode)
+            ? "auto"
+            : requestedMode.Trim().ToLowerInvariant();
+    bool valid =
+        help.ExitCode == 0 &&
+        !help.TimedOut &&
+        supported.Contains(
+            mode,
+            StringComparer.OrdinalIgnoreCase);
+    AddScenario(
+        report,
+        "GPU 렌더링",
+        valid ? "PASS" : "FAIL",
+        valid
+            ? $"mode={mode}, supported={string.Join(',', supported)}"
+            : $"mode={mode}, supported={string.Join(',', supported)}; output={TakeTail(help.Output, 5)}");
+    return valid ? mode : null;
 }
 
 static bool IsPositiveAccelerationResult(
@@ -1847,7 +3019,8 @@ static EmulatorRunState NewState(
     string managerRoot,
     string agentRoot)
 {
-    EmulatorRunState? active = LoadState();
+    EmulatorRunState? active =
+        LoadState(managerRoot);
     if (active != null &&
         active.Instances.Any(ProcessAliveAndOwned))
     {
@@ -1909,9 +3082,7 @@ static int WriteAndReturn(
     return fail ? 1 : 0;
 }
 
-static void ConfigureAvd(
-    string name,
-    int index)
+static void ConfigureAvd(string name)
 {
     string path = Path.Combine(
         EmulatorHost.AvdHome,
@@ -1938,19 +3109,189 @@ static void ConfigureAvd(
         ["disk.dataPartition.size"] = "3G",
         ["sdcard.size"] = "128M",
         ["hw.gpu.enabled"] = "yes",
-        ["hw.gpu.mode"] = "swiftshader_indirect"
+        ["hw.gpu.mode"] = "auto"
     };
     foreach ((string key, string value) in values)
     {
         lines = lines
             .Where(line =>
-                !line.StartsWith(
-                    key + "=",
-                    StringComparison.OrdinalIgnoreCase))
+                !IsAvdConfigKey(
+                    line,
+                    key))
             .Append($"{key}={value}")
             .ToArray();
     }
     File.WriteAllLines(path, lines);
+}
+
+static bool SystemImageIsInstalled(string package)
+{
+    string[] parts = package.Split(';');
+    return parts.Length >= 2 &&
+        Directory.Exists(
+            Path.Combine(
+                [
+                    EmulatorHost.AndroidHome,
+                    .. parts
+                ]));
+}
+
+static string SystemImageRelativeDirectory(
+    string package)
+{
+    return Path.Combine(
+        package.Split(';'));
+}
+
+static string ReadAvdSystemImage(string name)
+{
+    string path = Path.Combine(
+        EmulatorHost.AvdHome,
+        $"{name}.avd",
+        "config.ini");
+    if (!File.Exists(path))
+        return string.Empty;
+    return File.ReadLines(path)
+        .Where(line =>
+            IsAvdConfigKey(
+                line,
+                "image.sysdir.1"))
+        .Select(line =>
+            line.Split(
+                    '=',
+                    2)[1]
+                .Trim()
+                .TrimEnd('\\', '/'))
+        .FirstOrDefault() ??
+        string.Empty;
+}
+
+static bool IsAvdConfigKey(
+    string line,
+    string key)
+{
+    string[] parts = line.Split('=', 2);
+    return parts.Length == 2 &&
+        parts[0].Trim().Equals(
+            key,
+            StringComparison.OrdinalIgnoreCase);
+}
+
+static bool AvdMatchesSystemImage(
+    string name,
+    string package)
+{
+    string expected =
+        SystemImageRelativeDirectory(package)
+            .Replace('/', '\\');
+    string actual =
+        ReadAvdSystemImage(name)
+            .Replace('/', '\\')
+            .TrimEnd('\\');
+    return string.Equals(
+        actual,
+        expected,
+        StringComparison.OrdinalIgnoreCase);
+}
+
+static void ArchiveOwnedAvd(
+    string name,
+    string managerRoot)
+{
+    string ownedAvdRoot =
+        Path.GetFullPath(
+            Path.Combine(
+                managerRoot,
+                "TestResults",
+                "AndroidAvd"));
+    string currentAvdRoot =
+        Path.GetFullPath(
+            EmulatorHost.AvdHome);
+    if (!string.Equals(
+            currentAvdRoot,
+            ownedAvdRoot,
+            StringComparison.OrdinalIgnoreCase))
+    {
+        throw new InvalidOperationException(
+            $"테스트 소유가 검증되지 않은 AVD HOME입니다: {currentAvdRoot}");
+    }
+
+    string archiveRoot =
+        Path.Combine(
+            currentAvdRoot,
+            "Archived",
+            $"{DateTime.UtcNow:yyyyMMddTHHmmssfffZ}-{name}");
+    Directory.CreateDirectory(archiveRoot);
+    string ini = Path.Combine(
+        currentAvdRoot,
+        name + ".ini");
+    string data = Path.Combine(
+        currentAvdRoot,
+        name + ".avd");
+    if (Directory.Exists(data))
+    {
+        Directory.Move(
+            data,
+            Path.Combine(
+                archiveRoot,
+                name + ".avd"));
+    }
+    if (File.Exists(ini))
+    {
+        File.Move(
+            ini,
+            Path.Combine(
+                archiveRoot,
+                name + ".ini"));
+    }
+}
+
+static void RestoreArchivedIni(
+    string name,
+    string managerRoot)
+{
+    string ownedAvdRoot =
+        Path.GetFullPath(
+            Path.Combine(
+                managerRoot,
+                "TestResults",
+                "AndroidAvd"));
+    string currentAvdRoot =
+        Path.GetFullPath(
+            EmulatorHost.AvdHome);
+    if (!string.Equals(
+            currentAvdRoot,
+            ownedAvdRoot,
+            StringComparison.OrdinalIgnoreCase))
+    {
+        throw new InvalidOperationException(
+            $"테스트 소유가 검증되지 않은 AVD HOME입니다: {currentAvdRoot}");
+    }
+    string archiveRoot =
+        Path.Combine(
+            currentAvdRoot,
+            "Archived");
+    string? archivedIni =
+        Directory.Exists(archiveRoot)
+            ? Directory.GetDirectories(
+                    archiveRoot,
+                    $"*-{name}")
+                .OrderByDescending(
+                    Path.GetFileName)
+                .Select(directory =>
+                    Path.Combine(
+                        directory,
+                        name + ".ini"))
+                .FirstOrDefault(File.Exists)
+            : null;
+    if (archivedIni == null)
+        throw new FileNotFoundException(
+            $"복구 가능한 AVD INI가 없습니다: {name}");
+    File.Move(
+        archivedIni,
+        Path.Combine(
+            currentAvdRoot,
+            name + ".ini"));
 }
 
 static string FindPreferredSystemImage()
@@ -1993,7 +3334,8 @@ static bool AvdExists(string name) =>
 
 static void SaveState(EmulatorRunState state)
 {
-    string path = ActiveStatePath();
+    string path =
+        ActiveStatePath(state.ManagerRoot);
     Directory.CreateDirectory(
         Path.GetDirectoryName(path)!);
     File.WriteAllText(
@@ -2008,9 +3350,11 @@ static void SaveState(EmulatorRunState state)
             }));
 }
 
-static EmulatorRunState? LoadState()
+static EmulatorRunState? LoadState(
+    string managerRoot)
 {
-    string path = ActiveStatePath();
+    string path =
+        ActiveStatePath(managerRoot);
     if (!File.Exists(path))
         return null;
     return JsonSerializer.Deserialize<EmulatorRunState>(
@@ -2021,18 +3365,18 @@ static EmulatorRunState? LoadState()
         });
 }
 
-static void DeleteState()
+static void DeleteState(string managerRoot)
 {
-    string path = ActiveStatePath();
+    string path =
+        ActiveStatePath(managerRoot);
     if (File.Exists(path))
         File.Delete(path);
 }
 
-static string ActiveStatePath() =>
+static string ActiveStatePath(
+    string managerRoot) =>
     Path.Combine(
-        RequiredRoot(
-            [],
-            "MultiQuest-Management"),
+        Path.GetFullPath(managerRoot),
         "TestResults",
         "emulator-active.json");
 
@@ -2185,3 +3529,8 @@ static int IntOption(
         out int value)
         ? value
         : fallback;
+
+sealed record ApkMetadata(
+    string Package,
+    long VersionCode,
+    string VersionName);

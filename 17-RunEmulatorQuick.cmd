@@ -7,5 +7,5 @@ set "MQ_SOFTWARE="
 if /I "%MQ_ALLOW_SOFTWARE_EMULATOR%"=="1" set "MQ_SOFTWARE=--allow-software"
 dotnet build "%MQ_EMULATOR_PROJECT%" --configuration Debug --artifacts-path "%MQ_EMULATOR_ARTIFACTS%" --nologo
 if errorlevel 1 exit /b %errorlevel%
-dotnet "%MQ_EMULATOR_DLL%" quick %MQ_SOFTWARE% --manager-root "%MQ_MANAGER_ROOT%" --agent-root "%MQ_AGENT_ROOT%" --output "%MQ_RESULTS_ROOT%\emulator-quick"
+dotnet "%MQ_EMULATOR_DLL%" quick %MQ_SOFTWARE% --manager-root "%MQ_MANAGER_ROOT%" --agent-root "%MQ_AGENT_ROOT%" --output "%MQ_RESULTS_ROOT%\emulator-quick" %*
 exit /b %errorlevel%

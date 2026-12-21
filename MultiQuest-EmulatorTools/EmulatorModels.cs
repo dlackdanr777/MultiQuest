@@ -25,6 +25,11 @@ public sealed class EmulatorInstanceState
     public int ConsolePort { get; init; }
     public int HttpHostPort { get; init; }
     public int RtspHostPort { get; init; }
+    public string GpuMode { get; set; } = string.Empty;
+    public long BootElapsedMilliseconds { get; set; }
+    public long InstallElapsedMilliseconds { get; set; }
+    public long InstalledVersionCode { get; set; }
+    public string InstalledVersionName { get; set; } = string.Empty;
     public string DeviceId { get; set; } = string.Empty;
     public string AndroidId { get; set; } = string.Empty;
     public bool ApkInstalled { get; set; }
@@ -51,7 +56,11 @@ public sealed class EmulatorTestReport
     public string AgentSha { get; init; } = string.Empty;
     public int RequestedEmulators { get; set; }
     public int RunningEmulators { get; set; }
+    public int BootedEmulators { get; set; }
+    public int InstalledApks { get; set; }
     public int ApkConnections { get; set; }
+    public int ManagerRegisteredEmulators { get; set; }
+    public int HybridConnections { get; set; }
     public int StableMaximumEmulators { get; set; }
     public List<EmulatorScenarioResult> Scenarios { get; } = [];
     public EmulatorResourceSample Resources { get; set; } = new();
@@ -113,7 +122,11 @@ public static class EmulatorReportWriter
             $"Mode: {report.Mode}",
             $"Emulators requested/running: " +
             $"{report.RequestedEmulators}/{report.RunningEmulators}",
+            $"Emulators booted: {report.BootedEmulators}",
+            $"APKs installed: {report.InstalledApks}",
             $"APK HTTP connections: {report.ApkConnections}",
+            $"Manager registrations: {report.ManagerRegisteredEmulators}",
+            $"Hybrid connections: {report.HybridConnections}",
             $"Stable maximum: {report.StableMaximumEmulators}",
             $"CPU/Memory: {report.Resources.CpuUsedPercent:F1}% / " +
             $"{report.Resources.MemoryUsedPercent:F1}%",

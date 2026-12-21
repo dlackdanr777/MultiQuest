@@ -64,6 +64,9 @@ namespace MultiQuest_Management
         public bool HasDecodedFrame =>
             System.Threading.Volatile.Read(ref _timeChangedCount) > 0;
 
+        public int DecodedFrameCount =>
+            System.Threading.Volatile.Read(ref _timeChangedCount);
+
         public QuestAgentInfo Agent { get; }
 
         public VlcMediaPlayer MediaPlayer { get; }
