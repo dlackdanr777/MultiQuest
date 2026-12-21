@@ -95,11 +95,48 @@ public static class IntegrationTestRuntime
                 {
                     DeviceId = ReadString(agent, "deviceId"),
                     Host = host,
-                    Port = port
+                    Port = port,
+                    RtspHost = ReadString(agent, "rtspHost"),
+                    RtspPort = ReadInt32(agent, "rtspPort")
                 });
         }
 
         return targets;
+    }
+
+    public static void ApplyEndpointOverrides(
+        QuestAgentInfo info,
+        string host,
+        int port)
+    {
+        if (!IsEnabled || info == null)
+            return;
+
+        RegisteredAgentTarget? target =
+            LoadInjectedTargets().FirstOrDefault(candidate =>
+                string.Equals(
+                    candidate.Host,
+                    host,
+                    StringComparison.OrdinalIgnoreCase) &&
+                candidate.Port == port);
+        if (target == null ||
+            string.IsNullOrWhiteSpace(target.RtspHost) ||
+            target.RtspPort <= 0)
+        {
+            return;
+        }
+
+        string path = string.Empty;
+        if (Uri.TryCreate(
+                info.RtspUrl,
+                UriKind.Absolute,
+                out Uri? current))
+        {
+            path = current.PathAndQuery;
+        }
+        info.RtspPort = target.RtspPort;
+        info.RtspUrl =
+            $"rtsp://{target.RtspHost}:{target.RtspPort}{path}";
     }
 
     private static bool IsTrue(string? value) =>

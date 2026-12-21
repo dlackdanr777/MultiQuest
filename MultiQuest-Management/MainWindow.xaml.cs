@@ -7657,6 +7657,8 @@ namespace MultiQuest_Management
         public string DeviceId { get; init; } = string.Empty;
         public string Host { get; init; } = string.Empty;
         public int Port { get; init; } = 18080;
+        public string RtspHost { get; init; } = string.Empty;
+        public int RtspPort { get; init; }
     }
 
     // ====================== Agent mDNS Discovery ======================
@@ -8031,6 +8033,10 @@ namespace MultiQuest_Management
 
             info.Host = host;
             info.StatusPort = port;
+            IntegrationTestRuntime.ApplyEndpointOverrides(
+                info,
+                host,
+                port);
             info.DiscoverySource = source;
             if (string.IsNullOrWhiteSpace(info.Ip) ||
                 info.Ip == "0.0.0.0")

@@ -654,6 +654,8 @@ internal static class Program
 
         Process? simulator = null;
         Process? manager = null;
+        using var processJob =
+            new WindowsOwnedProcessJob();
         try
         {
             simulator = StartProcess(
@@ -665,6 +667,7 @@ internal static class Program
                     "--duration-seconds", "4",
                     "--manifest", processManifest
                 });
+            processJob.Assign(simulator);
             Stopwatch manifestWait = Stopwatch.StartNew();
             while (!File.Exists(processManifest) &&
                    manifestWait.Elapsed < TimeSpan.FromSeconds(5))
@@ -681,6 +684,7 @@ internal static class Program
                     "--mq-test-data-root", testRoot,
                     "--mq-test-exit-after-ms", "2500"
                 });
+            processJob.Assign(manager);
             await Task.Delay(1_000);
             Require(!manager.HasExited, "관리자가 조기 종료되었습니다.");
             Require(!simulator.HasExited, "시뮬레이터가 조기 종료되었습니다.");

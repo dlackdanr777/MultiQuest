@@ -6,6 +6,8 @@ call "%~dp0TestTools\_common.cmd"
 if errorlevel 1 exit /b %errorlevel%
 call "%~dp001-CheckEnvironment.cmd"
 if errorlevel 1 exit /b %errorlevel%
+if /I "%MQ_RUN_EMULATOR%"=="1" call "%~dp009-CheckEmulator.cmd"
+if errorlevel 1 exit /b %errorlevel%
 call "%~dp002-BuildAll.cmd"
 if errorlevel 1 exit /b %errorlevel%
 call "%~dp003-RunRegression.cmd"
@@ -23,5 +25,7 @@ if defined MQ_RTSP_TEST_ENDPOINT (
   dotnet run --project "%MQ_TEST_TOOLS%" -- video --output "%MQ_RESULTS_ROOT%\video"
 )
 if errorlevel 1 exit /b %errorlevel%
+  if /I "%MQ_RUN_EMULATOR%"=="1" call "%~dp017-RunEmulatorQuick.cmd"
+  if errorlevel 1 exit /b %errorlevel%
 echo RESULT_ROOT=%MQ_RESULTS_ROOT%
 exit /b 0

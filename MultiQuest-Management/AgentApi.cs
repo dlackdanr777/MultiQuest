@@ -350,6 +350,10 @@ namespace MultiQuest_Management
                     document.RootElement
                         .EnumerateObject()
                         .Select(property => property.Name));
+                IntegrationTestRuntime.ApplyEndpointOverrides(
+                    info,
+                    host,
+                    port);
                 info.DeviceName =
                     string.IsNullOrWhiteSpace(info.DeviceName)
                         ? null

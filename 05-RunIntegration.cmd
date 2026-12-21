@@ -4,7 +4,7 @@ setlocal
 call "%~dp0TestTools\_common.cmd"
 if errorlevel 1 exit /b %errorlevel%
 set "MQ_INTEGRATION_ARTIFACTS=%MQ_DOTNET_ARTIFACTS%\integration"
-dotnet build "%MQ_INTEGRATION_TESTS%" --configuration Debug --artifacts-path "%MQ_INTEGRATION_ARTIFACTS%" --nologo
+dotnet build "%MQ_INTEGRATION_TESTS%" --configuration Debug --artifacts-path "%MQ_INTEGRATION_ARTIFACTS%" --nologo --disable-build-servers -m:1
 if errorlevel 1 exit /b %errorlevel%
 set "MQ_INTEGRATION_DLL=%MQ_INTEGRATION_ARTIFACTS%\bin\MultiQuest-Management.IntegrationTests\debug\MultiQuest-Management.IntegrationTests.dll"
 dotnet "%MQ_INTEGRATION_DLL%" --suite integration --output "%MQ_RESULTS_ROOT%\integration" %*

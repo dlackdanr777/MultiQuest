@@ -33,6 +33,15 @@ copy TestTools\multiquest-test-paths.local.cmd.example TestTools\multiquest-test
 | `06-RunNetworkFaults.cmd` | 지연, timeout, 연결 끊김, JSON/HTTP 오류, stale generation |
 | `07-RunRealDevice.cmd` | 명시한 실제 Quest 읽기 전용 검사 |
 | `08-RunAllTests.cmd` | 환경부터 결과 저장까지 순차 실행 |
+| `09-CheckEmulator.cmd` | SDK, 이미지, 가속, 자원, AVD 준비 상태 |
+| `10-PrepareTestAvd.cmd` | MQ-Test-01~16 생성/설정 |
+| `11-StartEmulator.cmd` | 테스트 AVD 명시 실행 |
+| `12-InstallAgent.cmd` | 실제 Debug APK 설치 및 HTTP 연결 |
+| `13-RunEmulatorIntegration.cmd` | 관리자/실제 APK D 및 가능한 E 검증 |
+| `14-RunHybridIntegration.cmd` | 실제 APK와 가상 Agent 혼합 |
+| `15-RunEmulatorStress.cmd` | 1~16대 단계별 자원 보호 부하 |
+| `16-StopTestEmulators.cmd` | 테스트 소유 AVD/forward 정리 |
+| `17-RunEmulatorQuick.cmd` | 1대 자동 준비·실행·검증·정리 |
 
 전체 실행:
 
@@ -132,3 +141,7 @@ APK 교체, 앱 삭제, 데이터 초기화, 권한 변경, 서명 변경은 수
 여러 기기가 동시에 끊어지면 개별 팝업 대신 하나의 공통 안내가 표시됩니다.
 `05-RunIntegration.cmd`는 기존 HTTP 통합 10개에 진단 정책 29개를 추가로
 실행하고, `06-RunNetworkFaults.cmd`는 기존 네트워크 장애 5개를 유지합니다.
+
+Android Emulator 상세 절차와 A-E 검증 구분은
+[EMULATOR.md](EMULATOR.md)를 확인합니다. `08-RunAllTests.cmd`에서는
+`MQ_RUN_EMULATOR=1`일 때만 17번 Quick을 추가 실행합니다.

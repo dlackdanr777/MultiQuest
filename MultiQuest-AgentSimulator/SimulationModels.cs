@@ -157,6 +157,8 @@ public sealed class SimulatorManifestAgent
     public int Port { get; init; }
     public string DeviceId { get; init; } = string.Empty;
     public string Name { get; init; } = string.Empty;
+    public string RtspHost { get; init; } = string.Empty;
+    public int RtspPort { get; init; }
 }
 
 public static class SimulatorJson

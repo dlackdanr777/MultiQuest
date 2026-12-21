@@ -32,4 +32,7 @@ set "MQ_TEST_TOOLS=%MQ_MANAGER_ROOT%\TestTools\TestTools.csproj"
 set "MQ_SIMULATOR=%MQ_MANAGER_ROOT%\MultiQuest-AgentSimulator\MultiQuest-AgentSimulator.csproj"
 set "MQ_INTEGRATION_TESTS=%MQ_MANAGER_ROOT%\MultiQuest-Management.IntegrationTests\MultiQuest-Management.IntegrationTests.csproj"
 set "MQ_IDENTITY_TESTS=%MQ_MANAGER_ROOT%\MultiQuest-Management.IdentityTests\MultiQuest-Management.IdentityTests.csproj"
+set "MQ_EMULATOR_PROJECT=%MQ_MANAGER_ROOT%\MultiQuest-EmulatorTools\MultiQuest-EmulatorTools.csproj"
+set "MQ_EMULATOR_ARTIFACTS=%MQ_DOTNET_ARTIFACTS%\emulator"
+set "MQ_EMULATOR_DLL=%MQ_EMULATOR_ARTIFACTS%\bin\MultiQuest-EmulatorTools\debug\MultiQuest-EmulatorTools.dll"
 exit /b 0
