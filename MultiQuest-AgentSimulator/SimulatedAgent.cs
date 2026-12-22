@@ -18,6 +18,7 @@ public sealed class SimulatedAgent : IAsyncDisposable
     private CancellationTokenSource? _lifetime;
     private Task? _acceptTask;
     private long _requestSequence;
+    private long _managerEvidenceRequestSequence;
     private long _nextOperation;
 
     internal SimulatedAgent(
@@ -40,6 +41,8 @@ public sealed class SimulatedAgent : IAsyncDisposable
     public SimulatorFaultState Fault { get; } = new();
     public bool IsRunning => _listener != null;
     public long RequestCount => Interlocked.Read(ref _requestSequence);
+    public long ManagerEvidenceRequestCount =>
+        Interlocked.Read(ref _managerEvidenceRequestSequence);
 
     public Task StartAsync(CancellationToken cancellationToken = default) =>
         MoveToAsync(Host, Port, cancellationToken);
@@ -244,6 +247,16 @@ public sealed class SimulatedAgent : IAsyncDisposable
                 return;
 
             long sequence = Interlocked.Increment(ref _requestSequence);
+            if (request.Method == "GET" &&
+                request.Path == "/status" &&
+                request.Headers.TryGetValue(
+                    "X-MultiQuest-Manager",
+                    out string? managerValue) &&
+                managerValue == "MultiQuest-1")
+            {
+                Interlocked.Increment(
+                    ref _managerEvidenceRequestSequence);
+            }
             if (!await ApplyPreResponseFaultAsync(
                     client,
                     sequence,
@@ -562,11 +575,15 @@ public sealed class SimulatedAgent : IAsyncDisposable
             if (requestLine.Length < 2)
                 return null;
             int contentLength = 0;
+            var headers = new Dictionary<string, string>(
+                StringComparer.OrdinalIgnoreCase);
             foreach (string line in lines.Skip(1))
             {
                 string[] parts = line.Split(':', 2);
-                if (parts.Length == 2 &&
-                    parts[0].Equals(
+                if (parts.Length != 2)
+                    continue;
+                headers[parts[0].Trim()] = parts[1].Trim();
+                if (parts[0].Equals(
                         "Content-Length",
                         StringComparison.OrdinalIgnoreCase))
                 {
@@ -589,6 +606,7 @@ public sealed class SimulatedAgent : IAsyncDisposable
             {
                 Method = requestLine[0].ToUpperInvariant(),
                 Path = requestLine[1].Split('?', 2)[0],
+                Headers = headers,
                 Body = contentLength > 0
                     ? Encoding.UTF8.GetString(
                         all,
@@ -645,6 +663,8 @@ public sealed class SimulatedAgent : IAsyncDisposable
     {
         public string Method { get; init; } = string.Empty;
         public string Path { get; init; } = string.Empty;
+        public IReadOnlyDictionary<string, string> Headers { get; init; } =
+            new Dictionary<string, string>();
         public string Body { get; init; } = string.Empty;
     }
 }

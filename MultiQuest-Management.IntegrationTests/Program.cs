@@ -299,6 +299,10 @@ internal static class Program
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .Count() == 16,
             "기기 16대가 안정 ID로 구분되지 않았습니다.");
+        Require(
+            fleet.Agents.All(agent =>
+                agent.ManagerEvidenceRequestCount == 0),
+            "단순 검색 요청이 관리자 연결 증거로 기록되었습니다.");
 
         Task<QuestAgentInfo?>[] requests = fleet.Agents
             .Select(async agent =>
@@ -314,6 +318,19 @@ internal static class Program
             .ToArray();
         QuestAgentInfo?[] statuses = await Task.WhenAll(requests);
         Require(statuses.All(status => status != null), "병렬 status 실패가 있습니다.");
+        Require(
+            fleet.Agents.All(agent =>
+                agent.ManagerEvidenceRequestCount == 0),
+            "일반 AgentApi 상태 조회가 관리자 연결 증거로 기록되었습니다.");
+        AgentStatusResult managerStatus =
+            await AgentApi.GetStatusDetailedAsync(
+                fleet.Agents[0].Host,
+                fleet.Agents[0].Port,
+                managerConnectionEvidence: true);
+        Require(
+            managerStatus.IsSuccess &&
+            fleet.Agents[0].ManagerEvidenceRequestCount == 1,
+            "등록 기기 상태 조회가 관리자 연결 증거를 기록하지 않았습니다.");
         _report.Metrics.ConnectionSuccesses =
             statuses.Count(status => status != null);
     }

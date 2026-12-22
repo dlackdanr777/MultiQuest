@@ -17,6 +17,74 @@ public sealed class AgentNetworkAdapterSnapshot
     public string? IPv4Address { get; init; }
 }
 
+public static class AgentDiscoveryRetentionPolicy
+{
+    public static IReadOnlyList<string> SelectTilesToStop(
+        IEnumerable<string> existingHosts,
+        IEnumerable<string> activeHosts,
+        bool stopMissingAgents = false)
+    {
+        if (!stopMissingAgents)
+            return Array.Empty<string>();
+
+        HashSet<string> active =
+            new(
+                activeHosts ?? Array.Empty<string>(),
+                StringComparer.OrdinalIgnoreCase);
+        return (existingHosts ?? Array.Empty<string>())
+            .Where(host =>
+                !string.IsNullOrWhiteSpace(host) &&
+                !active.Contains(host))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
+}
+
+public static class AgentDiscoveryRequestPolicy
+{
+    public static bool ShouldMarkManagerConnection(
+        string source) =>
+        string.Equals(
+            source,
+            "Registered",
+            StringComparison.OrdinalIgnoreCase);
+}
+
+public static class AgentRtspEndpointPolicy
+{
+    public static bool TryParse(
+        string rtspUrl,
+        out string host,
+        out int port)
+    {
+        host = string.Empty;
+        port = 0;
+        if (!Uri.TryCreate(
+                rtspUrl,
+                UriKind.Absolute,
+                out Uri? uri) ||
+            !string.Equals(
+                uri.Scheme,
+                "rtsp",
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        host = uri.Host;
+        if (uri.Port == 0)
+            return false;
+        port = uri.Port > 0 ? uri.Port : 8554;
+        if (string.IsNullOrWhiteSpace(host) || port <= 0)
+            return false;
+
+        return !IPAddress.TryParse(host, out IPAddress? address) ||
+            !IPAddress.Any.Equals(address) &&
+            !IPAddress.IPv6Any.Equals(address);
+    }
+}
+
 public static class AgentNetworkCandidateBuilder
 {
     public static IReadOnlyList<string> Build(

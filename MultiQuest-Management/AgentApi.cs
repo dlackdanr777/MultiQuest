@@ -195,7 +195,8 @@ namespace MultiQuest_Management
         public static async Task<QuestAgentInfo> GetStatusAsync(
             string host,
             int port = DefaultPort,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            bool managerConnectionEvidence = false)
         {
             AgentStatusResult result = await GetStatusDetailedAsync(
                 host,
@@ -203,7 +204,8 @@ namespace MultiQuest_Management
                 StatusTimeout,
                 writeLog: true,
                 expectedDeviceId: null,
-                cancellationToken);
+                cancellationToken,
+                managerConnectionEvidence);
             if (result.FailureKind ==
                     AgentStatusFailureKind.RequestCancelled &&
                 cancellationToken.IsCancellationRequested)
@@ -217,7 +219,8 @@ namespace MultiQuest_Management
         public static async Task<QuestAgentInfo> GetStatusFastAsync(
             string host,
             int port = DefaultPort,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            bool managerConnectionEvidence = false)
         {
             AgentStatusResult result = await GetStatusDetailedAsync(
                 host,
@@ -225,7 +228,8 @@ namespace MultiQuest_Management
                 FastStatusTimeout,
                 writeLog: false,
                 expectedDeviceId: null,
-                cancellationToken);
+                cancellationToken,
+                managerConnectionEvidence);
             if (result.FailureKind ==
                     AgentStatusFailureKind.RequestCancelled &&
                 cancellationToken.IsCancellationRequested)
@@ -241,14 +245,16 @@ namespace MultiQuest_Management
             int port = DefaultPort,
             TimeSpan? timeout = null,
             string expectedDeviceId = null,
-            CancellationToken cancellationToken = default) =>
+            CancellationToken cancellationToken = default,
+            bool managerConnectionEvidence = false) =>
             GetStatusDetailedAsync(
                 host,
                 port,
                 timeout ?? StatusTimeout,
                 writeLog: true,
                 expectedDeviceId,
-                cancellationToken);
+                cancellationToken,
+                managerConnectionEvidence);
 
         private static async Task<AgentStatusResult> GetStatusDetailedAsync(
             string host,
@@ -256,7 +262,8 @@ namespace MultiQuest_Management
             TimeSpan timeout,
             bool writeLog,
             string expectedDeviceId,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            bool managerConnectionEvidence = false)
         {
             var startedAt = DateTimeOffset.UtcNow;
             var stopwatch = System.Diagnostics.Stopwatch.StartNew();
@@ -277,6 +284,12 @@ namespace MultiQuest_Management
             using var timeoutCts =
                 CreateTimeoutToken(cancellationToken, timeout);
             using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+            if (managerConnectionEvidence)
+            {
+                request.Headers.TryAddWithoutValidation(
+                    "X-MultiQuest-Manager",
+                    "MultiQuest-1");
+            }
             HttpResponseMessage response = null;
             string responseText = null;
 

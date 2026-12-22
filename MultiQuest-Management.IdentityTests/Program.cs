@@ -42,7 +42,10 @@ internal static class Program
         ("16대 등록 발견 동시성 제한", SixteenRegisteredAgentsStayBounded)
         ,
         ("동일 IP DeviceViewModel 참조 독립성", SameIpDeviceViewModelsRemainDistinct),
-        ("영상 준비 복합 증거 정책", VideoReadinessEvidencePolicy)
+        ("영상 준비 복합 증거 정책", VideoReadinessEvidencePolicy),
+        ("부분 검색 결과에서 정상 타일 유지", PartialSearchPreservesMissingTiles),
+        ("잘못된 RTSP 주소 기존 송출 보호", InvalidRtspEndpointIsRejected),
+        ("등록 폴링만 관리자 연결 증거", RegisteredDiscoveryMarksManagerEvidence)
     ];
 
     private static async Task<int> Main()
@@ -73,6 +76,69 @@ internal static class Program
         Require(
             AgentIdentity.IsValidDeviceId("ABCDEF0123456789"),
             "16자리 기존 해시 ID는 유효해야 합니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task PartialSearchPreservesMissingTiles()
+    {
+        string[] existing =
+            Enumerable.Range(1, 16)
+                .Select(index => $"192.168.10.{index}")
+                .ToArray();
+        IReadOnlyList<string> stopped =
+            AgentDiscoveryRetentionPolicy.SelectTilesToStop(
+                existing,
+                ["192.168.10.1"]);
+        Require(
+            stopped.Count == 0,
+            "부분 검색 결과만으로 기존 정상 타일이 종료 대상으로 선택됐습니다.");
+        Require(
+            AgentDiscoveryRetentionPolicy
+                .SelectTilesToStop(existing, [])
+                .Count == 0,
+            "검색 결과 0대만으로 기존 정상 타일이 종료 대상으로 선택됐습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task InvalidRtspEndpointIsRejected()
+    {
+        Require(
+            !AgentRtspEndpointPolicy.TryParse(
+                "rtsp://0.0.0.0:8554/live/1",
+                out _,
+                out _),
+            "미할당 RTSP 주소가 유효 엔드포인트로 처리됐습니다.");
+        Require(
+            !AgentRtspEndpointPolicy.TryParse(
+                "rtsp://192.168.10.5:0/live/1",
+                out _,
+                out _),
+            "명시된 RTSP 포트 0이 기본 포트로 대체됐습니다.");
+        Require(
+            AgentRtspEndpointPolicy.TryParse(
+                "rtsp://192.168.10.5:8554/live/1",
+                out string host,
+                out int port) &&
+            host == "192.168.10.5" &&
+            port == 8554,
+            "유효한 내부망 RTSP 주소가 거절됐습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task RegisteredDiscoveryMarksManagerEvidence()
+    {
+        Require(
+            AgentDiscoveryRequestPolicy
+                .ShouldMarkManagerConnection("Registered"),
+            "등록 기기 상태 폴링이 관리자 연결 증거에서 제외됐습니다.");
+        Require(
+            !AgentDiscoveryRequestPolicy
+                .ShouldMarkManagerConnection("mDNS") &&
+            !AgentDiscoveryRequestPolicy
+                .ShouldMarkManagerConnection("DirectScan:18080") &&
+            !AgentDiscoveryRequestPolicy
+                .ShouldMarkManagerConnection("TestManifest"),
+            "단순 탐색이 관리자 연결 증거로 기록될 수 있습니다.");
         return Task.CompletedTask;
     }
 

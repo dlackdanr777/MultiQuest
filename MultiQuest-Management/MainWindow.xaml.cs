@@ -1175,7 +1175,10 @@ namespace MultiQuest_Management
                             device.AgentStatusPort,
                             TimeSpan.FromSeconds(2),
                             device.AgentDeviceId,
-                            _recoveryLifetimeCts.Token);
+                            _recoveryLifetimeCts.Token,
+                            managerConnectionEvidence:
+                                AgentIdentity.IsValidDeviceId(
+                                    device.AgentDeviceId));
                     return (
                         Device: device,
                         QueryHost: queriedHost,
@@ -1429,7 +1432,11 @@ namespace MultiQuest_Management
                             ApplyResolvedAgentName(status, d);
 
                             // RTSP URL 변경 체크
-                            if (!string.IsNullOrEmpty(status.RtspUrl))
+                            if (!string.IsNullOrEmpty(status.RtspUrl) &&
+                                TryGetRtspEndpoint(
+                                    status.RtspUrl,
+                                    out _,
+                                    out _))
                             {
                                 bool urlChanged = !string.Equals(
                                     d.RtspUrl, status.RtspUrl,
@@ -2089,7 +2096,10 @@ namespace MultiQuest_Management
                     await AgentApi.GetStatusFastAsync(
                         host,
                         port,
-                        cancellationToken);
+                        cancellationToken,
+                        managerConnectionEvidence:
+                            AgentIdentity.IsValidDeviceId(
+                                deviceId));
 
                 if (status != null &&
                     string.Equals(
@@ -2257,7 +2267,10 @@ namespace MultiQuest_Management
                     await AgentApi.GetStatusFastAsync(
                         host,
                         port,
-                        cancellationToken);
+                        cancellationToken,
+                        managerConnectionEvidence:
+                            AgentIdentity.IsValidDeviceId(
+                                deviceId));
 
                 if (status != null &&
                     string.Equals(
@@ -3123,7 +3136,10 @@ namespace MultiQuest_Management
             QuestAgentInfo status = await AgentApi.GetStatusAsync(
                 device.AgentHost,
                 port,
-                cancellationToken);
+                cancellationToken,
+                managerConnectionEvidence:
+                    AgentIdentity.IsValidDeviceId(
+                        device.AgentDeviceId));
 
             if (status == null)
             {
@@ -5086,23 +5102,26 @@ namespace MultiQuest_Management
                     }
                 }
 
+                await _initialProfileTask;
+                await EnsureRtspComponentsAsync();
+                if (_isShuttingDown) return;
+                int activeStreamCount =
+                    ApplyRtspAgentsToDeviceTiles(
+                        agents,
+                        stopMissingAgents: false);
+
                 if (rtspAgents.Count == 0)
                 {
                     HideSearchOverlay();
 
                     MessageBox.Show(
-                        "Agent는 찾았지만 RTSP URL이 있는 기기가 없습니다.\n\n" +
+                        "Agent 관리 연결은 등록했지만 RTSP URL이 있는 기기가 없습니다.\n\n" +
                         string.Join("\n\n", agents.Select(a => a.ToString())),
                         $"MultiQuest Agent 발견: {agents.Count}개",
                         MessageBoxButton.OK,
                         MessageBoxImage.Warning);
                     return;
                 }
-
-                await _initialProfileTask;
-                await EnsureRtspComponentsAsync();
-                if (_isShuttingDown) return;
-                ApplyRtspAgentsToDeviceTiles(rtspAgents);
 
                 PanelMetaDevice.Visibility = Visibility.Visible;
                 PanelXrExperience.Visibility = Visibility.Collapsed;
@@ -5117,7 +5136,8 @@ namespace MultiQuest_Management
 
                 // 연결 성공 메시지만 표시
                 MessageBox.Show(
-                    $"RTSP 미러링 타일 적용 완료: {rtspAgents.Count}개",
+                    $"관리 기기 등록: {agents.Count}개\n" +
+                    $"RTSP 미러링 타일 적용: {activeStreamCount}개",
                     "RTSP 미러링",
                     MessageBoxButton.OK,
                     MessageBoxImage.Information);
@@ -5150,31 +5170,15 @@ namespace MultiQuest_Management
 
         private static bool TryGetRtspEndpoint(string rtspUrl, out string host, out int port)
         {
-            host = null;
-            port = 0;
-
-            try
-            {
-                if (!Uri.TryCreate(rtspUrl, UriKind.Absolute, out var uri))
-                    return false;
-
-                if (!string.Equals(uri.Scheme, "rtsp", StringComparison.OrdinalIgnoreCase))
-                    return false;
-
-                host = uri.Host;
-                port = uri.Port > 0 ? uri.Port : 8554;
-
-                return !string.IsNullOrWhiteSpace(host) && port > 0;
-            }
-            catch
-            {
-                return false;
-            }
+            return AgentRtspEndpointPolicy.TryParse(
+                rtspUrl,
+                out host,
+                out port);
         }
 
         private int ApplyRtspAgentsToDeviceTiles(
             IReadOnlyList<QuestAgentInfo> agents,
-            bool stopMissingAgents = true)
+            bool stopMissingAgents = false)
         {
             if (agents == null || agents.Count == 0)
                 return 0;
@@ -5273,7 +5277,6 @@ namespace MultiQuest_Management
                 {
                     device.Serial = agent.Serial;
                 }
-                device.RtspUrl = agent.RtspUrl;
                 device.BatteryLevel = agent.Battery >= 0 ? agent.Battery : device.BatteryLevel;
                 device.IsCharging = agent.IsCharging;
                 device.ChargingStatus = agent.ChargingStatus;
@@ -5287,6 +5290,17 @@ namespace MultiQuest_Management
                 }
 
                 ApplyResolvedAgentName(agent, device);
+
+                if (string.IsNullOrWhiteSpace(agent.RtspUrl) ||
+                    !TryGetRtspEndpoint(
+                        agent.RtspUrl,
+                        out _,
+                        out _))
+                {
+                    continue;
+                }
+
+                device.RtspUrl = agent.RtspUrl;
 
                 if (IntegrationTestRuntime.UsesProductTile &&
                     (!agent.IntegrationVideoEnabled ||
@@ -5345,15 +5359,31 @@ namespace MultiQuest_Management
 
             if (stopMissingAgents)
             {
-                foreach (var device in Devices.ToList())
+                IReadOnlyList<string> hostsToStop =
+                    AgentDiscoveryRetentionPolicy
+                        .SelectTilesToStop(
+                            Devices
+                                .Select(
+                                    device =>
+                                        device.AgentHost)
+                                .Where(
+                                    host =>
+                                        !string.IsNullOrWhiteSpace(
+                                            host))
+                                .Cast<string>(),
+                            activeAgentHosts,
+                            stopMissingAgents: true);
+                foreach (string host in hostsToStop)
                 {
-                    if (string.IsNullOrWhiteSpace(device.AgentHost))
-                        continue;
-
-                    if (!activeAgentHosts.Contains(device.AgentHost))
-                    {
+                    Device? device =
+                        Devices.FirstOrDefault(
+                            candidate =>
+                                string.Equals(
+                                    candidate.AgentHost,
+                                    host,
+                                    StringComparison.OrdinalIgnoreCase));
+                    if (device != null)
                         try { device.Rtsp?.Stop(); } catch { }
-                    }
                 }
             }
 
@@ -7808,7 +7838,10 @@ namespace MultiQuest_Management
                     port,
                     TimeSpan.FromSeconds(2),
                     device.AgentDeviceId,
-                    cancellationToken);
+                    cancellationToken,
+                    managerConnectionEvidence:
+                        AgentIdentity.IsValidDeviceId(
+                            device.AgentDeviceId));
             if (!result.IsSuccess)
                 return null;
             return result.Status;
@@ -7896,7 +7929,11 @@ namespace MultiQuest_Management
             if (status == null)
                 return;
 
-            if (!string.IsNullOrWhiteSpace(status.RtspUrl))
+            if (!string.IsNullOrWhiteSpace(status.RtspUrl) &&
+                TryGetRtspEndpoint(
+                    status.RtspUrl,
+                    out _,
+                    out _))
                 device.RtspUrl = status.RtspUrl;
 
             if (!string.IsNullOrWhiteSpace(status.StreamState))
@@ -8408,6 +8445,12 @@ namespace MultiQuest_Management
         public bool KeepAliveEnabled { get; set; }
         public bool CpuWakeLockHeld { get; set; }
         public bool WifiLockHeld { get; set; }
+        public bool? ManagementServerReady { get; set; }
+        public string ManagementServerState { get; set; }
+        public bool? ManagementNetworkAvailable { get; set; }
+        public string ManagementIpv4 { get; set; }
+        public bool? ManagerConnected { get; set; }
+        public long? LastManagerRequestAtElapsedMs { get; set; }
         public JsonElement? CaptureRecovery { get; set; }
         public JsonElement? AutoCapturePause { get; set; }
 
@@ -8675,7 +8718,8 @@ namespace MultiQuest_Management
                 maxConcurrency,
                 "Registered",
                 metrics,
-                cancellationToken);
+                cancellationToken,
+                managerConnectionEvidence: true);
         }
 
         private static async Task<IReadOnlyList<QuestAgentInfo>>
@@ -8711,7 +8755,8 @@ namespace MultiQuest_Management
                 int maxConcurrency,
                 string source,
                 AgentDiscoveryMetrics metrics,
-                CancellationToken cancellationToken)
+                CancellationToken cancellationToken,
+                bool managerConnectionEvidence = false)
         {
             var distinctTargets = targets
                 .Where(target =>
@@ -8754,7 +8799,8 @@ namespace MultiQuest_Management
                                 target.Host,
                                 target.Port,
                                 source,
-                                cancellationToken);
+                                cancellationToken,
+                                managerConnectionEvidence);
                         if (agent != null)
                             results.Add(agent);
                     }
@@ -8786,12 +8832,31 @@ namespace MultiQuest_Management
             string host,
             int port,
             string source,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            bool managerConnectionEvidence = false)
         {
             string url = $"http://{host}:{port}/status";
-            string json = await http.GetStringAsync(
-                url,
-                cancellationToken);
+            using var request =
+                new HttpRequestMessage(
+                    HttpMethod.Get,
+                    url);
+            if (managerConnectionEvidence &&
+                AgentDiscoveryRequestPolicy
+                    .ShouldMarkManagerConnection(source))
+            {
+                request.Headers.TryAddWithoutValidation(
+                    "X-MultiQuest-Manager",
+                    "MultiQuest-1");
+            }
+            using HttpResponseMessage response =
+                await http.SendAsync(
+                    request,
+                    HttpCompletionOption.ResponseHeadersRead,
+                    cancellationToken);
+            response.EnsureSuccessStatusCode();
+            string json =
+                await response.Content
+                    .ReadAsStringAsync(cancellationToken);
 
             QuestAgentInfo? info =
                 JsonSerializer.Deserialize<QuestAgentInfo>(

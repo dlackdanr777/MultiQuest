@@ -455,7 +455,10 @@ namespace MultiQuest_Management
                 status = await AgentApi.GetStatusFastAsync(
                     queriedHost,
                     port,
-                    _lifetimeCts.Token);
+                    _lifetimeCts.Token,
+                    managerConnectionEvidence:
+                        AgentIdentity.IsValidDeviceId(
+                            CurrentDevice.AgentDeviceId));
             }
             catch (OperationCanceledException)
                 when (_lifetimeCts.IsCancellationRequested ||
@@ -499,6 +502,10 @@ namespace MultiQuest_Management
 
                             if (!string.IsNullOrWhiteSpace(
                                     status.RtspUrl) &&
+                                AgentRtspEndpointPolicy.TryParse(
+                                    status.RtspUrl,
+                                    out _,
+                                    out _) &&
                                 !string.Equals(
                                     CurrentDevice.RtspUrl,
                                     status.RtspUrl,
@@ -513,7 +520,11 @@ namespace MultiQuest_Management
                             }
 
                             if (!string.IsNullOrWhiteSpace(
-                                    status.RtspUrl))
+                                    status.RtspUrl) &&
+                                AgentRtspEndpointPolicy.TryParse(
+                                    status.RtspUrl,
+                                    out _,
+                                    out _))
                             {
                                 CurrentDevice.RtspUrl =
                                     status.RtspUrl;
