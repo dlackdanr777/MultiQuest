@@ -85,6 +85,46 @@ public static class AgentRtspEndpointPolicy
     }
 }
 
+public static class AgentRtspRecoveryPolicy
+{
+    public static bool IsTargetCurrent(
+        string expectedDeviceId,
+        string expectedHost,
+        int expectedPort,
+        string expectedRtspUrl,
+        int expectedPlayerGeneration,
+        long? expectedNetworkRevision,
+        string currentDeviceId,
+        string currentHost,
+        int currentPort,
+        string currentRtspUrl,
+        int currentPlayerGeneration,
+        long? currentNetworkRevision)
+    {
+        if (AgentIdentity.IsValidDeviceId(expectedDeviceId) &&
+            !string.Equals(
+                expectedDeviceId,
+                currentDeviceId,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+        return string.Equals(
+                   expectedHost,
+                   currentHost,
+                   StringComparison.OrdinalIgnoreCase) &&
+            expectedPort == currentPort &&
+            string.Equals(
+                expectedRtspUrl,
+                currentRtspUrl,
+                StringComparison.OrdinalIgnoreCase) &&
+            expectedPlayerGeneration ==
+                currentPlayerGeneration &&
+            expectedNetworkRevision ==
+                currentNetworkRevision;
+    }
+}
+
 public static class AgentNetworkCandidateBuilder
 {
     public static IReadOnlyList<string> Build(

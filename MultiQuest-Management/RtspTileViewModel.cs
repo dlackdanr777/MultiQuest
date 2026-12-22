@@ -70,12 +70,26 @@ namespace MultiQuest_Management
         private long _lastSnapshotLength;
         private DateTime _lastSnapshotAttemptUtc;
         private string _snapshotStatus = "NotStarted";
+        private int _snapshotVerificationAttempts;
+        private long _snapshotRequestSequence;
+        private readonly object _snapshotRequestLock = new();
+        private SnapshotRequest? _activeSnapshotRequest;
         private static long _createdTileCount;
         private static long _disposedTileCount;
         private static long _createdPlayerCount;
         private static long _disposedPlayerCount;
         private static long _createdMediaCount;
         private static long _disposedMediaCount;
+
+        private sealed record SnapshotRequest(
+            long RequestId,
+            VlcMediaPlayer Player,
+            int Generation,
+            string Path,
+            bool Temporary,
+            bool Automatic,
+            int PreviousOutputCount,
+            DateTime StartedAtUtc);
 
         // Stability 모드는 30초, 그 외 20초
         private int FirstVideoSignalTimeoutSeconds =>
@@ -168,8 +182,20 @@ namespace MultiQuest_Management
             _snapshotStatus;
 
         public bool SnapshotVerificationEnabled =>
-            !string.IsNullOrWhiteSpace(
-                _snapshotDirectory);
+            true;
+
+        public bool IsOutputVerificationPending
+        {
+            get
+            {
+                lock (_snapshotRequestLock)
+                {
+                    return
+                        _activeSnapshotRequest !=
+                            null;
+                }
+            }
+        }
 
         public QuestAgentInfo Agent { get; }
 
@@ -323,6 +349,19 @@ namespace MultiQuest_Management
 
                 System.Threading.Interlocked.Increment(
                     ref _timeChangedCount);
+                int generation =
+                    PlayerSessionGeneration;
+                lock (_evidenceLock)
+                {
+                    if (IsCurrentPlayer(player) &&
+                        generation == PlayerSessionGeneration)
+                    {
+                        System.Threading.Volatile.Write(
+                            ref _evidenceSessionGeneration,
+                            generation);
+                    }
+                }
+                TouchVideoAlive();
             };
 
             player.Vout += (_, e) =>
@@ -339,6 +378,7 @@ namespace MultiQuest_Management
                         IsPlaying = true;
 
                     SetStatus("재생 중", WpfBrushes.LightGreen);
+                    RequestAutomaticOutputSnapshot();
                 }
             };
 
@@ -366,52 +406,100 @@ namespace MultiQuest_Management
                 IsPlaying = false;
             };
 
-            if (!string.IsNullOrWhiteSpace(
-                    _snapshotDirectory))
-            {
-                player.SnapshotTaken +=
-                    (_, args) =>
+            player.SnapshotTaken +=
+                (_, args) =>
+                {
+                    bool temporarySnapshot =
+                        IsTemporarySnapshotPath(
+                            args.Filename);
+                    SnapshotRequest? request;
+                    lock (_snapshotRequestLock)
                     {
-                        int generation =
-                            PlayerSessionGeneration;
+                        request =
+                            _activeSnapshotRequest;
+                        if (request == null ||
+                            !ReferenceEquals(
+                                request.Player,
+                                player) ||
+                            !string.Equals(
+                                request.Path,
+                                args.Filename,
+                                StringComparison
+                                    .OrdinalIgnoreCase))
+                        {
+                            request = null;
+                        }
+                        else
+                        {
+                            _activeSnapshotRequest = null;
+                        }
+                    }
+
+                    if (request == null ||
+                        !IsCurrentPlayer(player) ||
+                        _disposed ||
+                        request.Generation !=
+                            PlayerSessionGeneration ||
+                        !File.Exists(request.Path))
+                    {
+                        if (temporarySnapshot)
+                        {
+                            TryDeleteSnapshot(
+                                args.Filename);
+                        }
+                        return;
+                    }
+
+                    long length =
+                        new FileInfo(
+                            request.Path).Length;
+                    if (length <= 0)
+                    {
+                        if (request.Temporary)
+                        {
+                            TryDeleteSnapshot(
+                                request.Path);
+                        }
+                        return;
+                    }
+                    int count;
+                    lock (_evidenceLock)
+                    {
                         if (!IsCurrentPlayer(player) ||
                             _disposed ||
-                            generation <= 0 ||
-                            !File.Exists(args.Filename))
-                            return;
-                        long length =
-                            new FileInfo(
-                                args.Filename).Length;
-                        if (length <= 0)
-                            return;
-                        int count;
-                        lock (_evidenceLock)
+                            request.Generation !=
+                                PlayerSessionGeneration)
                         {
-                            if (!IsCurrentPlayer(player) ||
-                                _disposed ||
-                                generation != PlayerSessionGeneration)
+                            if (request.Temporary)
                             {
-                                return;
+                                TryDeleteSnapshot(
+                                    request.Path);
                             }
+                            return;
+                        }
 
-                            _lastSnapshotLength = length;
-                            _snapshotStatus = "Completed";
-                            count =
-                                System.Threading.Interlocked.Increment(
-                                    ref _outputSnapshotCount);
-                            System.Threading.Volatile.Write(
-                                ref _evidenceSessionGeneration,
-                                generation);
-                        }
-                        TouchVideoAlive();
-                        if (count == 1)
-                        {
-                            VideoAliveRestored?.Invoke(
-                                this,
-                                EventArgs.Empty);
-                        }
-                    };
-            }
+                        _lastSnapshotLength = length;
+                        _snapshotStatus = "Completed";
+                        count =
+                            System.Threading.Interlocked.Increment(
+                                ref _outputSnapshotCount);
+                        System.Threading.Volatile.Write(
+                            ref _evidenceSessionGeneration,
+                            request.Generation);
+                    }
+                    if (request.Temporary)
+                    {
+                        TryDeleteSnapshot(
+                            request.Path);
+                    }
+                    TouchVideoAlive();
+                    if (count == 1)
+                    {
+                        VideoAliveRestored?.Invoke(
+                            this,
+                            EventArgs.Empty);
+                    }
+                };
 
             player.Stopped += (_, __) =>
             {
@@ -580,6 +668,11 @@ namespace MultiQuest_Management
                 _errorCount = 0;
                 _voutCount = 0;
                 _timeChangedCount = 0;
+                System.Threading.Interlocked.Exchange(
+                    ref _lastVideoAliveTick,
+                    0);
+                _snapshotVerificationAttempts = 0;
+                InvalidateSnapshotRequest();
                 _bufferingCount = 0;
                 _firstDisplayedFrameReported = false;
                 lock (_evidenceLock)
@@ -672,6 +765,7 @@ namespace MultiQuest_Management
 
             try
             {
+                InvalidateSnapshotRequest();
                 StopHealthDetector();
                 StopStatisticsSampler();
 
@@ -796,6 +890,7 @@ namespace MultiQuest_Management
                 {
                     TouchVideoAlive();
                 }
+                RequestAutomaticOutputSnapshot();
             }
             catch (ObjectDisposedException)
             {
@@ -837,52 +932,272 @@ namespace MultiQuest_Management
         }
 
         private void CaptureOutputSnapshot(
-            int generation)
+            int generation,
+            bool automatic)
         {
+            ExpireSnapshotRequestIfNeeded();
+
             if (generation != PlayerSessionGeneration ||
-                string.IsNullOrWhiteSpace(
-                    _snapshotDirectory))
+                !IsPlaying ||
+                _voutCount <= 0)
             {
                 return;
             }
-            _lastSnapshotAttemptUtc = DateTime.UtcNow;
-            _snapshotStatus = "Requested";
 
-            Directory.CreateDirectory(
-                _snapshotDirectory);
-            string safeId =
-                string.Concat(
-                    Agent.DeviceId
-                        .Where(char.IsLetterOrDigit));
-            string path =
-                Path.Combine(
-                    _snapshotDirectory,
-                    $"session-{generation}-{safeId}.png");
-            if (File.Exists(path))
-                File.Delete(path);
-            if (!MediaPlayer.TakeSnapshot(
-                    0,
-                    path,
-                    0,
-                    0))
+            if (System.Threading.Interlocked.Increment(
+                    ref _snapshotVerificationAttempts) > 6)
+            {
+                return;
+            }
+
+            VlcMediaPlayer player =
+                MediaPlayer;
+            SnapshotRequest request;
+            try
+            {
+                bool temporary =
+                    string.IsNullOrWhiteSpace(
+                        _snapshotDirectory);
+                string directory =
+                    temporary
+                        ? Path.Combine(
+                            Path.GetTempPath(),
+                            "MultiQuest-VideoVerification")
+                        : _snapshotDirectory!;
+                Directory.CreateDirectory(directory);
+                string safeId =
+                    string.Concat(
+                        Agent.DeviceId
+                            .Where(char.IsLetterOrDigit));
+                string path =
+                    Path.Combine(
+                        directory,
+                        temporary
+                            ? $"session-{generation}-{safeId}-" +
+                              $"{Guid.NewGuid():N}.png"
+                            : $"session-{generation}-{safeId}.png");
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                }
+
+                lock (_snapshotRequestLock)
+                {
+                    if (_activeSnapshotRequest != null ||
+                        _disposed ||
+                        generation != PlayerSessionGeneration ||
+                        !ReferenceEquals(player, MediaPlayer))
+                    {
+                        return;
+                    }
+
+                    request =
+                        new SnapshotRequest(
+                            ++_snapshotRequestSequence,
+                            player,
+                            generation,
+                            path,
+                            temporary,
+                            automatic,
+                            OutputSnapshotCount,
+                            DateTime.UtcNow);
+                    _activeSnapshotRequest = request;
+                }
+            }
+            catch (Exception ex)
             {
                 _snapshotStatus = "Rejected";
+                System.Diagnostics.Trace.WriteLine(
+                    $"[RtspTileSnapshot] setup failed: " +
+                    $"{ex.GetType().Name}: {ex.Message}");
+                return;
             }
-            else
+
+            _lastSnapshotAttemptUtc =
+                DateTime.UtcNow;
+            _snapshotStatus = "Requested";
+
+            try
             {
-                _snapshotStatus = "Accepted";
+                if (!request.Player.TakeSnapshot(
+                        0,
+                        request.Path,
+                        0,
+                        0))
+                {
+                    RetireSnapshotRequest(
+                        request,
+                        "Rejected");
+                }
+                else
+                {
+                    _snapshotStatus = "Accepted";
+                    _ = CompleteSnapshotRequestAsync(
+                        request);
+                }
+            }
+            catch (Exception ex)
+            {
+                RetireSnapshotRequest(
+                    request,
+                    "Rejected");
+                System.Diagnostics.Trace.WriteLine(
+                    $"[RtspTileSnapshot] request failed: " +
+                    $"{ex.GetType().Name}: {ex.Message}");
+            }
+        }
+
+        private async Task CompleteSnapshotRequestAsync(
+            SnapshotRequest request)
+        {
+            await Task.Delay(500);
+
+            if (_disposed ||
+                request.Generation != PlayerSessionGeneration ||
+                OutputSnapshotCount !=
+                    request.PreviousOutputCount ||
+                !RetireSnapshotRequest(
+                    request,
+                    request.Automatic
+                        ? "Retrying"
+                        : "TimedOut"))
+            {
+                return;
+            }
+
+            if (request.Automatic)
+            {
+                RequestAutomaticOutputSnapshot();
             }
         }
 
         public void CaptureOutputSnapshotForVerification()
         {
-            if (!string.IsNullOrWhiteSpace(
-                    _snapshotDirectory) &&
-                !_disposed &&
-                MediaPlayer.IsPlaying)
+            if (!_disposed)
             {
                 CaptureOutputSnapshot(
-                    PlayerSessionGeneration);
+                    PlayerSessionGeneration,
+                    automatic: false);
+            }
+        }
+
+        private void RequestAutomaticOutputSnapshot()
+        {
+            if (_disposed ||
+                OutputSnapshotCount > 0 ||
+                GetReadinessSnapshot().IsReady ||
+                _voutCount <= 0 ||
+                !IsPlaying)
+            {
+                return;
+            }
+
+            CaptureOutputSnapshot(
+                PlayerSessionGeneration,
+                automatic: true);
+        }
+
+        private bool IsTemporarySnapshotPath(
+            string path) =>
+            !string.IsNullOrWhiteSpace(path) &&
+            path.StartsWith(
+                Path.Combine(
+                    Path.GetTempPath(),
+                    "MultiQuest-VideoVerification"),
+                StringComparison.OrdinalIgnoreCase);
+
+        private bool RetireSnapshotRequest(
+            SnapshotRequest request,
+            string status)
+        {
+            bool owned;
+            lock (_snapshotRequestLock)
+            {
+                owned =
+                    ReferenceEquals(
+                        _activeSnapshotRequest,
+                        request);
+                if (owned)
+                {
+                    _activeSnapshotRequest = null;
+                }
+            }
+
+            if (!owned)
+            {
+                if (request.Temporary)
+                {
+                    TryDeleteSnapshot(request.Path);
+                }
+                return false;
+            }
+
+            _snapshotStatus = status;
+            if (request.Temporary)
+            {
+                TryDeleteSnapshot(request.Path);
+            }
+            return true;
+        }
+
+        private void InvalidateSnapshotRequest()
+        {
+            SnapshotRequest? request;
+            lock (_snapshotRequestLock)
+            {
+                request =
+                    _activeSnapshotRequest;
+                _activeSnapshotRequest = null;
+            }
+
+            if (request?.Temporary == true)
+            {
+                TryDeleteSnapshot(request.Path);
+            }
+        }
+
+        private void ExpireSnapshotRequestIfNeeded()
+        {
+            SnapshotRequest? request;
+            lock (_snapshotRequestLock)
+            {
+                request =
+                    _activeSnapshotRequest;
+                if (request == null ||
+                    DateTime.UtcNow -
+                        request.StartedAtUtc <
+                            TimeSpan
+                                .FromMilliseconds(500))
+                {
+                    return;
+                }
+
+                _activeSnapshotRequest = null;
+            }
+
+            _snapshotStatus = "TimedOut";
+            if (request.Temporary)
+            {
+                TryDeleteSnapshot(
+                    request.Path);
+            }
+        }
+
+        private static void TryDeleteSnapshot(
+            string path)
+        {
+            try
+            {
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                }
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
             }
         }
 
@@ -922,6 +1237,8 @@ namespace MultiQuest_Management
 
                 return;
             }
+
+            RequestAutomaticOutputSnapshot();
 
             if (elapsed >= FirstVideoSignalTimeoutSeconds &&
                 _voutCount <= 0 &&
@@ -1100,6 +1417,7 @@ namespace MultiQuest_Management
 
             StopStatisticsSampler();
             StopHealthDetector();
+            InvalidateSnapshotRequest();
 
             try { _qualityManager.UnregisterStream(StreamKey); } catch { }
             try { MediaPlayer.Stop(); } catch { }

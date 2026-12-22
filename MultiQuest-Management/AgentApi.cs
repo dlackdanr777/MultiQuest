@@ -326,6 +326,38 @@ namespace MultiQuest_Management
                 stage = AgentStatusRequestStage.Parsing;
                 using JsonDocument document =
                     JsonDocument.Parse(responseText);
+                if (AgentIdentity.IsValidDeviceId(
+                        expectedDeviceId) &&
+                    (
+                        document.RootElement.ValueKind !=
+                            JsonValueKind.Object ||
+                        !document.RootElement.TryGetProperty(
+                            "deviceId",
+                            out JsonElement identityElement) ||
+                        identityElement.ValueKind !=
+                            JsonValueKind.String ||
+                        !AgentIdentity.IsValidDeviceId(
+                            identityElement.GetString())
+                    ))
+                {
+                    return new AgentStatusResult
+                    {
+                        FailureKind =
+                            AgentStatusFailureKind
+                                .DeviceIdentityUnavailable,
+                        Stage = stage,
+                        StatusCode = response.StatusCode,
+                        ElapsedMilliseconds =
+                            stopwatch.Elapsed.TotalMilliseconds,
+                        StartedAtUtc = startedAt,
+                        CompletedAtUtc = DateTimeOffset.UtcNow,
+                        RawResponse = responseText,
+                        ErrorMessage =
+                            $"expected={expectedDeviceId} " +
+                            "but observed deviceId is unavailable",
+                        ExpectedDeviceId = expectedDeviceId
+                    };
+                }
                 if (document.RootElement.ValueKind !=
                     JsonValueKind.Object ||
                     !HasRecognizableStatusShape(
@@ -372,10 +404,31 @@ namespace MultiQuest_Management
                         ? null
                         : info.DeviceName.Trim();
 
-                if (!string.IsNullOrWhiteSpace(expectedDeviceId) &&
-                    AgentIdentity.IsValidDeviceId(
-                        expectedDeviceId) &&
-                    AgentIdentity.IsValidDeviceId(info.DeviceId) &&
+                if (AgentIdentity.IsValidDeviceId(expectedDeviceId) &&
+                    !AgentIdentity.IsValidDeviceId(info.DeviceId))
+                {
+                    return new AgentStatusResult
+                    {
+                        Status = info,
+                        FailureKind =
+                            AgentStatusFailureKind
+                                .DeviceIdentityUnavailable,
+                        Stage = stage,
+                        StatusCode = response.StatusCode,
+                        ElapsedMilliseconds =
+                            stopwatch.Elapsed.TotalMilliseconds,
+                        StartedAtUtc = startedAt,
+                        CompletedAtUtc = DateTimeOffset.UtcNow,
+                        RawResponse = responseText,
+                        ErrorMessage =
+                            $"expected={expectedDeviceId} " +
+                            "but observed deviceId is unavailable",
+                        ExpectedDeviceId = expectedDeviceId,
+                        ObservedDeviceId = info.DeviceId
+                    };
+                }
+
+                if (AgentIdentity.IsValidDeviceId(expectedDeviceId) &&
                     !string.Equals(
                         expectedDeviceId,
                         info.DeviceId,
@@ -590,7 +643,8 @@ namespace MultiQuest_Management
             string host,
             int port,
             string deviceName,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string expectedDeviceId = null)
         {
             if (string.IsNullOrWhiteSpace(deviceName))
                 return Task.FromResult(
@@ -606,21 +660,24 @@ namespace MultiQuest_Management
                     explicitClear = false
                 },
                 CommandTimeout,
-                cancellationToken);
+                cancellationToken,
+                expectedDeviceId);
         }
 
         public static async Task<bool> SetDeviceNameAsync(
             string host,
             int port,
             string deviceName,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string expectedDeviceId = null)
         {
             AgentCommandReply reply =
                 await SetDeviceNameDetailedAsync(
                     host,
                     port,
                     deviceName,
-                    cancellationToken)
+                    cancellationToken,
+                    expectedDeviceId)
                 .ConfigureAwait(false);
 
             return reply.IsAcceptedSuccess;
@@ -629,7 +686,8 @@ namespace MultiQuest_Management
         public static Task<AgentCommandReply> ClearDeviceNameDetailedAsync(
             string host,
             int port,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string expectedDeviceId = null)
         {
             return SendCommandAsync(
                 host,
@@ -641,19 +699,22 @@ namespace MultiQuest_Management
                     explicitClear = true
                 },
                 CommandTimeout,
-                cancellationToken);
+                cancellationToken,
+                expectedDeviceId);
         }
 
         public static async Task<bool> ClearDeviceNameAsync(
             string host,
             int port,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string expectedDeviceId = null)
         {
             AgentCommandReply reply =
                 await ClearDeviceNameDetailedAsync(
                         host,
                         port,
-                        cancellationToken)
+                        cancellationToken,
+                        expectedDeviceId)
                     .ConfigureAwait(false);
 
             return reply.IsAcceptedSuccess;
@@ -666,7 +727,8 @@ namespace MultiQuest_Management
             string activityName = "com.unity3d.player.UnityPlayerActivity",
             object extras = null,
             bool forceRestart = false,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string expectedDeviceId = null)
         {
             if (string.IsNullOrWhiteSpace(packageName))
                 return InvalidRequest("packageName is required");
@@ -690,7 +752,8 @@ namespace MultiQuest_Management
                     extras = extras ?? new { }
                 },
                 CommandTimeout,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                expectedDeviceId).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -708,7 +771,8 @@ namespace MultiQuest_Management
                 string activityName =
                     "com.unity3d.player.UnityPlayerActivity",
                 object extras = null,
-                CancellationToken cancellationToken = default)
+                CancellationToken cancellationToken = default,
+                string expectedDeviceId = null)
         {
             if (string.IsNullOrWhiteSpace(packageName))
             {
@@ -744,7 +808,8 @@ namespace MultiQuest_Management
                     extras = extras ?? new { }
                 },
                 FastLaunchCommandTimeout,
-                cancellationToken)
+                cancellationToken,
+                expectedDeviceId)
                 .ConfigureAwait(false);
         }
 
@@ -755,7 +820,8 @@ namespace MultiQuest_Management
             string activityName =
                 "com.unity3d.player.UnityPlayerActivity",
             object extras = null,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string expectedDeviceId = null)
         {
             AgentCommandReply reply =
                 await LaunchAppFastDetailedAsync(
@@ -764,7 +830,8 @@ namespace MultiQuest_Management
                     packageName,
                     activityName,
                     extras,
-                    cancellationToken)
+                    cancellationToken,
+                    expectedDeviceId)
                 .ConfigureAwait(false);
 
             return
@@ -779,7 +846,8 @@ namespace MultiQuest_Management
             string activityName = "com.unity3d.player.UnityPlayerActivity",
             object extras = null,
             bool forceRestart = false,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string expectedDeviceId = null)
         {
             AgentCommandReply reply = await LaunchAppDetailedAsync(
                 host,
@@ -788,7 +856,8 @@ namespace MultiQuest_Management
                 activityName,
                 extras,
                 forceRestart,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                expectedDeviceId).ConfigureAwait(false);
 
             return reply.IsAcceptedSuccess;
         }
@@ -801,7 +870,8 @@ namespace MultiQuest_Management
             object extras = null,
             bool forceRestart = false,
             TimeSpan? completionTimeout = null,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string expectedDeviceId = null)
         {
             AgentCommandReply reply = await LaunchAppDetailedAsync(
                 host,
@@ -810,7 +880,8 @@ namespace MultiQuest_Management
                 activityName,
                 extras,
                 forceRestart,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                expectedDeviceId).ConfigureAwait(false);
 
             return await WaitForAcceptedCommandAsync(
                 host,
@@ -825,7 +896,8 @@ namespace MultiQuest_Management
             int port,
             string packageName,
             bool goHome = false,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string expectedDeviceId = null)
         {
             if (string.IsNullOrWhiteSpace(packageName))
                 return InvalidRequest("packageName is required");
@@ -844,7 +916,8 @@ namespace MultiQuest_Management
                     goHomeDelayMs = 0
                 },
                 CommandTimeout,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                expectedDeviceId).ConfigureAwait(false);
         }
 
         public static async Task<bool> StopAppAsync(
@@ -852,14 +925,16 @@ namespace MultiQuest_Management
             int port,
             string packageName,
             bool goHome = false,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string expectedDeviceId = null)
         {
             AgentCommandReply reply = await StopAppDetailedAsync(
                 host,
                 port,
                 packageName,
                 goHome,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                expectedDeviceId).ConfigureAwait(false);
 
             return reply.IsAcceptedSuccess;
         }
@@ -867,7 +942,8 @@ namespace MultiQuest_Management
         public static Task<AgentCommandReply> RestartCaptureDetailedAsync(
             string host,
             int port = DefaultPort,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string expectedDeviceId = null)
         {
             return SendCommandAsync(
                 host,
@@ -875,18 +951,21 @@ namespace MultiQuest_Management
                 "/command/restartCapture",
                 new { },
                 CommandTimeout,
-                cancellationToken);
+                cancellationToken,
+                expectedDeviceId);
         }
 
         public static async Task<bool> RestartCaptureAsync(
             string host,
             int port = DefaultPort,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string expectedDeviceId = null)
         {
             AgentCommandReply reply = await RestartCaptureDetailedAsync(
                 host,
                 port,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                expectedDeviceId).ConfigureAwait(false);
 
             return reply.IsAcceptedSuccess;
         }
@@ -895,12 +974,14 @@ namespace MultiQuest_Management
             string host,
             int port = DefaultPort,
             TimeSpan? completionTimeout = null,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string expectedDeviceId = null)
         {
             AgentCommandReply reply = await RestartCaptureDetailedAsync(
                 host,
                 port,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                expectedDeviceId).ConfigureAwait(false);
 
             return await WaitForAcceptedCommandAsync(
                 host,
@@ -913,7 +994,8 @@ namespace MultiQuest_Management
         public static Task<AgentCommandReply> StartCaptureUiDetailedAsync(
             string host,
             int port = DefaultPort,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string expectedDeviceId = null)
         {
             return SendCommandAsync(
                 host,
@@ -921,18 +1003,21 @@ namespace MultiQuest_Management
                 "/command/startCaptureUi",
                 new { },
                 CommandTimeout,
-                cancellationToken);
+                cancellationToken,
+                expectedDeviceId);
         }
 
         public static async Task<bool> StartCaptureUiAsync(
             string host,
             int port = DefaultPort,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string expectedDeviceId = null)
         {
             AgentCommandReply reply = await StartCaptureUiDetailedAsync(
                 host,
                 port,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                expectedDeviceId).ConfigureAwait(false);
 
             return reply.IsAcceptedSuccess;
         }
@@ -941,12 +1026,14 @@ namespace MultiQuest_Management
             string host,
             int port = DefaultPort,
             TimeSpan? completionTimeout = null,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string expectedDeviceId = null)
         {
             AgentCommandReply reply = await StartCaptureUiDetailedAsync(
                 host,
                 port,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                expectedDeviceId).ConfigureAwait(false);
 
             return await WaitForAcceptedCommandAsync(
                 host,
@@ -959,7 +1046,8 @@ namespace MultiQuest_Management
         public static async Task<bool> GoHomeAsync(
             string host,
             int port = DefaultPort,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string expectedDeviceId = null)
         {
             AgentCommandReply reply = await SendCommandAsync(
                 host,
@@ -967,7 +1055,8 @@ namespace MultiQuest_Management
                 "/command/home",
                 new { },
                 CommandTimeout,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                expectedDeviceId).ConfigureAwait(false);
 
             return reply.IsAcceptedSuccess;
         }
@@ -982,7 +1071,8 @@ namespace MultiQuest_Management
                 string requestId = null,
                 int retryCount = 4,
                 int retryIntervalMs = 700,
-                CancellationToken cancellationToken = default)
+                CancellationToken cancellationToken = default,
+                string expectedDeviceId = null)
         {
             if (string.IsNullOrWhiteSpace(packageName) ||
                 string.IsNullOrWhiteSpace(command))
@@ -1030,7 +1120,8 @@ namespace MultiQuest_Management
                         "/command/appCommand",
                         requestBody,
                         AppCommandHttpTimeout,
-                        cancellationToken)
+                        cancellationToken,
+                        expectedDeviceId)
                     .ConfigureAwait(false);
 
                 System.Diagnostics.Debug.WriteLine(
@@ -1093,7 +1184,8 @@ namespace MultiQuest_Management
                 int retryCount = 4,
                 int retryIntervalMs = 700,
                 TimeSpan? completionTimeout = null,
-                CancellationToken cancellationToken = default)
+                CancellationToken cancellationToken = default,
+                string expectedDeviceId = null)
         {
             AgentCommandReply reply =
                 await SendReliableAppCommandDetailedAsync(
@@ -1105,7 +1197,8 @@ namespace MultiQuest_Management
                     requestId,
                     retryCount,
                     retryIntervalMs,
-                    cancellationToken)
+                    cancellationToken,
+                    expectedDeviceId)
                 .ConfigureAwait(false);
 
             return await WaitForAcceptedCommandAsync(
@@ -1123,7 +1216,8 @@ namespace MultiQuest_Management
             string packageName,
             string command,
             Dictionary<string, object> args = null,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string expectedDeviceId = null)
         {
             AgentCommandReply reply =
                 await SendReliableAppCommandDetailedAsync(
@@ -1134,7 +1228,8 @@ namespace MultiQuest_Management
                     args,
                     retryCount: 1,
                     retryIntervalMs: 700,
-                    cancellationToken: cancellationToken)
+                    cancellationToken: cancellationToken,
+                    expectedDeviceId: expectedDeviceId)
                 .ConfigureAwait(false);
 
             return reply.IsAcceptedSuccess;
@@ -1144,7 +1239,8 @@ namespace MultiQuest_Management
             string host,
             int port = DefaultPort,
             bool keepAwake = true,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string expectedDeviceId = null)
         {
             return SendCommandAsync(
                 host,
@@ -1152,20 +1248,23 @@ namespace MultiQuest_Management
                 "/command/wake",
                 new { keepAwake },
                 CommandTimeout,
-                cancellationToken);
+                cancellationToken,
+                expectedDeviceId);
         }
 
         public static async Task<bool> WakeScreenAsync(
             string host,
             int port = DefaultPort,
             bool keepAwake = true,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string expectedDeviceId = null)
         {
             AgentCommandReply reply = await WakeScreenDetailedAsync(
                 host,
                 port,
                 keepAwake,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                expectedDeviceId).ConfigureAwait(false);
 
             return reply.IsAcceptedSuccess;
         }
@@ -1175,13 +1274,15 @@ namespace MultiQuest_Management
             int port = DefaultPort,
             bool keepAwake = true,
             TimeSpan? completionTimeout = null,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string expectedDeviceId = null)
         {
             AgentCommandReply reply = await WakeScreenDetailedAsync(
                 host,
                 port,
                 keepAwake,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                expectedDeviceId).ConfigureAwait(false);
 
             return await WaitForAcceptedCommandAsync(
                 host,
@@ -1195,7 +1296,8 @@ namespace MultiQuest_Management
             string host,
             int port = DefaultPort,
             bool enabled = true,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string expectedDeviceId = null)
         {
             AgentCommandReply reply = await SendCommandAsync(
                 host,
@@ -1203,7 +1305,8 @@ namespace MultiQuest_Management
                 "/command/keepAwake",
                 new { enabled },
                 CommandTimeout,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                expectedDeviceId).ConfigureAwait(false);
 
             return reply.IsAcceptedSuccess;
         }
@@ -1211,7 +1314,8 @@ namespace MultiQuest_Management
         public static async Task<bool> ShowKeepAwakeAsync(
             string host,
             int port = DefaultPort,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string expectedDeviceId = null)
         {
             AgentCommandReply reply = await SendCommandAsync(
                 host,
@@ -1219,7 +1323,8 @@ namespace MultiQuest_Management
                 "/command/showKeepAwake",
                 new { },
                 CommandTimeout,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                expectedDeviceId).ConfigureAwait(false);
 
             return reply.IsAcceptedSuccess;
         }
@@ -1227,7 +1332,8 @@ namespace MultiQuest_Management
         public static async Task<bool> HideKeepAwakeAsync(
             string host,
             int port = DefaultPort,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string expectedDeviceId = null)
         {
             AgentCommandReply reply = await SendCommandAsync(
                 host,
@@ -1235,7 +1341,8 @@ namespace MultiQuest_Management
                 "/command/hideKeepAwake",
                 new { },
                 CommandTimeout,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                expectedDeviceId).ConfigureAwait(false);
 
             return reply.IsAcceptedSuccess;
         }
@@ -1245,7 +1352,8 @@ namespace MultiQuest_Management
             int port = DefaultPort,
             bool goHome = true,
             IEnumerable<string> fallbackPackages = null,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string expectedDeviceId = null)
         {
             AgentCommandReply reply = await SendCommandAsync(
                 host,
@@ -1267,7 +1375,8 @@ namespace MultiQuest_Management
                     }
                 },
                 StopAllTimeout,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                expectedDeviceId).ConfigureAwait(false);
 
             if (reply.IsAcceptedSuccess)
                 return true;
@@ -1293,12 +1402,14 @@ namespace MultiQuest_Management
                 host,
                 port,
                 packages,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                expectedDeviceId).ConfigureAwait(false);
 
             bool homeOk = !goHome || await GoHomeAsync(
                 host,
                 port,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                expectedDeviceId).ConfigureAwait(false);
 
             return stopsOk && homeOk;
         }
@@ -1317,7 +1428,8 @@ namespace MultiQuest_Management
                 int retryCount = 3,
                 int retryIntervalMs = 1_000,
                 int goHomeDelayMs = 0,
-                CancellationToken cancellationToken = default)
+                CancellationToken cancellationToken = default,
+                string expectedDeviceId = null)
         {
             var requestBody = new
             {
@@ -1343,7 +1455,8 @@ namespace MultiQuest_Management
                     "/command/stopAllStoryWing",
                     requestBody,
                     FastStopAllTimeout,
-                    cancellationToken)
+                    cancellationToken,
+                    expectedDeviceId)
                 .ConfigureAwait(false);
 
             if (
@@ -1362,7 +1475,8 @@ namespace MultiQuest_Management
                 _ = RetryStopAllInBackgroundAsync(
                     host,
                     port,
-                    requestBody);
+                    requestBody,
+                    expectedDeviceId);
             }
 
             return reply;
@@ -1371,7 +1485,8 @@ namespace MultiQuest_Management
         private static async Task RetryStopAllInBackgroundAsync(
             string host,
             int port,
-            object requestBody)
+            object requestBody,
+            string expectedDeviceId)
         {
             try
             {
@@ -1386,7 +1501,8 @@ namespace MultiQuest_Management
                         "/command/stopAllStoryWing",
                         requestBody,
                         FastStopAllTimeout,
-                        CancellationToken.None)
+                        CancellationToken.None,
+                        expectedDeviceId)
                     .ConfigureAwait(false);
 
                 System.Diagnostics.Debug.WriteLine(
@@ -1416,7 +1532,8 @@ namespace MultiQuest_Management
             int retryCount = 3,
             int retryIntervalMs = 1_000,
             int goHomeDelayMs = 0,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string expectedDeviceId = null)
         {
             AgentCommandReply reply =
                 await StopAllStoryWingFastDetailedAsync(
@@ -1426,7 +1543,8 @@ namespace MultiQuest_Management
                     retryCount,
                     retryIntervalMs,
                     goHomeDelayMs,
-                    cancellationToken)
+                    cancellationToken,
+                    expectedDeviceId)
                 .ConfigureAwait(false);
 
             return
@@ -1739,7 +1857,8 @@ namespace MultiQuest_Management
             string host,
             int port,
             IReadOnlyCollection<string> packages,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            string expectedDeviceId)
         {
             using var gate = new SemaphoreSlim(4, 4);
 
@@ -1753,7 +1872,9 @@ namespace MultiQuest_Management
                         port,
                         packageName,
                         goHome: false,
-                        cancellationToken: cancellationToken).ConfigureAwait(false);
+                        cancellationToken: cancellationToken,
+                        expectedDeviceId: expectedDeviceId)
+                        .ConfigureAwait(false);
                 }
                 finally
                 {
@@ -1771,14 +1892,119 @@ namespace MultiQuest_Management
             string path,
             object body,
             TimeSpan timeout,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            string expectedDeviceId = null)
         {
+            if (!AgentIdentity.IsValidDeviceId(expectedDeviceId))
+            {
+                return new AgentCommandReply
+                {
+                    Ok = false,
+                    Accepted = false,
+                    Completed = false,
+                    Retryable = false,
+                    Error = "expected_device_id_required",
+                    Message =
+                        "등록된 기기의 고유 ID 없이 상태 변경 명령을 " +
+                        "보낼 수 없습니다."
+                };
+            }
+
+            if (!path.StartsWith(
+                    "/command/",
+                    StringComparison.Ordinal))
+            {
+                return InvalidRequest(
+                    "Invalid state-changing command path");
+            }
+
+            path =
+                $"/command/target/" +
+                $"{Uri.EscapeDataString(expectedDeviceId)}" +
+                path["/command".Length..];
+
             if (!TryBuildUri(host, port, path, out Uri uri))
                 return InvalidRequest("Invalid host or port");
+
+            AgentStatusResult identity =
+                await GetStatusDetailedAsync(
+                    host,
+                    port,
+                    TimeSpan.FromSeconds(1),
+                    expectedDeviceId,
+                    cancellationToken,
+                    managerConnectionEvidence: true)
+                .ConfigureAwait(false);
+            if (cancellationToken.IsCancellationRequested)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            if (!identity.IsSuccess ||
+                !string.Equals(
+                    identity.ObservedDeviceId,
+                    expectedDeviceId,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                bool isIdentityMismatch =
+                    identity.FailureKind ==
+                        AgentStatusFailureKind
+                            .DeviceIdentityMismatch;
+                return new AgentCommandReply
+                {
+                    Ok = false,
+                    Accepted = false,
+                    Completed = false,
+                    Retryable =
+                        !isIdentityMismatch &&
+                        identity.FailureKind !=
+                            AgentStatusFailureKind
+                                .UnsupportedResponseFormat &&
+                        identity.FailureKind !=
+                            AgentStatusFailureKind
+                                .RequestCancelled,
+                    Error =
+                        isIdentityMismatch
+                            ? "device_identity_mismatch"
+                            : identity.FailureKind ==
+                                AgentStatusFailureKind
+                                    .DeviceIdentityUnavailable
+                                ? "device_identity_unavailable"
+                                : "identity_check_failed",
+                    Message =
+                        identity.ErrorMessage ??
+                        "대상 기기 식별을 확인하지 못했습니다.",
+                    RawResponse = identity.RawResponse
+                };
+            }
+            if (!identity.Status
+                    .ReportedFields
+                    .Contains(
+                        "commandTargetValidationSupported",
+                        StringComparer.OrdinalIgnoreCase) ||
+                !identity.Status
+                    .CommandTargetValidationSupported)
+            {
+                return new AgentCommandReply
+                {
+                    Ok = false,
+                    Accepted = false,
+                    Completed = false,
+                    Retryable = false,
+                    Error =
+                        "command_target_guard_unsupported",
+                    Message =
+                        "대상 기기 보호 기능이 없는 Agent에는 " +
+                        "상태 변경 명령을 보내지 않습니다."
+                };
+            }
 
             using var timeoutCts =
                 CreateTimeoutToken(cancellationToken, timeout);
             using var request = new HttpRequestMessage(HttpMethod.Post, uri);
+            request.Headers.TryAddWithoutValidation(
+                "X-MultiQuest-Expected-DeviceId",
+                expectedDeviceId);
 
             string json = JsonSerializer.Serialize(body ?? new { }, JsonOptions);
             request.Content = new StringContent(

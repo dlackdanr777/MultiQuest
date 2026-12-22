@@ -536,11 +536,12 @@ public static class ConnectionDiagnosticPolicy
                     automaticRecoveryAllowed: false,
                     canReconnect: true,
                     icon: "⚠"),
-            AgentStatusFailureKind.DeviceIdentityMismatch =>
+            AgentStatusFailureKind.DeviceIdentityMismatch or
+                AgentStatusFailureKind.DeviceIdentityUnavailable =>
                 Create(
                     "MQ-ID-001",
                     "기기 등록 확인 필요",
-                    "등록된 기기와 다른 기기 ID가 응답했습니다.\n기기 등록 정보를 확인해 주세요.",
+                    "등록된 기기의 고유 ID를 확인하지 못했습니다.\n기기 등록 정보를 확인해 주세요.",
                     "해당 주소의 기기 등록 정보를 확인해 주세요.",
                     input,
                     failures,

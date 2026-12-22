@@ -42,17 +42,22 @@ public static class VideoReadinessPolicy
             !input.IsFrozen &&
             input.DecodedVideoBlocks > 0 &&
             input.DisplayedPictures > 0;
+        bool decodedVideoOutput =
+            input.IsPlaying &&
+            !input.IsFrozen &&
+            input.VoutCount > 0 &&
+            input.DecodedVideoBlocks > 0;
         bool playbackProgress =
             input.IsPlaying &&
             !input.IsFrozen &&
             input.VoutCount > 0 &&
-            input.DemuxReadBytes > 0 &&
-            input.TimeChangedCount >= 2;
+            input.TimeChangedCount >= 1;
         bool verifiedSamples =
             input.IsPlaying &&
             !input.IsFrozen &&
+            input.VoutCount > 0 &&
             input.SnapshotSupported &&
-            input.OutputSnapshotCount >= 2;
+            input.OutputSnapshotCount >= 1;
 
         if (nativeFrames)
         {
@@ -60,6 +65,13 @@ public static class VideoReadinessPolicy
                 input,
                 true,
                 "NativeDecodedAndDisplayed");
+        }
+        if (decodedVideoOutput)
+        {
+            return Create(
+                input,
+                true,
+                "DecodedWithVideoOutput");
         }
         if (playbackProgress)
         {

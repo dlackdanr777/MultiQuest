@@ -85,6 +85,7 @@ public sealed class AgentSimulationState
     public bool KeepAliveEnabled { get; set; } = true;
     public bool CpuWakeLockHeld { get; set; }
     public bool WifiLockHeld { get; set; }
+    public bool CommandTargetValidationSupported { get; set; } = true;
     public CaptureRecoveryStatus CaptureRecovery { get; set; } = new();
     public object AutoCapturePause { get; set; } = new { enabled = false };
     public object AppLaunchGuard { get; set; } = new { blocked = false };

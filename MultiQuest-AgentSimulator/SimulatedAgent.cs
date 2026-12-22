@@ -19,6 +19,7 @@ public sealed class SimulatedAgent : IAsyncDisposable
     private Task? _acceptTask;
     private long _requestSequence;
     private long _managerEvidenceRequestSequence;
+    private long _executedCommandSequence;
     private long _nextOperation;
 
     internal SimulatedAgent(
@@ -43,6 +44,11 @@ public sealed class SimulatedAgent : IAsyncDisposable
     public long RequestCount => Interlocked.Read(ref _requestSequence);
     public long ManagerEvidenceRequestCount =>
         Interlocked.Read(ref _managerEvidenceRequestSequence);
+    public long ExecutedCommandCount =>
+        Interlocked.Read(ref _executedCommandSequence);
+    public string DeviceIdAfterNextStatus { get; set; } = string.Empty;
+    public bool BoundCommandRoutesSupported { get; set; } = true;
+    public bool DisableBoundCommandRoutesAfterNextStatus { get; set; }
 
     public Task StartAsync(CancellationToken cancellationToken = default) =>
         MoveToAsync(Host, Port, cancellationToken);
@@ -357,6 +363,7 @@ public sealed class SimulatedAgent : IAsyncDisposable
         if (request.Method is "GET" or "HEAD" &&
             request.Path is "/" or "/status")
         {
+            string json;
             lock (_lock)
             {
                 if (State.StreamState == "RUNNING" &&
@@ -368,8 +375,20 @@ public sealed class SimulatedAgent : IAsyncDisposable
                 }
                 State.DeviceUptimeMs =
                     (long)DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                json = State.ToJson();
+                if (!string.IsNullOrWhiteSpace(
+                        DeviceIdAfterNextStatus))
+                {
+                    State.DeviceId = DeviceIdAfterNextStatus;
+                    DeviceIdAfterNextStatus = string.Empty;
+                }
+                if (DisableBoundCommandRoutesAfterNextStatus)
+                {
+                    BoundCommandRoutesSupported = false;
+                    DisableBoundCommandRoutesAfterNextStatus = false;
+                }
             }
-            return (200, "application/json", State.ToJson());
+            return (200, "application/json", json);
         }
 
         if (request.Method == "GET" && request.Path == "/health")
@@ -398,12 +417,88 @@ public sealed class SimulatedAgent : IAsyncDisposable
         if (request.Method == "POST" &&
             request.Path.StartsWith("/command/", StringComparison.Ordinal))
         {
-            if (!KnownCommandPaths.Contains(request.Path))
+            string commandPath = request.Path;
+            const string boundPrefix = "/command/target/";
+            string? boundDeviceId = null;
+            if (commandPath.StartsWith(
+                    boundPrefix,
+                    StringComparison.Ordinal))
+            {
+                if (!BoundCommandRoutesSupported)
+                {
+                    return (404, "application/json",
+                        "{\"ok\":false,\"error\":\"unknown_command\"}");
+                }
+                string remainder =
+                    commandPath[boundPrefix.Length..];
+                int separator =
+                    remainder.IndexOf('/');
+                if (separator <= 0 ||
+                    separator >= remainder.Length - 1)
+                {
+                    return (404, "application/json",
+                        "{\"ok\":false,\"error\":\"unknown_command\"}");
+                }
+
+                boundDeviceId =
+                    remainder[..separator];
+                commandPath =
+                    "/command/" +
+                    remainder[(separator + 1)..];
+            }
+
+            if (!KnownCommandPaths.Contains(commandPath))
             {
                 return (404, "application/json",
                     "{\"ok\":false,\"error\":\"unknown_command\"}");
             }
-            return await HandleCommandAsync(request, cancellationToken);
+            if (request.Headers.TryGetValue(
+                    "X-MultiQuest-Expected-DeviceId",
+                    out string? expectedDeviceId) &&
+                (
+                    !string.Equals(
+                        expectedDeviceId,
+                        State.DeviceId,
+                        StringComparison.OrdinalIgnoreCase) ||
+                    boundDeviceId != null &&
+                    !string.Equals(
+                        boundDeviceId,
+                        expectedDeviceId,
+                        StringComparison.OrdinalIgnoreCase)
+                ))
+            {
+                return (409, "application/json",
+                    JsonSerializer.Serialize(
+                        new
+                        {
+                            ok = false,
+                            error = "device_identity_mismatch",
+                            expected = expectedDeviceId,
+                            observed = State.DeviceId
+                        },
+                        SimulatorJson.Options));
+            }
+            if (boundDeviceId != null &&
+                !request.Headers.ContainsKey(
+                    "X-MultiQuest-Expected-DeviceId"))
+            {
+                return (409, "application/json",
+                    "{\"ok\":false," +
+                    "\"error\":\"device_identity_mismatch\"}");
+            }
+            Interlocked.Increment(
+                ref _executedCommandSequence);
+            return await HandleCommandAsync(
+                commandPath == request.Path
+                    ? request
+                    : new HttpRequest
+                    {
+                        Method = request.Method,
+                        Path = commandPath,
+                        Headers = request.Headers,
+                        Body = request.Body
+                    },
+                cancellationToken);
         }
 
         return (404, "application/json",

@@ -449,16 +449,23 @@ namespace MultiQuest_Management
                 _mainWindow.BeginAgentStatusRequest();
 
             QuestAgentInfo status = null;
+            AgentStatusResult statusResult = null;
 
             try
             {
-                status = await AgentApi.GetStatusFastAsync(
+                statusResult =
+                    await AgentApi.GetStatusDetailedAsync(
                     queriedHost,
                     port,
+                    TimeSpan.FromSeconds(2),
+                    CurrentDevice.AgentDeviceId,
                     _lifetimeCts.Token,
                     managerConnectionEvidence:
                         AgentIdentity.IsValidDeviceId(
                             CurrentDevice.AgentDeviceId));
+                status = statusResult.IsSuccess
+                    ? statusResult.Status
+                    : null;
             }
             catch (OperationCanceledException)
                 when (_lifetimeCts.IsCancellationRequested ||
@@ -475,9 +482,55 @@ namespace MultiQuest_Management
             if (IsClosingOrClosed)
                 return;
 
+            if (statusResult?.FailureKind ==
+                AgentStatusFailureKind
+                    .DeviceIdentityMismatch ||
+                statusResult?.FailureKind ==
+                    AgentStatusFailureKind
+                        .DeviceIdentityUnavailable)
+            {
+                CurrentDevice.LastAgentStatusSequence =
+                    sequence;
+                if (statusResult.FailureKind ==
+                    AgentStatusFailureKind
+                        .DeviceIdentityMismatch)
+                {
+                    CurrentDevice.IdentityPendingMessage = null;
+                    CurrentDevice.IdentityConflictMessage =
+                        $"기대 DeviceId " +
+                        $"{statusResult.ExpectedDeviceId}와 다른 기기 " +
+                        $"{statusResult.ObservedDeviceId}가 " +
+                        $"{queriedHost}에서 응답했습니다.";
+                }
+                else
+                {
+                    CurrentDevice.IdentityPendingMessage =
+                        $"주소 {queriedHost}의 기기 고유 ID를 " +
+                        "확인할 수 없습니다.";
+                }
+                await StopMirrorAsync();
+                return;
+            }
+
             if (status != null)
             {
                 bool urlChanged = false;
+                bool identityApplied = false;
+                bool addressUnavailable =
+                    status.ManagementNetworkAvailable ==
+                        false ||
+                    !string.IsNullOrWhiteSpace(
+                        status.ManagementIpv4) &&
+                    !string.IsNullOrWhiteSpace(
+                        status.RtspUrl) &&
+                    AgentRtspEndpointPolicy.TryParse(
+                        status.RtspUrl,
+                        out string rtspHost,
+                        out _) &&
+                    !string.Equals(
+                        status.ManagementIpv4,
+                        rtspHost,
+                        StringComparison.OrdinalIgnoreCase);
 
                 try
                 {
@@ -499,9 +552,11 @@ namespace MultiQuest_Management
                             {
                                 return;
                             }
+                            identityApplied = true;
 
                             if (!string.IsNullOrWhiteSpace(
                                     status.RtspUrl) &&
+                                !addressUnavailable &&
                                 AgentRtspEndpointPolicy.TryParse(
                                     status.RtspUrl,
                                     out _,
@@ -521,6 +576,7 @@ namespace MultiQuest_Management
 
                             if (!string.IsNullOrWhiteSpace(
                                     status.RtspUrl) &&
+                                !addressUnavailable &&
                                 AgentRtspEndpointPolicy.TryParse(
                                     status.RtspUrl,
                                     out _,
@@ -573,6 +629,12 @@ namespace MultiQuest_Management
 
                 if (IsClosingOrClosed)
                     return;
+
+                if (!identityApplied || addressUnavailable)
+                {
+                    await StopMirrorAsync();
+                    return;
+                }
 
                 if (urlChanged &&
                     string.Equals(
@@ -684,6 +746,31 @@ namespace MultiQuest_Management
                 return;
             }
 
+            string expectedDeviceId =
+                CurrentDevice.AgentDeviceId;
+            string expectedHost =
+                CurrentDevice.AgentHost ?? string.Empty;
+            int expectedPort =
+                CurrentDevice.AgentStatusPort > 0
+                    ? CurrentDevice.AgentStatusPort
+                    : 18080;
+            long? expectedNetworkRevision =
+                CurrentDevice.LastAgentStatus?
+                    .ManagementNetworkRevision;
+
+            if (!IsRtspStartTargetCurrent(
+                    expectedDeviceId,
+                    expectedHost,
+                    expectedPort,
+                    currentUrl,
+                    expectedNetworkRevision))
+            {
+                Debug.WriteLine(
+                    "[DeviceWindow] Start skipped: target identity " +
+                    "or network session changed");
+                return;
+            }
+
             if (!forceRestart &&
                 string.Equals(
                     _lastPlayedUrl,
@@ -722,12 +809,30 @@ namespace MultiQuest_Management
             if (IsClosingOrClosed)
                 return;
 
+            if (!IsRtspStartTargetCurrent(
+                    expectedDeviceId,
+                    expectedHost,
+                    expectedPort,
+                    currentUrl,
+                    expectedNetworkRevision))
+            {
+                return;
+            }
+
             try
             {
                 await Dispatcher.InvokeAsync(() =>
                 {
-                    if (IsClosingOrClosed)
+                    if (IsClosingOrClosed ||
+                        !IsRtspStartTargetCurrent(
+                            expectedDeviceId,
+                            expectedHost,
+                            expectedPort,
+                            currentUrl,
+                            expectedNetworkRevision))
+                    {
                         return;
+                    }
 
                     try
                     {
@@ -857,6 +962,17 @@ namespace MultiQuest_Management
             CancelRunningDebounce();
 
             _pendingRunningUrl = url;
+            string expectedDeviceId =
+                CurrentDevice.AgentDeviceId;
+            string expectedHost =
+                CurrentDevice.AgentHost ?? string.Empty;
+            int expectedPort =
+                CurrentDevice.AgentStatusPort > 0
+                    ? CurrentDevice.AgentStatusPort
+                    : 18080;
+            long? expectedNetworkRevision =
+                CurrentDevice.LastAgentStatus?
+                    .ManagementNetworkRevision;
 
             var cts =
                 CancellationTokenSource.CreateLinkedTokenSource(
@@ -869,7 +985,11 @@ namespace MultiQuest_Management
             _ = RunRunningDebounceAsync(
                 cts,
                 url,
-                reason);
+                reason,
+                expectedDeviceId,
+                expectedHost,
+                expectedPort,
+                expectedNetworkRevision);
 
             Debug.WriteLine(
                 $"[DeviceWindow] RUNNING 디바운스 시작. " +
@@ -879,7 +999,11 @@ namespace MultiQuest_Management
         private async Task RunRunningDebounceAsync(
             CancellationTokenSource cts,
             string url,
-            string reason)
+            string reason,
+            string expectedDeviceId,
+            string expectedHost,
+            int expectedPort,
+            long? expectedNetworkRevision)
         {
             try
             {
@@ -917,7 +1041,13 @@ namespace MultiQuest_Management
                     !string.Equals(
                         _pendingRunningUrl,
                         url,
-                        StringComparison.OrdinalIgnoreCase))
+                        StringComparison.OrdinalIgnoreCase) ||
+                    !IsRtspStartTargetCurrent(
+                        expectedDeviceId,
+                        expectedHost,
+                        expectedPort,
+                        url,
+                        expectedNetworkRevision))
                 {
                     Debug.WriteLine(
                         $"[DeviceWindow] RunningDebounce cancelled. " +
@@ -970,6 +1100,49 @@ namespace MultiQuest_Management
             catch
             {
             }
+        }
+
+        private bool IsRtspStartTargetCurrent(
+            string expectedDeviceId,
+            string expectedHost,
+            int expectedPort,
+            string expectedRtspUrl,
+            long? expectedNetworkRevision)
+        {
+            if (IsClosingOrClosed ||
+                CurrentDevice == null ||
+                CurrentDevice.HasIdentityNotice ||
+                !string.Equals(
+                    CurrentDevice.StreamState,
+                    "RUNNING",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            int currentPort =
+                CurrentDevice.AgentStatusPort > 0
+                    ? CurrentDevice.AgentStatusPort
+                    : 18080;
+
+            return AgentIdentity.IsValidDeviceId(
+                       expectedDeviceId) &&
+                string.Equals(
+                    expectedDeviceId,
+                    CurrentDevice.AgentDeviceId,
+                    StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(
+                    expectedHost,
+                    CurrentDevice.AgentHost ?? string.Empty,
+                    StringComparison.OrdinalIgnoreCase) &&
+                expectedPort == currentPort &&
+                string.Equals(
+                    expectedRtspUrl,
+                    CurrentDevice.RtspUrl,
+                    StringComparison.OrdinalIgnoreCase) &&
+                expectedNetworkRevision ==
+                    CurrentDevice.LastAgentStatus?
+                        .ManagementNetworkRevision;
         }
 
         private bool IsInStartupNoiseWindow()
@@ -1159,6 +1332,7 @@ namespace MultiQuest_Management
             }
 
             CancelRetry();
+            CancelRunningDebounce();
 
             MediaPlayer player = MediaPlayer;
             Media media = _media;

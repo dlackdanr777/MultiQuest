@@ -11,6 +11,7 @@ namespace MultiQuest_Management
         public string Name { get; set; }
         public string Host { get; set; }
         public int Port { get; set; } = 18080;
+        public string DeviceId { get; set; }
     }
 
     public sealed class FleetDeviceResult
@@ -103,7 +104,8 @@ namespace MultiQuest_Management
                         device.Host,
                         device.Port,
                         goHome,
-                        cancellationToken: cancellationToken)
+                        cancellationToken: cancellationToken,
+                        expectedDeviceId: device.DeviceId)
                         .ConfigureAwait(false);
 
                     return new FleetDeviceResult
@@ -146,7 +148,8 @@ namespace MultiQuest_Management
                             device.Port,
                             keepAwake: true,
                             completionTimeout: TimeSpan.FromSeconds(5),
-                            cancellationToken: cancellationToken)
+                            cancellationToken: cancellationToken,
+                            expectedDeviceId: device.DeviceId)
                             .ConfigureAwait(false);
 
                     // 이미 interactive인 경우 operationId 없이 즉시 완료될 수 있습니다.
@@ -156,7 +159,8 @@ namespace MultiQuest_Management
                             device.Host,
                             device.Port,
                             keepAwake: true,
-                            cancellationToken: cancellationToken)
+                            cancellationToken: cancellationToken,
+                            expectedDeviceId: device.DeviceId)
                             .ConfigureAwait(false);
 
                         if (!accepted)
@@ -199,7 +203,8 @@ namespace MultiQuest_Management
                         extras,
                         forceRestart,
                         completionTimeout: TimeSpan.FromSeconds(15),
-                        cancellationToken: cancellationToken)
+                        cancellationToken: cancellationToken,
+                        expectedDeviceId: device.DeviceId)
                         .ConfigureAwait(false);
                 }
                 finally
@@ -231,7 +236,8 @@ namespace MultiQuest_Management
                             device.Host,
                             device.Port,
                             completionTimeout: TimeSpan.FromSeconds(45),
-                            cancellationToken: cancellationToken)
+                            cancellationToken: cancellationToken,
+                            expectedDeviceId: device.DeviceId)
                             .ConfigureAwait(false);
                 }
                 finally

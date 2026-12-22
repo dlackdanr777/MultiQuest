@@ -1712,7 +1712,8 @@ static async Task<bool> VerifyProductConnectionsAsync(
                 await AgentApi.RestartCaptureDetailedAsync(
                     "127.0.0.1",
                     instance.HttpHostPort,
-                    cancellationToken);
+                    cancellationToken,
+                    instance.DeviceId);
             AddScenario(
                 report,
                 $"{instance.AvdName} 동시 미러링 전 최종 복구",
@@ -1937,7 +1938,8 @@ static async Task<bool> VerifyEmulatorRestartAsync(
             "127.0.0.1",
             instance.HttpHostPort,
             testName,
-            cancellationToken);
+            cancellationToken,
+            instance.DeviceId);
     if (!rename.IsAcceptedSuccess)
         return false;
 
@@ -1990,7 +1992,8 @@ static async Task VerifyRtspAsync(
         await AgentApi.RestartCaptureDetailedAsync(
             "127.0.0.1",
             instance.HttpHostPort,
-            cancellationToken);
+            cancellationToken,
+            instance.DeviceId);
     AddScenario(
         report,
         $"{instance.AvdName} 미러링 재시작 명령",
@@ -2081,7 +2084,8 @@ static async Task VerifyRtspAsync(
             await AgentApi.RestartCaptureDetailedAsync(
                 "127.0.0.1",
                 instance.HttpHostPort,
-                cancellationToken);
+                cancellationToken,
+                instance.DeviceId);
         if (!cycleRestart.IsAcceptedSuccess)
         {
             AddScenario(
@@ -3059,19 +3063,34 @@ static int CountManagerDecodedStreams(
                 return !string.IsNullOrWhiteSpace(id) &&
                     expectedDeviceIds.Contains(id) &&
                     device.TryGetProperty(
-                        "IsPlaying",
-                        out JsonElement playing) &&
-                    playing.GetBoolean() &&
-                    device.TryGetProperty(
                         "IsFrozen",
                         out JsonElement frozen) &&
                     !frozen.GetBoolean() &&
-                    device.TryGetProperty(
-                        "OutputSnapshotCount",
-                        out JsonElement snapshots) &&
-                    snapshots.TryGetInt32(
-                        out int snapshotCount) &&
-                    snapshotCount >= 2 &&
+                    (
+                        device.TryGetProperty(
+                            "HasVideoOutputEvidence",
+                            out JsonElement outputEvidence) &&
+                        outputEvidence.GetBoolean() &&
+                        device.TryGetProperty(
+                            "VideoEvidenceAgeMs",
+                            out JsonElement evidenceAge) &&
+                        evidenceAge.TryGetDouble(
+                            out double evidenceAgeMs) &&
+                        evidenceAgeMs <= 3_000 ||
+                        !device.TryGetProperty(
+                            "HasVideoOutputEvidence",
+                            out _) &&
+                        device.TryGetProperty(
+                            "IsPlaying",
+                            out JsonElement playing) &&
+                        playing.GetBoolean() &&
+                        device.TryGetProperty(
+                            "OutputSnapshotCount",
+                            out JsonElement snapshots) &&
+                        snapshots.TryGetInt32(
+                            out int snapshotCount) &&
+                        snapshotCount >= 2
+                    ) &&
                     device.TryGetProperty(
                         "VideoViewConnected",
                         out JsonElement connected) &&

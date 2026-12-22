@@ -120,8 +120,8 @@ internal static class Program
                 "10 필수 상태 정보 누락",
                 () => DiagnosticNetworkFaultAsync(
                     NetworkFault.MissingRequiredFields,
-                    AgentStatusFailureKind.UnsupportedResponseFormat,
-                    "MQ-AGENT-003"));
+                    AgentStatusFailureKind.DeviceIdentityUnavailable,
+                    "MQ-ID-001"));
             await Scenario(
                 "11 이전 요청 늦은 응답",
                 DiagnosticLateResponseAsync);
@@ -354,7 +354,8 @@ internal static class Program
             await AgentApi.SetDeviceNameDetailedAsync(
                 agent.Host,
                 agent.Port,
-                "통합 테스트 Quest");
+                "통합 테스트 Quest",
+                expectedDeviceId: agent.State.DeviceId);
         Require(nameReply.IsAcceptedSuccess, nameReply.RawResponse);
         QuestAgentInfo? changed =
             await AgentApi.GetStatusAsync(agent.Host, agent.Port);
@@ -363,7 +364,8 @@ internal static class Program
         AgentCommandReply clear =
             await AgentApi.ClearDeviceNameDetailedAsync(
                 agent.Host,
-                agent.Port);
+                agent.Port,
+                expectedDeviceId: agent.State.DeviceId);
         Require(clear.IsAcceptedSuccess, clear.RawResponse);
         Require(agent.State.DeviceNameExplicitlyCleared, "명시적 초기화 플래그 없음");
 
@@ -378,7 +380,8 @@ internal static class Program
         AgentCommandReply capture =
             await AgentApi.RestartCaptureDetailedAsync(
                 agent.Host,
-                agent.Port);
+                agent.Port,
+                expectedDeviceId: agent.State.DeviceId);
         Require(capture.IsAcceptedSuccess, capture.RawResponse);
         Require(agent.State.StreamGeneration > 1, "generation 갱신 실패");
     }
@@ -420,7 +423,8 @@ internal static class Program
                     {
                         Name = agent.State.DeviceName,
                         Host = agent.Host,
-                        Port = agent.Port
+                        Port = agent.Port,
+                        DeviceId = agent.State.DeviceId
                     }),
                 "com.StoryWing.Integration");
         Require(
@@ -485,6 +489,18 @@ internal static class Program
     private static async Task IdentityCollisionAsync()
     {
         await using AgentSimulatorFleet fleet = await StartFleetAsync(2);
+        long executedBefore =
+            fleet.Agents[0].ExecutedCommandCount;
+        AgentCommandReply unguarded =
+            await AgentApi.LaunchAppDetailedAsync(
+                fleet.Agents[0].Host,
+                fleet.Agents[0].Port,
+                "com.StoryWing.Unguarded");
+        Require(
+            unguarded.Error == "expected_device_id_required" &&
+            fleet.Agents[0].ExecutedCommandCount == executedBefore,
+            "등록 DeviceId 없는 상태 변경 명령이 차단되지 않았습니다.");
+
         fleet.Agents[1].State.DeviceId = fleet.Agents[0].State.DeviceId;
         AgentIdentityMatch duplicate = AgentIdentity.FindMatch(
             new[]
@@ -502,6 +518,64 @@ internal static class Program
         Require(
             !AgentIdentity.IsValidDeviceId(fleet.Agents[1].State.DeviceId),
             "무효 ID가 허용되었습니다.");
+
+        const string expectedDeviceId = "AAAAAAAAAAAAAAAA";
+        await using AgentSimulatorFleet replacementFleet =
+            await StartFleetAsync(1);
+        SimulatedAgent replacement = replacementFleet.Agents[0];
+        replacement.State.DeviceId = expectedDeviceId;
+        replacement.DeviceIdAfterNextStatus = "BBBBBBBBBBBBBBBB";
+
+        AgentCommandReply blocked =
+            await AgentApi.StopAllStoryWingFastDetailedAsync(
+                replacement.Host,
+                replacement.Port,
+                expectedDeviceId: expectedDeviceId);
+        Require(
+            blocked.Error == "device_identity_mismatch",
+            $"명령 직전 기기 교체가 차단되지 않았습니다. error={blocked.Error}");
+        Require(
+            replacement.ExecutedCommandCount == 0,
+            "잘못된 DeviceId로 상태 변경 명령이 Agent에서 실행되었습니다.");
+
+        replacement.State.DeviceId = expectedDeviceId;
+        replacement.DeviceIdAfterNextStatus = string.Empty;
+        replacement.SetFault(
+            NetworkFault.MissingRequiredFields);
+        long commandsBeforeMissingIdentity =
+            replacement.ExecutedCommandCount;
+        AgentCommandReply unavailableIdentity =
+            await AgentApi.StopAllStoryWingFastDetailedAsync(
+                replacement.Host,
+                replacement.Port,
+                expectedDeviceId: expectedDeviceId);
+        replacement.SetFault(NetworkFault.None);
+        Require(
+            unavailableIdentity.Error ==
+                "device_identity_unavailable" &&
+            replacement.ExecutedCommandCount ==
+                commandsBeforeMissingIdentity,
+            "누락 DeviceId 응답에 상태 변경 명령이 전송되었습니다.");
+
+        await using AgentSimulatorFleet legacyReplacementFleet =
+            await StartFleetAsync(1);
+        SimulatedAgent legacyReplacement =
+            legacyReplacementFleet.Agents[0];
+        legacyReplacement.State.DeviceId = expectedDeviceId;
+        legacyReplacement.DeviceIdAfterNextStatus =
+            "BBBBBBBBBBBBBBBB";
+        legacyReplacement
+            .DisableBoundCommandRoutesAfterNextStatus = true;
+
+        AgentCommandReply legacyBlocked =
+            await AgentApi.StopAllStoryWingFastDetailedAsync(
+                legacyReplacement.Host,
+                legacyReplacement.Port,
+                expectedDeviceId: expectedDeviceId);
+        Require(
+            !legacyBlocked.IsAcceptedSuccess &&
+            legacyReplacement.ExecutedCommandCount == 0,
+            "사전 확인 후 교체된 구버전 Agent가 명령을 실행했습니다.");
     }
 
     private static async Task MirrorStateTransitionsAsync()
@@ -568,7 +642,8 @@ internal static class Program
             await AgentApi.LaunchAppDetailedAsync(
                 agent.Host,
                 agent.Port,
-                "com.StoryWing.Test");
+                "com.StoryWing.Test",
+                expectedDeviceId: agent.State.DeviceId);
         Require(accepted.IsAcceptedSuccess, accepted.RawResponse);
 
         agent.Fault.FailCommandsAfterAcceptance = true;
@@ -576,7 +651,8 @@ internal static class Program
             await AgentApi.LaunchAppDetailedAsync(
                 agent.Host,
                 agent.Port,
-                "com.StoryWing.Fail");
+                "com.StoryWing.Fail",
+                expectedDeviceId: agent.State.DeviceId);
         Require(failed.IsExplicitFailure, "실행 실패가 명시적으로 처리되지 않았습니다.");
         agent.Fault.FailCommandsAfterAcceptance = false;
 
@@ -585,7 +661,8 @@ internal static class Program
             await AgentApi.LaunchAppDetailedAsync(
                 agent.Host,
                 agent.Port,
-                "com.StoryWing.Lost");
+                "com.StoryWing.Lost",
+                expectedDeviceId: agent.State.DeviceId);
         agent.Fault.LoseCommandResponse = false;
         Require(lost.IsDeliveryUncertain, "응답 유실이 delivery uncertain으로 분류되지 않았습니다.");
         AgentOperationInfo? stored =
@@ -600,7 +677,8 @@ internal static class Program
             await AgentApi.LaunchAppDetailedAsync(
                 agent.Host,
                 agent.Port,
-                "com.StoryWing.Stale");
+                "com.StoryWing.Stale",
+                expectedDeviceId: agent.State.DeviceId);
         Require(
             staleCommand.IsAcceptedSuccess && !staleCommand.Completed,
             "이전 명령 응답의 접수 상태가 재현되지 않았습니다.");
@@ -610,12 +688,14 @@ internal static class Program
             await AgentApi.StopAppDetailedAsync(
                 agent.Host,
                 agent.Port,
-                "com.StoryWing.Stale");
+                "com.StoryWing.Stale",
+                expectedDeviceId: agent.State.DeviceId);
         AgentCommandReply launchedAfterStop =
             await AgentApi.LaunchAppDetailedAsync(
                 agent.Host,
                 agent.Port,
-                "com.StoryWing.Restart");
+                "com.StoryWing.Restart",
+                expectedDeviceId: agent.State.DeviceId);
         Require(
             stopped.IsAcceptedSuccess &&
             launchedAfterStop.IsAcceptedSuccess,
@@ -626,7 +706,8 @@ internal static class Program
                 AgentApi.LaunchAppDetailedAsync(
                     agent.Host,
                     agent.Port,
-                    "com.StoryWing.Repeat")));
+                    "com.StoryWing.Repeat",
+                    expectedDeviceId: agent.State.DeviceId)));
         Require(burst.All(reply => reply.IsAcceptedSuccess || reply.IsDeliveryUncertain),
             "연속 클릭 시 응답 분류 실패");
     }
@@ -1095,7 +1176,9 @@ internal static class Program
         AgentCommandReply wake =
             await AgentApi.WakeScreenDetailedAsync(
                 fleet.Agents[0].Host,
-                fleet.Agents[0].Port);
+                fleet.Agents[0].Port,
+                expectedDeviceId:
+                    fleet.Agents[0].State.DeviceId);
         Require(wake.IsAcceptedSuccess, "명시적 wake가 실패했습니다.");
         Require(
             fleet.Agents[0].State.Interactive &&
@@ -1143,7 +1226,8 @@ internal static class Program
         AgentCommandReply restart =
             await AgentApi.RestartCaptureDetailedAsync(
                 agent.Host,
-                agent.Port);
+                agent.Port,
+                expectedDeviceId: agent.State.DeviceId);
         Require(
             restart.IsAcceptedSuccess &&
             agent.State.CaptureServiceAlive,
@@ -1387,7 +1471,9 @@ internal static class Program
                     AgentCommandReply reply =
                         await AgentApi.RestartCaptureDetailedAsync(
                             agent.Host,
-                            agent.Port);
+                            agent.Port,
+                            expectedDeviceId:
+                                agent.State.DeviceId);
                     Require(reply.IsAcceptedSuccess, "복구 명령 실패");
                 }
                 finally

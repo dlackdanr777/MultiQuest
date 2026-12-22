@@ -16,6 +16,7 @@ public enum AgentStatusFailureKind
     InvalidJson,
     UnsupportedResponseFormat,
     DeviceIdentityMismatch,
+    DeviceIdentityUnavailable,
     InvalidEndpoint,
     Other
 }

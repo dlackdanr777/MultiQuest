@@ -200,6 +200,10 @@ public static class IntegrationTestRuntime
         info.RtspPort = target.RtspPort;
         info.RtspUrl =
             $"rtsp://{target.RtspHost}:{target.RtspPort}{path}";
+        info.ManagementIpv4 =
+            target.RtspHost;
+        info.ManagementNetworkAvailable =
+            true;
     }
 
     private static bool IsTrue(string? value) =>

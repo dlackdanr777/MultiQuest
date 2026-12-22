@@ -45,7 +45,8 @@ internal static class Program
         ("영상 준비 복합 증거 정책", VideoReadinessEvidencePolicy),
         ("부분 검색 결과에서 정상 타일 유지", PartialSearchPreservesMissingTiles),
         ("잘못된 RTSP 주소 기존 송출 보호", InvalidRtspEndpointIsRejected),
-        ("등록 폴링만 관리자 연결 증거", RegisteredDiscoveryMarksManagerEvidence)
+        ("등록 폴링만 관리자 연결 증거", RegisteredDiscoveryMarksManagerEvidence),
+        ("IP 재사용 RTSP 복구 대상 격리", RtspRecoveryTargetIsSessionBound)
     ];
 
     private static async Task<int> Main()
@@ -142,6 +143,63 @@ internal static class Program
         return Task.CompletedTask;
     }
 
+    private static Task RtspRecoveryTargetIsSessionBound()
+    {
+        Require(
+            !AgentRtspRecoveryPolicy.IsTargetCurrent(
+                expectedDeviceId: "AAAAAAAAAAAAAAAA",
+                expectedHost: "192.168.10.5",
+                expectedPort: 18080,
+                expectedRtspUrl:
+                    "rtsp://192.168.10.5:8554/live/1",
+                expectedPlayerGeneration: 3,
+                expectedNetworkRevision: 7,
+                currentDeviceId: "BBBBBBBBBBBBBBBB",
+                currentHost: "192.168.10.5",
+                currentPort: 18080,
+                currentRtspUrl:
+                    "rtsp://192.168.10.5:8554/live/1",
+                currentPlayerGeneration: 3,
+                currentNetworkRevision: 7),
+            "동일 IP 재사용 기기가 이전 복구 대상으로 인정됐습니다.");
+        Require(
+            !AgentRtspRecoveryPolicy.IsTargetCurrent(
+                expectedDeviceId: "AAAAAAAAAAAAAAAA",
+                expectedHost: "192.168.10.5",
+                expectedPort: 18080,
+                expectedRtspUrl:
+                    "rtsp://192.168.10.5:8554/live/1",
+                expectedPlayerGeneration: 3,
+                expectedNetworkRevision: 7,
+                currentDeviceId: "AAAAAAAAAAAAAAAA",
+                currentHost: "192.168.10.9",
+                currentPort: 18080,
+                currentRtspUrl:
+                    "rtsp://192.168.10.9:8554/live/2",
+                currentPlayerGeneration: 4,
+                currentNetworkRevision: 8),
+            "네트워크/송출 세션 변경 뒤 이전 콜백이 유효로 인정됐습니다.");
+        Require(
+            !AgentRtspRecoveryPolicy.IsTargetCurrent(
+                expectedDeviceId: "AAAAAAAAAAAAAAAA",
+                expectedHost: "192.168.10.5",
+                expectedPort: 18080,
+                expectedRtspUrl:
+                    "rtsp://192.168.10.5:8554/live/1",
+                expectedPlayerGeneration: 3,
+                expectedNetworkRevision: 7,
+                currentDeviceId: "AAAAAAAAAAAAAAAA",
+                currentHost: "192.168.10.5",
+                currentPort: 18080,
+                currentRtspUrl:
+                    "rtsp://192.168.10.5:8554/live/1",
+                currentPlayerGeneration: 3,
+                currentNetworkRevision: 8),
+            "동일 주소의 새 네트워크 세션에 이전 복구가 유효로 " +
+            "인정됐습니다.");
+        return Task.CompletedTask;
+    }
+
     private static Task SameIpDeviceViewModelsRemainDistinct()
     {
         var first = new Device
@@ -218,6 +276,37 @@ internal static class Program
                     EvidenceSessionGeneration: 2)).IsReady,
             "native decoded/displayed 통계 증거는 성공이어야 합니다.");
         Require(
+            VideoReadinessPolicy.Evaluate(
+                new VideoReadinessInput(
+                    IsPlaying: true,
+                    IsFrozen: false,
+                    VoutCount: 1,
+                    DecodedVideoBlocks: 2,
+                    DisplayedPictures: 0,
+                    DemuxReadBytes: 1024,
+                    TimeChangedCount: 0,
+                    SnapshotSupported: false,
+                    OutputSnapshotCount: 0,
+                    CurrentSessionGeneration: 2,
+                    EvidenceSessionGeneration: 2)).IsReady,
+            "displayed 통계 미지원 시 디코드+Vout 복합 증거는 " +
+            "성공이어야 합니다.");
+        Require(
+            !VideoReadinessPolicy.Evaluate(
+                new VideoReadinessInput(
+                    IsPlaying: true,
+                    IsFrozen: false,
+                    VoutCount: 0,
+                    DecodedVideoBlocks: 2,
+                    DisplayedPictures: 0,
+                    DemuxReadBytes: 1024,
+                    TimeChangedCount: 0,
+                    SnapshotSupported: false,
+                    OutputSnapshotCount: 0,
+                    CurrentSessionGeneration: 2,
+                    EvidenceSessionGeneration: 2)).IsReady,
+            "출력 장치 없는 decoded 통계는 성공이어야 하지 않습니다.");
+        Require(
             !VideoReadinessPolicy.Evaluate(
                 new VideoReadinessInput(
                     IsPlaying: false,
@@ -255,13 +344,14 @@ internal static class Program
                     VoutCount: 1,
                     DecodedVideoBlocks: 0,
                     DisplayedPictures: 0,
-                    DemuxReadBytes: 2048,
-                    TimeChangedCount: 2,
+                    DemuxReadBytes: 0,
+                    TimeChangedCount: 1,
                     SnapshotSupported: false,
                     OutputSnapshotCount: 0,
                     CurrentSessionGeneration: 3,
                     EvidenceSessionGeneration: 3)).IsReady,
-            "native 통계 미지원 시 demux+Vout+진행 복합 증거는 성공이어야 합니다.");
+            "native 통계 미지원 시 Vout+첫 재생 진행 복합 증거는 " +
+            "성공이어야 합니다.");
         Require(
             !VideoReadinessPolicy.Evaluate(
                 new VideoReadinessInput(
@@ -288,10 +378,51 @@ internal static class Program
                     DemuxReadBytes: 0,
                     TimeChangedCount: 0,
                     SnapshotSupported: true,
-                    OutputSnapshotCount: 2,
+                    OutputSnapshotCount: 1,
                     CurrentSessionGeneration: 5,
                     EvidenceSessionGeneration: 5)).IsReady,
-            "두 회 이상의 동일 세션 출력 샘플은 테스트 검증 증거여야 합니다.");
+            "동일 세션의 출력 샘플과 Vout 복합 증거는 " +
+            "성공이어야 합니다.");
+        Require(
+            !VideoReadinessPolicy.Evaluate(
+                new VideoReadinessInput(
+                    IsPlaying: true,
+                    IsFrozen: false,
+                    VoutCount: 0,
+                    DecodedVideoBlocks: 0,
+                    DisplayedPictures: 0,
+                    DemuxReadBytes: 0,
+                    TimeChangedCount: 0,
+                    SnapshotSupported: true,
+                    OutputSnapshotCount: 1,
+                    CurrentSessionGeneration: 6,
+                    EvidenceSessionGeneration: 6)).IsReady,
+            "출력 샘플 없이 Vout이 없는 스냅샷 결과는 성공이어야 " +
+            "하지 않습니다.");
+
+        var staticReplayStatus =
+            new QuestAgentInfo
+            {
+                StreamState = "RUNNING",
+                ApiVersion = 7,
+                CaptureServiceAlive = true,
+                EncodedFrameCount = 1,
+                FrameAgeMs = 15_000,
+                StaticFrameReplayAgeMs = 500
+            };
+        staticReplayStatus.ReportedFields.UnionWith(
+            [
+                "streamState",
+                "captureServiceAlive",
+                "encodedFrameCount",
+                "frameAgeMs",
+                "staticFrameReplayAgeMs"
+            ]);
+        Require(
+            !MirroringReadinessPolicy.IsCaptureHealthy(
+                staticReplayStatus),
+            "RTSP IDR replay만으로 encoder 프레임 정체가 " +
+            "정상 캡처로 인정됐습니다.");
         return Task.CompletedTask;
     }
 
@@ -1074,6 +1205,11 @@ internal static class Program
                                 .LocalEndpoint).Port
                     })
                 .ToArray();
+            HashSet<string> expectedDeviceIds =
+                targets
+                    .Select(target => target.DeviceId)
+                    .ToHashSet(
+                        StringComparer.OrdinalIgnoreCase);
             var delivered =
                 new ConcurrentBag<QuestAgentInfo>();
 
@@ -1081,17 +1217,28 @@ internal static class Program
                 await AgentMdnsDiscovery
                     .DiscoverAutomaticallyAsync(
                         targets,
-                        mdnsTimeoutMs: 1,
+                        mdnsTimeoutMs: 0,
                         registeredProbeTimeoutMs: 2_000,
                         delivered.Add);
             await Task.WhenAll(servers)
                 .WaitAsync(TimeSpan.FromSeconds(5));
 
+            int registeredDiscovered =
+                discovered.Count(
+                    agent =>
+                        expectedDeviceIds.Contains(
+                            agent.DeviceId));
+            int registeredDelivered =
+                delivered.Count(
+                    agent =>
+                        expectedDeviceIds.Contains(
+                            agent.DeviceId));
             Require(
-                discovered.Count == deviceCount,
-                $"16대 기대에 대해 {discovered.Count}대만 발견됐습니다.");
+                registeredDiscovered == deviceCount,
+                $"16대 기대에 대해 {registeredDiscovered}대만 " +
+                "발견됐습니다.");
             Require(
-                delivered.Count == deviceCount,
+                registeredDelivered == deviceCount,
                 "검증된 응답이 UI 전달 경로에 누락됐습니다.");
             Require(
                 maximumRequests <= 8,
