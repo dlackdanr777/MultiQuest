@@ -178,8 +178,12 @@ public static class IntegrationTestRuntime
                     host,
                     StringComparison.OrdinalIgnoreCase) &&
                 candidate.Port == port);
-        if (target == null ||
-            string.IsNullOrWhiteSpace(target.RtspHost) ||
+        if (target == null)
+        {
+            return;
+        }
+        info.StatusPort = target.Port;
+        if (string.IsNullOrWhiteSpace(target.RtspHost) ||
             target.RtspPort <= 0)
         {
             return;

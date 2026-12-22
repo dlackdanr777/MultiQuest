@@ -41,7 +41,8 @@ internal static class Program
         ("등록 발견 중복 요청 병합", RegisteredDiscoveryMergesDuplicateTargets),
         ("16대 등록 발견 동시성 제한", SixteenRegisteredAgentsStayBounded)
         ,
-        ("동일 IP DeviceViewModel 참조 독립성", SameIpDeviceViewModelsRemainDistinct)
+        ("동일 IP DeviceViewModel 참조 독립성", SameIpDeviceViewModelsRemainDistinct),
+        ("영상 준비 복합 증거 정책", VideoReadinessEvidencePolicy)
     ];
 
     private static async Task<int> Main()
@@ -100,6 +101,131 @@ internal static class Program
             firstHash == first.GetHashCode() &&
             secondHash == second.GetHashCode(),
             "DeviceId 변경이 ViewModel 해시 키를 바꾸면 안 됩니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task VideoReadinessEvidencePolicy()
+    {
+        Require(
+            !VideoReadinessPolicy.Evaluate(
+                new VideoReadinessInput(
+                    IsPlaying: true,
+                    IsFrozen: false,
+                    VoutCount: 0,
+                    DecodedVideoBlocks: 0,
+                    DisplayedPictures: 0,
+                    DemuxReadBytes: 0,
+                    TimeChangedCount: 20,
+                    SnapshotSupported: false,
+                    OutputSnapshotCount: 0,
+                    CurrentSessionGeneration: 1,
+                    EvidenceSessionGeneration: 1)).IsReady,
+            "TimeChanged 단독 신호는 성공이어야 하지 않습니다.");
+        Require(
+            !VideoReadinessPolicy.Evaluate(
+                new VideoReadinessInput(
+                    IsPlaying: true,
+                    IsFrozen: false,
+                    VoutCount: 1,
+                    DecodedVideoBlocks: 0,
+                    DisplayedPictures: 0,
+                    DemuxReadBytes: 0,
+                    TimeChangedCount: 0,
+                    SnapshotSupported: false,
+                    OutputSnapshotCount: 0,
+                    CurrentSessionGeneration: 1,
+                    EvidenceSessionGeneration: 1)).IsReady,
+            "Vout 단독 신호는 성공이어야 하지 않습니다.");
+        Require(
+            VideoReadinessPolicy.Evaluate(
+                new VideoReadinessInput(
+                    IsPlaying: true,
+                    IsFrozen: false,
+                    VoutCount: 1,
+                    DecodedVideoBlocks: 2,
+                    DisplayedPictures: 2,
+                    DemuxReadBytes: 1024,
+                    TimeChangedCount: 2,
+                    SnapshotSupported: false,
+                    OutputSnapshotCount: 0,
+                    CurrentSessionGeneration: 2,
+                    EvidenceSessionGeneration: 2)).IsReady,
+            "native decoded/displayed 통계 증거는 성공이어야 합니다.");
+        Require(
+            !VideoReadinessPolicy.Evaluate(
+                new VideoReadinessInput(
+                    IsPlaying: false,
+                    IsFrozen: false,
+                    VoutCount: 1,
+                    DecodedVideoBlocks: 2,
+                    DisplayedPictures: 2,
+                    DemuxReadBytes: 1024,
+                    TimeChangedCount: 2,
+                    SnapshotSupported: false,
+                    OutputSnapshotCount: 0,
+                    CurrentSessionGeneration: 2,
+                    EvidenceSessionGeneration: 2)).IsReady,
+            "정지된 플레이어의 누적 native 통계는 성공이어야 하지 않습니다.");
+        Require(
+            !VideoReadinessPolicy.Evaluate(
+                new VideoReadinessInput(
+                    IsPlaying: true,
+                    IsFrozen: true,
+                    VoutCount: 1,
+                    DecodedVideoBlocks: 2,
+                    DisplayedPictures: 2,
+                    DemuxReadBytes: 1024,
+                    TimeChangedCount: 2,
+                    SnapshotSupported: false,
+                    OutputSnapshotCount: 0,
+                    CurrentSessionGeneration: 2,
+                    EvidenceSessionGeneration: 2)).IsReady,
+            "정지(frozen) 상태의 누적 native 통계는 성공이어야 하지 않습니다.");
+        Require(
+            VideoReadinessPolicy.Evaluate(
+                new VideoReadinessInput(
+                    IsPlaying: true,
+                    IsFrozen: false,
+                    VoutCount: 1,
+                    DecodedVideoBlocks: 0,
+                    DisplayedPictures: 0,
+                    DemuxReadBytes: 2048,
+                    TimeChangedCount: 2,
+                    SnapshotSupported: false,
+                    OutputSnapshotCount: 0,
+                    CurrentSessionGeneration: 3,
+                    EvidenceSessionGeneration: 3)).IsReady,
+            "native 통계 미지원 시 demux+Vout+진행 복합 증거는 성공이어야 합니다.");
+        Require(
+            !VideoReadinessPolicy.Evaluate(
+                new VideoReadinessInput(
+                    IsPlaying: true,
+                    IsFrozen: false,
+                    VoutCount: 1,
+                    DecodedVideoBlocks: 0,
+                    DisplayedPictures: 0,
+                    DemuxReadBytes: 2048,
+                    TimeChangedCount: 5,
+                    SnapshotSupported: true,
+                    OutputSnapshotCount: 5,
+                    CurrentSessionGeneration: 4,
+                    EvidenceSessionGeneration: 3)).IsReady,
+            "이전 세션 증거는 현재 세션 성공이어야 하지 않습니다.");
+        Require(
+            VideoReadinessPolicy.Evaluate(
+                new VideoReadinessInput(
+                    IsPlaying: true,
+                    IsFrozen: false,
+                    VoutCount: 1,
+                    DecodedVideoBlocks: 0,
+                    DisplayedPictures: 0,
+                    DemuxReadBytes: 0,
+                    TimeChangedCount: 0,
+                    SnapshotSupported: true,
+                    OutputSnapshotCount: 2,
+                    CurrentSessionGeneration: 5,
+                    EvidenceSessionGeneration: 5)).IsReady,
+            "두 회 이상의 동일 세션 출력 샘플은 테스트 검증 증거여야 합니다.");
         return Task.CompletedTask;
     }
 

@@ -46,6 +46,7 @@ namespace MultiQuest_Management
         private int _integrationActionStep;
         private bool _integrationActionRunning;
         private DateTime _lastIntegrationActionUtc;
+        private DateTime _lastIntegrationSnapshotUtc;
         private readonly List<string>
             _integrationActionResults = [];
         private readonly Dictionary<string, IntegrationVideoProbeWindow>
@@ -567,6 +568,21 @@ namespace MultiQuest_Management
             if (!IntegrationTestRuntime.IsEnabled)
                 return;
 
+            DateTime snapshotNow =
+                DateTime.UtcNow;
+            double dispatcherDelayMs =
+                _lastIntegrationSnapshotUtc ==
+                    DateTime.MinValue
+                    ? 0
+                    : Math.Max(
+                        0,
+                        (snapshotNow -
+                         _lastIntegrationSnapshotUtc)
+                            .TotalMilliseconds -
+                        1_000);
+            _lastIntegrationSnapshotUtc =
+                snapshotNow;
+
             await RunIntegrationProductTileActionsAsync();
 
             foreach (Device device in Devices)
@@ -703,7 +719,7 @@ namespace MultiQuest_Management
                     .ToArray();
             var snapshot = new
             {
-                CapturedAtUtc = DateTime.UtcNow,
+                CapturedAtUtc = snapshotNow,
                 Mode =
                     IntegrationTestRuntime.VideoMode,
                 ProductTileStage =
@@ -712,6 +728,25 @@ namespace MultiQuest_Management
                     deviceSnapshots.Count(
                         snapshot =>
                             snapshot.ProductTileCreated),
+                RtspLifetime =
+                    RtspTileViewModel
+                        .LifetimeMetrics,
+                ActiveTileCount =
+                    Devices.Count(
+                        device =>
+                            device.Rtsp != null),
+                ActiveTimerCount =
+                    Devices.Sum(
+                        device =>
+                            device.Rtsp?
+                                .ActiveTimerCount ??
+                            0),
+                ManagedHeapBytes =
+                    GC.GetTotalMemory(false),
+                DispatcherElapsedUtc =
+                    DateTime.UtcNow,
+                DispatcherDelayMs =
+                    dispatcherDelayMs,
                 Devices =
                     probeSnapshots.Length > 0
                         ? probeSnapshots
@@ -747,6 +782,9 @@ namespace MultiQuest_Management
         private async Task RunIntegrationProductTileActionsAsync()
         {
             if (!IntegrationTestRuntime.UsesProductTile ||
+                IntegrationTestRuntime
+                    .LoadInjectedTargets()
+                    .Count > 2 ||
                 !string.Equals(
                     IntegrationTestRuntime.ProductTileStage,
                     IntegrationTestRuntime
@@ -777,10 +815,28 @@ namespace MultiQuest_Management
             {
                 if (step < 10)
                 {
+                    int beforeSession =
+                        primary.Rtsp?
+                            .PlayerSessionGeneration ??
+                        0;
                     await RequestManualReconnectAsync(
                         primary);
+                    bool refreshSucceeded =
+                        primary.LastManualRecoveryState ==
+                            "PASSED" &&
+                        primary.Rtsp != null &&
+                        primary.Rtsp
+                            .GetReadinessSnapshot()
+                            .IsReady &&
+                        primary.Rtsp
+                            .PlayerSessionGeneration >
+                        beforeSession;
                     _integrationActionResults.Add(
-                        $"refresh:{step + 1}:completed");
+                        $"refresh:{step + 1}:" +
+                        $"{(refreshSucceeded ? "passed" : "failed")}:" +
+                        $"{primary.LastManualRecoveryDurationMs}ms:" +
+                        $"level={primary.LastManualRecoveryLevel}:" +
+                        $"{primary.LastManualRecoveryMessage}");
                 }
                 else if (step == 10)
                 {
@@ -812,19 +868,22 @@ namespace MultiQuest_Management
                     _integrationActionResults.Add(
                         "window:restore-resize");
                 }
-                else if (step == 14)
+                else if (step >= 14 &&
+                         step <= 33 &&
+                         step % 2 == 0)
                 {
                     OpenDeviceWindow(primary);
                     _integrationActionResults.Add(
-                        "device-window:open");
+                        $"device-window:open:{(step - 12) / 2}");
                 }
-                else if (step == 15)
+                else if (step >= 14 &&
+                         step <= 33)
                 {
                     _deviceWindow?.Close();
                     _integrationActionResults.Add(
-                        "device-window:close");
+                        $"device-window:close:{(step - 13) / 2}");
                 }
-                else if (step == 16)
+                else if (step == 34)
                 {
                     Width = 1600;
                     Height = 900;
@@ -1018,8 +1077,7 @@ namespace MultiQuest_Management
                             "--skip-frames",
                             IntegrationTestRuntime.IsEnabled
                                 ? "--verbose=2"
-                                : "--verbose=-1",
-                            "--no-stats"
+                                : "--verbose=-1"
                         };
                 (LibVLC LibVlc, RtspQualityManager Manager) components =
                     await Task.Run(() =>
@@ -1599,7 +1657,7 @@ namespace MultiQuest_Management
                             device.Rtsp?.IsFrozen == true ||
                             device.Rtsp?.IsProbablyStalled() == true,
                         PlayerHasDecodedFrame =
-                            device.Rtsp?.HasDecodedFrame == true,
+                            device.Rtsp?.HasVideoOutputEvidence == true,
                         ManualReconnectQueued = recoveryInProgress
                     });
             device.ApplyConnectionDiagnostic(diagnostic);
@@ -5784,6 +5842,40 @@ namespace MultiQuest_Management
                 device.Rtsp = null;
             }
 
+            if (IntegrationTestRuntime.IsEnabled)
+            {
+                try
+                {
+                    string lifetimeDirectory =
+                        Path.Combine(
+                            IntegrationTestRuntime.DataRoot,
+                            "Video");
+                    Directory.CreateDirectory(
+                        lifetimeDirectory);
+                    File.WriteAllText(
+                        Path.Combine(
+                            lifetimeDirectory,
+                            "rtsp-lifetime-final.json"),
+                        JsonSerializer.Serialize(
+                            RtspTileViewModel
+                                .LifetimeMetrics,
+                            new JsonSerializerOptions
+                            {
+                                WriteIndented = true
+                            }));
+                }
+                catch (IOException ex)
+                {
+                    Debug.WriteLine(
+                        $"[RtspLifetime] final write failed: {ex.Message}");
+                }
+                catch (UnauthorizedAccessException ex)
+                {
+                    Debug.WriteLine(
+                        $"[RtspLifetime] final write denied: {ex.Message}");
+                }
+            }
+
             try { _rtspQualityManager?.Dispose(); } catch { }
             try { _rtspLibVlc?.Dispose(); } catch { }
         }
@@ -5953,6 +6045,13 @@ namespace MultiQuest_Management
                 : GetHostOnly(device.Ip);
 
             if (string.IsNullOrWhiteSpace(host)) return;
+            if (IntegrationTestRuntime.UsesProductTile &&
+                !IntegrationTestRuntime.IsVideoTarget(
+                    host,
+                    device.AgentStatusPort))
+            {
+                return;
+            }
             string operationKey =
                 GetDeviceOperationKey(device);
 
@@ -6054,7 +6153,9 @@ namespace MultiQuest_Management
                 {
                     try
                     {
-                        newRtsp?.Start(activeStreams);
+                        newRtsp?.Start(
+                            activeStreams,
+                            forceRestart: true);
                     }
                     catch (Exception ex)
                     {
@@ -6083,6 +6184,13 @@ namespace MultiQuest_Management
                 : GetHostOnly(device.Ip);
 
             if (string.IsNullOrWhiteSpace(host)) return;
+            if (IntegrationTestRuntime.UsesProductTile &&
+                !IntegrationTestRuntime.IsVideoTarget(
+                    host,
+                    device.AgentStatusPort))
+            {
+                return;
+            }
             string operationKey =
                 GetDeviceOperationKey(device);
 
@@ -6171,7 +6279,12 @@ namespace MultiQuest_Management
                     }
 
                     int activeStreams = Math.Max(1, Devices.Count(d => d.Rtsp != null));
-                    try { newRtsp.Start(activeStreams); }
+                    try
+                    {
+                        newRtsp.Start(
+                            activeStreams,
+                            forceRestart: true);
+                    }
                     catch (Exception ex)
                     {
                         Debug.WriteLine($"[RTSP] ForceRecreate Start failed: {ex.Message}");
@@ -7083,6 +7196,11 @@ namespace MultiQuest_Management
             Device device)
         {
             ArgumentNullException.ThrowIfNull(device);
+            device.LastManualRecoveryState =
+                "REQUESTED";
+            device.LastManualRecoveryMessage =
+                string.Empty;
+            device.LastManualRecoveryDurationMs = 0;
 
             if (device.HasIdentityConflict)
             {
@@ -7195,6 +7313,17 @@ namespace MultiQuest_Management
                     _deviceRecoveryGate.Release();
 
                 stopwatch.Stop();
+                device.LastManualRecoveryDurationMs =
+                    stopwatch.ElapsedMilliseconds;
+                device.LastManualRecoveryState =
+                    result?.Success == true
+                        ? "PASSED"
+                        : "FAILED";
+                device.LastManualRecoveryMessage =
+                    result?.Message ??
+                    "복구 결과가 생성되지 않았습니다.";
+                device.LastManualRecoveryLevel =
+                    result?.Level ?? 0;
                 lock (_rtspHealthLock)
                 {
                     _deviceRecoveryInProgress.Remove(
@@ -7697,10 +7826,10 @@ namespace MultiQuest_Management
                 cancellationToken.ThrowIfCancellationRequested();
 
                 RtspTileViewModel player = device.Rtsp;
-                if (player != null &&
-                    player.IsPlaying &&
-                    player.HasDecodedFrame &&
-                    !player.IsFrozen)
+                RtspVideoReadiness readiness =
+                    player?.GetReadinessSnapshot() ??
+                    default;
+                if (readiness.IsReady)
                 {
                     return true;
                 }
@@ -8806,6 +8935,8 @@ namespace MultiQuest_Management
         private string _identityPendingMessage;
         private QuestAgentInfo? _lastAgentStatus;
         private bool _manualReconnectInProgress;
+        private string _lastManualRecoveryState = "NONE";
+        private string _lastManualRecoveryMessage = string.Empty;
         private readonly ConnectionDiagnosticState _connectionDiagnostic =
             new();
         internal long LastAgentStatusSequence;
@@ -8868,6 +8999,32 @@ namespace MultiQuest_Management
         public bool DiagnosticIsRecovering =>
             _connectionDiagnostic.IsRecovering ||
             _manualReconnectInProgress;
+        public string LastManualRecoveryState
+        {
+            get => _lastManualRecoveryState;
+            set
+            {
+                if (_lastManualRecoveryState != value)
+                {
+                    _lastManualRecoveryState = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+        public string LastManualRecoveryMessage
+        {
+            get => _lastManualRecoveryMessage;
+            set
+            {
+                if (_lastManualRecoveryMessage != value)
+                {
+                    _lastManualRecoveryMessage = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+        public long LastManualRecoveryDurationMs { get; set; }
+        public int LastManualRecoveryLevel { get; set; }
 
         public void SetManualReconnectInProgress(bool isInProgress)
         {

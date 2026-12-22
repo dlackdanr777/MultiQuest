@@ -483,6 +483,9 @@ static async Task<int> RunIntegrationAsync(string[] args)
             args,
             "--manager-duration-ms",
             120_000),
+        prepareLevel3: HasOption(
+            args,
+            "--prepare-level3"),
         cancellationToken: CancellationToken.None);
     return WriteAndReturn(
         report,
@@ -1038,6 +1041,7 @@ static async Task<int> RunQuickAsync(string[] args)
                 args,
                 "--manager-duration-ms",
                 120_000),
+            prepareLevel3: false,
             cancellationToken: CancellationToken.None);
         SaveState(state);
         bool finalCleanup =
@@ -1595,6 +1599,7 @@ static async Task<bool> VerifyProductConnectionsAsync(
     string videoMode,
     string productTileStage,
     int managerDurationMilliseconds,
+    bool prepareLevel3,
     CancellationToken cancellationToken)
 {
     string manifestPath = Path.Combine(
@@ -1744,6 +1749,94 @@ static async Task<bool> VerifyProductConnectionsAsync(
             ", ",
             simultaneous.Select(status =>
                 $"{MaskId(status.DeviceId)}:{status.StreamState}/{status.EncodedFrameCount}")));
+    if (prepareLevel3 &&
+        state.Instances.Count > 0)
+    {
+        EmulatorInstanceState level3Target =
+            state.Instances[0];
+        ProcessResult denied =
+            await EmulatorHost.RunAsync(
+                EmulatorHost.Adb,
+                $"-s {EmulatorHost.Quote(level3Target.Serial)} shell appops set " +
+                "tdg.MultiquestAgent PROJECT_MEDIA ignore",
+                timeout: TimeSpan.FromSeconds(20));
+        ProcessResult forced =
+            denied.ExitCode == 0 &&
+            !denied.TimedOut
+                ? await EmulatorHost.RunAsync(
+                    EmulatorHost.Adb,
+                    $"-s {EmulatorHost.Quote(level3Target.Serial)} shell am force-stop tdg.MultiquestAgent",
+                    timeout: TimeSpan.FromSeconds(20))
+                : new ProcessResult(
+                    -1,
+                    denied.Output,
+                    denied.TimedOut);
+        ProcessResult relaunched =
+            forced.ExitCode == 0 &&
+            !forced.TimedOut
+                ? await EmulatorHost.RunAsync(
+                    EmulatorHost.Adb,
+                    $"-s {EmulatorHost.Quote(level3Target.Serial)} shell am start -W -n " +
+                    "tdg.MultiquestAgent/tdg.oculuswirelessadb.MainActivity",
+                    timeout: TimeSpan.FromMinutes(1))
+                : new ProcessResult(
+                    -1,
+                    forced.Output,
+                    forced.TimedOut);
+        bool captureStopped =
+            relaunched.ExitCode == 0 &&
+            !relaunched.TimedOut;
+        bool observedStopped = false;
+        if (captureStopped)
+        {
+            Stopwatch wait =
+                Stopwatch.StartNew();
+            while (wait.Elapsed <
+                   TimeSpan.FromSeconds(10))
+            {
+                QuestAgentInfo? stoppedStatus =
+                    await AgentApi.GetStatusAsync(
+                        "127.0.0.1",
+                        level3Target.HttpHostPort,
+                        cancellationToken);
+                if (stoppedStatus != null &&
+                    !string.Equals(
+                        stoppedStatus.StreamState,
+                        "RUNNING",
+                        StringComparison
+                            .OrdinalIgnoreCase))
+                {
+                    observedStopped = true;
+                    break;
+                }
+                await Task.Delay(
+                    500,
+                    cancellationToken);
+            }
+        }
+        ProcessResult restored =
+            await EmulatorHost.RunAsync(
+                EmulatorHost.Adb,
+                $"-s {EmulatorHost.Quote(level3Target.Serial)} shell appops set " +
+                "tdg.MultiquestAgent PROJECT_MEDIA allow",
+                timeout: TimeSpan.FromSeconds(20));
+        bool permissionRestored =
+            restored.ExitCode == 0 &&
+            !restored.TimedOut;
+        AddScenario(
+            report,
+            $"{level3Target.AvdName} Level 3 장애 준비",
+            captureStopped &&
+            observedStopped &&
+            permissionRestored
+                ? "PASS"
+                : "FAIL",
+            captureStopped &&
+            observedStopped &&
+            permissionRestored
+                ? "권한 ignore→앱 재시작→비정상 확인→권한 allow 복원으로 Agent 재캡처 경로를 준비했습니다."
+                : $"deny={denied.Output.Trim()}, force={forced.Output.Trim()}, relaunch={relaunched.Output.Trim()}, restore={restored.Output.Trim()}, observedStopped={observedStopped}");
+    }
     await File.WriteAllTextAsync(
         manifestPath,
         JsonSerializer.Serialize(
@@ -1998,6 +2091,9 @@ static async Task VerifyRtspAsync(
                 $"cycle={cycle}, command={cycleRestart.Message}");
             return;
         }
+        await Task.Delay(
+            2_000,
+            cancellationToken);
 
         QuestAgentInfo? cycleStatus =
             await WaitForRunningCaptureAsync(
@@ -2402,7 +2498,7 @@ static async Task<(
                  dataRoot,
                  productTileStage,
                  expectedDeviceIds.Count,
-                 expectedVideoDeviceIds.Count)) &&
+                 expectedVideoDeviceIds)) &&
             (!requiresVideo ||
              !string.Equals(
                  videoMode,
@@ -2411,7 +2507,15 @@ static async Task<(
                  StringComparison.OrdinalIgnoreCase) ||
              decoderMode.StartsWith(
                  "Hardware",
-                 StringComparison.OrdinalIgnoreCase)),
+                 StringComparison.OrdinalIgnoreCase)) &&
+            (!requiresVideo ||
+             ValidateProductTileActions(
+                 dataRoot,
+                 expectedRegistered:
+                     expectedDeviceIds.Count,
+                 expectedVideo:
+                     expectedVideoDeviceIds
+                         .Count)),
             registered,
             decoded,
             decoderMode);
@@ -2437,7 +2541,7 @@ static bool ValidateManagerStage(
     string dataRoot,
     string productTileStage,
     int expectedRegistered,
-    int expectedVideo)
+    IReadOnlyCollection<string> expectedVideoDeviceIds)
 {
     if (File.Exists(
             Path.Combine(
@@ -2498,6 +2602,46 @@ static bool ValidateManagerStage(
                         out JsonElement visible) &&
                     visible.GetBoolean());
         }
+        if (expectedRegistered >
+            expectedVideoDeviceIds.Count)
+        {
+            JsonElement[] deviceArray =
+                devices.EnumerateArray().ToArray();
+            var expectedVideoIds =
+                expectedVideoDeviceIds.ToHashSet(
+                    StringComparer.OrdinalIgnoreCase);
+            int expectedVideoTiles =
+                deviceArray.Count(device =>
+                    TryReadVideoTargetId(
+                        device,
+                        out string deviceId) &&
+                    expectedVideoIds.Contains(
+                        deviceId) &&
+                    device.TryGetProperty(
+                        "ProductTileCreated",
+                        out JsonElement created) &&
+                    created.GetBoolean());
+            int unexpectedVideoTiles =
+                deviceArray.Count(device =>
+                    device.TryGetProperty(
+                        "ProductTileCreated",
+                        out JsonElement created) &&
+                    created.GetBoolean() &&
+                    (!TryReadVideoTargetId(
+                         device,
+                         out string deviceId) ||
+                     !expectedVideoIds.Contains(
+                         deviceId)));
+            return deviceArray.Count(device =>
+                       device.TryGetProperty(
+                           "DeviceTileCreated",
+                           out JsonElement created) &&
+                       created.GetBoolean()) ==
+                   expectedRegistered &&
+                expectedVideoTiles ==
+                    expectedVideoDeviceIds.Count &&
+                unexpectedVideoTiles == 0;
+        }
         return devices
             .EnumerateArray()
             .Count(device =>
@@ -2505,9 +2649,91 @@ static bool ValidateManagerStage(
                     "ProductTileCreated",
                     out JsonElement created) &&
                 created.GetBoolean()) ==
-            expectedVideo;
+            expectedVideoDeviceIds.Count;
     }
     catch (JsonException)
+    {
+        return false;
+    }
+}
+
+static bool TryReadVideoTargetId(
+    JsonElement device,
+    out string deviceId)
+{
+    deviceId = string.Empty;
+    return device.TryGetProperty(
+               "DeviceId",
+               out JsonElement id) &&
+        (deviceId = id.GetString() ??
+                    string.Empty).Length > 0;
+}
+
+static bool ValidateProductTileActions(
+    string dataRoot,
+    int expectedRegistered,
+    int expectedVideo)
+{
+    if (expectedRegistered > expectedVideo)
+        return true;
+    string path =
+        Path.Combine(
+            dataRoot,
+            "Video",
+            "product-tile-actions.json");
+    if (!File.Exists(path))
+        return false;
+    try
+    {
+        using JsonDocument document =
+            JsonDocument.Parse(
+                File.ReadAllText(path));
+        string[] actions =
+            document.RootElement
+                .GetProperty(
+                    "CompletedActions")
+                .EnumerateArray()
+                .Select(item =>
+                    item.GetString() ??
+                    string.Empty)
+                .ToArray();
+        int minimumRefreshes =
+            expectedRegistered ==
+            expectedVideo
+                ? 10
+                : 1;
+        return actions
+                .Count(action =>
+                    action.StartsWith(
+                        "refresh:",
+                        StringComparison
+                            .Ordinal) &&
+                    action.Contains(
+                        ":passed:",
+                        StringComparison
+                            .Ordinal))                             >= minimumRefreshes &&
+            actions.Contains(
+                "diagnostic:show") &&
+            actions.Contains(
+                "diagnostic:hide") &&
+            actions
+                .Count(action =>
+                    action.StartsWith(
+                        "device-window:open:",
+                        StringComparison.Ordinal)) >=
+                10 &&
+            actions
+                .Count(action =>
+                    action.StartsWith(
+                        "device-window:close:",
+                        StringComparison.Ordinal)) >=
+                10;
+    }
+    catch (JsonException)
+    {
+        return false;
+    }
+    catch (KeyNotFoundException)
     {
         return false;
     }
