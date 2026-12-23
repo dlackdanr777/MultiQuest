@@ -705,7 +705,9 @@ public static class AgentRtspRecoveryPolicy
         AgentRtspRecoveryTarget currentRecoveryTarget,
         string? currentStreamState,
         bool? managementNetworkAvailable,
-        string? managementIpv4)
+        string? managementIpv4,
+        bool statusCurrent = true,
+        bool manualStop = false)
     {
         ArgumentNullException.ThrowIfNull(expected);
         ArgumentNullException.ThrowIfNull(
@@ -721,12 +723,14 @@ public static class AgentRtspRecoveryPolicy
             IsTargetCurrent(
                 expected.RecoveryTarget,
                 currentRecoveryTarget) &&
+            statusCurrent &&
             IsStartAllowed(
                 currentStreamState,
                 managementNetworkAvailable,
                 managementIpv4,
                 currentRecoveryTarget.RtspUrl,
-                requireRunning: true);
+                requireRunning: true,
+                manualStop: manualStop);
     }
 
     public static bool IsTargetCurrent(
@@ -793,8 +797,14 @@ public static class AgentRtspRecoveryPolicy
         bool? managementNetworkAvailable,
         string? managementIpv4,
         string? rtspUrl,
-        bool requireRunning)
+        bool requireRunning,
+        bool manualStop = false)
     {
+        if (manualStop)
+        {
+            return false;
+        }
+
         string state =
             streamState?.Trim() ?? string.Empty;
         if (requireRunning &&

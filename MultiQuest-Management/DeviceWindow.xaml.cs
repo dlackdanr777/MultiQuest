@@ -1273,12 +1273,22 @@ namespace MultiQuest_Management
 
             QuestAgentInfo? status =
                 CurrentDevice.LastAgentStatus;
-            if (!AgentRtspRecoveryPolicy.IsStartAllowed(
-                    CurrentDevice.StreamState,
-                    status?.ManagementNetworkAvailable,
-                    status?.ManagementIpv4,
+            if (status == null ||
+                !RtspQualityProductionFeedPolicy
+                    .IsStatusEvidenceCurrent(
+                        status,
+                        CurrentDevice.ConnectionDiagnostic
+                            .Snapshot,
+                        DateTimeOffset.UtcNow) ||
+                !AgentRtspRecoveryPolicy.IsStartAllowed(
+                    status.StreamState,
+                    status.ManagementNetworkAvailable,
+                    status.ManagementIpv4,
                     CurrentDevice.RtspUrl,
-                    requireRunning: true))
+                    requireRunning: true,
+                    manualStop:
+                        ConnectionDiagnosticPolicy
+                            .IsManualStop(status)))
             {
                 return false;
             }

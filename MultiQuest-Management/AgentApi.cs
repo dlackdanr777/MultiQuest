@@ -391,6 +391,7 @@ namespace MultiQuest_Management
                         responseText);
                 }
 
+                info.ReceivedAtUtc = DateTimeOffset.UtcNow;
                 info.ReportedFields.UnionWith(
                     document.RootElement
                         .EnumerateObject()
@@ -944,7 +945,8 @@ namespace MultiQuest_Management
             int port = DefaultPort,
             CancellationToken cancellationToken = default,
             string expectedDeviceId = null,
-            bool allowManualStopResume = false)
+            bool allowManualStopResume = false,
+            CaptureIntentCommandContext? captureIntentContext = null)
         {
             object body = allowManualStopResume
                 ? new
@@ -961,7 +963,8 @@ namespace MultiQuest_Management
                 body,
                 CommandTimeout,
                 cancellationToken,
-                expectedDeviceId);
+                expectedDeviceId,
+                captureIntentContext);
         }
 
         public static async Task<bool> RestartCaptureAsync(
@@ -969,14 +972,16 @@ namespace MultiQuest_Management
             int port = DefaultPort,
             CancellationToken cancellationToken = default,
             string expectedDeviceId = null,
-            bool allowManualStopResume = false)
+            bool allowManualStopResume = false,
+            CaptureIntentCommandContext? captureIntentContext = null)
         {
             AgentCommandReply reply = await RestartCaptureDetailedAsync(
                 host,
                 port,
                 cancellationToken,
                 expectedDeviceId,
-                allowManualStopResume).ConfigureAwait(false);
+                allowManualStopResume,
+                captureIntentContext).ConfigureAwait(false);
 
             return reply.IsAcceptedSuccess;
         }
@@ -987,14 +992,16 @@ namespace MultiQuest_Management
             TimeSpan? completionTimeout = null,
             CancellationToken cancellationToken = default,
             string expectedDeviceId = null,
-            bool allowManualStopResume = false)
+            bool allowManualStopResume = false,
+            CaptureIntentCommandContext? captureIntentContext = null)
         {
             AgentCommandReply reply = await RestartCaptureDetailedAsync(
                 host,
                 port,
                 cancellationToken,
                 expectedDeviceId,
-                allowManualStopResume).ConfigureAwait(false);
+                allowManualStopResume,
+                captureIntentContext).ConfigureAwait(false);
 
             return await WaitForAcceptedCommandAsync(
                 host,
@@ -1008,7 +1015,8 @@ namespace MultiQuest_Management
             string host,
             int port = DefaultPort,
             CancellationToken cancellationToken = default,
-            string expectedDeviceId = null)
+            string expectedDeviceId = null,
+            CaptureIntentCommandContext? captureIntentContext = null)
         {
             return SendCommandAsync(
                 host,
@@ -1021,20 +1029,23 @@ namespace MultiQuest_Management
                 },
                 CommandTimeout,
                 cancellationToken,
-                expectedDeviceId);
+                expectedDeviceId,
+                captureIntentContext);
         }
 
         public static async Task<bool> StartCaptureUiAsync(
             string host,
             int port = DefaultPort,
             CancellationToken cancellationToken = default,
-            string expectedDeviceId = null)
+            string expectedDeviceId = null,
+            CaptureIntentCommandContext? captureIntentContext = null)
         {
             AgentCommandReply reply = await StartCaptureUiDetailedAsync(
                 host,
                 port,
                 cancellationToken,
-                expectedDeviceId).ConfigureAwait(false);
+                expectedDeviceId,
+                captureIntentContext).ConfigureAwait(false);
 
             return reply.IsAcceptedSuccess;
         }
@@ -1044,13 +1055,15 @@ namespace MultiQuest_Management
             int port = DefaultPort,
             TimeSpan? completionTimeout = null,
             CancellationToken cancellationToken = default,
-            string expectedDeviceId = null)
+            string expectedDeviceId = null,
+            CaptureIntentCommandContext? captureIntentContext = null)
         {
             AgentCommandReply reply = await StartCaptureUiDetailedAsync(
                 host,
                 port,
                 cancellationToken,
-                expectedDeviceId).ConfigureAwait(false);
+                expectedDeviceId,
+                captureIntentContext).ConfigureAwait(false);
 
             return await WaitForAcceptedCommandAsync(
                 host,
@@ -1910,7 +1923,8 @@ namespace MultiQuest_Management
             object body,
             TimeSpan timeout,
             CancellationToken cancellationToken,
-            string expectedDeviceId = null)
+            string expectedDeviceId = null,
+            CaptureIntentCommandContext? captureIntentContext = null)
         {
             if (!AgentIdentity.IsValidDeviceId(expectedDeviceId))
             {
@@ -2024,12 +2038,40 @@ namespace MultiQuest_Management
                 expectedDeviceId);
 
             string json = JsonSerializer.Serialize(body ?? new { }, JsonOptions);
-            json =
-                CaptureIntentContract
-                    .AttachExpectedIntent(
+            if (CaptureIntentContract
+                    .RequiresExpectedIntent(
                         path,
-                        json,
-                        identity.Status.AutoCapturePause);
+                        json) &&
+                !CaptureIntentContract.TryRead(
+                    identity.Status.AutoCapturePause,
+                    out _))
+            {
+                return new AgentCommandReply
+                {
+                    Ok = false,
+                    Accepted = false,
+                    Completed = false,
+                    Retryable = false,
+                    Error =
+                        "capture_intent_guard_unsupported",
+                    Message =
+                        "현재 Agent 상태에서 수동 STOP 재개 계약을 " +
+                        "검증할 수 없어 명령을 보내지 않습니다."
+                };
+            }
+
+            json =
+                captureIntentContext == null
+                    ? CaptureIntentContract
+                        .AttachExpectedIntent(
+                            path,
+                            json,
+                            identity.Status.AutoCapturePause)
+                    : CaptureIntentContract
+                        .AttachExpectedIntent(
+                            path,
+                            json,
+                            captureIntentContext);
             request.Content = new StringContent(
                 json,
                 Encoding.UTF8,

@@ -119,7 +119,11 @@ public sealed class AgentSimulationState
     public long KeepAliveSampleAgeMs { get; set; }
     public bool CommandTargetValidationSupported { get; set; } = true;
     public CaptureRecoveryStatus CaptureRecovery { get; set; } = new();
-    public object AutoCapturePause { get; set; } = new { enabled = false };
+    public SimulatedCapturePauseStatus AutoCapturePause
+    {
+        get;
+        set;
+    } = new();
     public object AppLaunchGuard { get; set; } = new { blocked = false };
     public object LastApp { get; set; } = new { packageName = "" };
     public SimulatedOperation LatestOperation { get; set; } = new();
@@ -136,6 +140,18 @@ public sealed class AgentSimulationState
             this,
             SimulatorJson.Options);
     }
+}
+
+public sealed class SimulatedCapturePauseStatus
+{
+    public bool Paused { get; set; }
+    public bool Indefinite { get; set; }
+    public string Reason { get; set; } = string.Empty;
+    public string CaptureIntentSessionId { get; set; } =
+        string.Empty;
+    public long CaptureIntentRevision { get; set; }
+    public long PauseUntilMs { get; set; }
+    public long RemainingMs { get; set; }
 }
 
 public sealed class CaptureRecoveryStatus
@@ -173,6 +189,7 @@ public sealed class SimulatorFaultState
     public bool LoseCommandResponse { get; set; }
     public bool OldCommandResponse { get; set; }
     public bool FreezeEncodedFrames { get; set; }
+    public bool CaptureCommandAsleepOnce { get; set; }
 }
 
 public sealed class SimulatorManifest

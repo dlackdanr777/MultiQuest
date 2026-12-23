@@ -667,28 +667,67 @@ public static class ConnectionDiagnosticPolicy
 
     public static bool IsManualStop(QuestAgentInfo status)
     {
-        if (!string.Equals(
-                status.StreamState,
-                "STOPPED",
-                StringComparison.OrdinalIgnoreCase) &&
-            !string.Equals(
-                status.StreamState,
-                "IDLE",
-                StringComparison.OrdinalIgnoreCase))
+        if (status == null ||
+            !TryGetJsonBoolean(
+                status.AutoCapturePause,
+                "paused",
+                out bool paused) ||
+            !paused ||
+            !TryGetJsonBoolean(
+                status.AutoCapturePause,
+                "indefinite",
+                out bool indefinite) ||
+            !indefinite)
         {
             return false;
         }
 
-        return TryGetJsonBoolean(
+        if (TryGetJsonString(
                 status.AutoCapturePause,
-                "paused",
-                out bool paused) &&
-            paused &&
-            TryGetJsonBoolean(
-                status.AutoCapturePause,
-                "indefinite",
-                out bool indefinite) &&
-            indefinite;
+                "reason",
+                out string? reason))
+        {
+            string normalizedReason =
+                reason ?? string.Empty;
+            if (normalizedReason.Contains(
+                    "MANUAL_STOP",
+                    StringComparison.OrdinalIgnoreCase) ||
+                normalizedReason.Contains(
+                    "APP_STOP",
+                    StringComparison.OrdinalIgnoreCase) ||
+                normalizedReason.Contains(
+                    "STOP_ALL",
+                    StringComparison.OrdinalIgnoreCase) ||
+                normalizedReason.Contains(
+                    "UI_DISABLED",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.Equals(
+                        status.StreamState,
+                        "STOPPED",
+                        StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(
+                        status.StreamState,
+                        "IDLE",
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+
+                return CaptureIntentContract.TryRead(
+                    status.AutoCapturePause,
+                    out _);
+            }
+        }
+
+        return string.Equals(
+                   status.StreamState,
+                   "STOPPED",
+                   StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(
+                status.StreamState,
+                "IDLE",
+                StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool IsCaptureUnhealthy(QuestAgentInfo status)
@@ -886,6 +925,26 @@ public static class ConnectionDiagnosticPolicy
         }
 
         value = propertyValue.GetBoolean();
+        return true;
+    }
+
+    private static bool TryGetJsonString(
+        JsonElement? element,
+        string property,
+        out string? value)
+    {
+        value = null;
+        if (element is not { ValueKind: JsonValueKind.Object }
+                json ||
+            !json.TryGetProperty(
+                property,
+                out JsonElement propertyValue) ||
+            propertyValue.ValueKind != JsonValueKind.String)
+        {
+            return false;
+        }
+
+        value = propertyValue.GetString();
         return true;
     }
 

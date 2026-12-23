@@ -68,16 +68,27 @@ internal static class Program
         ("RTSP 관측 validity age reason", RtspQualityObservationFreshness),
         ("RTSP 생산 타이머 feed 정책", RtspQualityProductionFeedPolicyMapping),
         ("캡처 명령 intent session revision 연결", CaptureIntentContractAttachesCurrentRevision),
+        ("기존 캡처 명령 intent revision 덮어쓰기 방지", CaptureIntentContractPreservesAttachedRevision),
+        ("캡처 명령 context 최초 상태 고정", CaptureIntentCommandContextPreservesInitialRevision),
+        ("오래된 상태 캡처 명령 context 미생성", CaptureIntentCommandContextRequiresFreshStatus),
+        ("수동 재개 계약 지원 여부 판정", CaptureIntentContractRequiresGuardForManualResume),
         ("구버전 상태 캡처 intent 필드 생략", CaptureIntentContractAllowsLegacyStatus),
-        ("다른 명령 capture intent 필드 미주입", CaptureIntentContractIgnoresOtherCommands)
+        ("다른 명령 capture intent 필드 미주입", CaptureIntentContractIgnoresOtherCommands),
+        ("잘못된 capture intent revision 거절", CaptureIntentContractRejectsInvalidRevision),
+        ("손상 캡처 명령 본문 안전 유지", CaptureIntentContractPreservesInvalidBody)
         ,
         ("LAN 품질 transient 관측 유지", LanQualityTransientDoesNotSuspend),
         ("LAN 지속 저하 수신 제한", LanQualitySustainedSuspendsReceive),
         ("PC 전체 품질 저하 일괄 제한 방지", LanQualityPcWidePressureDoesNotSuspend),
         ("LAN 제한 최소 시간 후 probe", LanQualityLimitedProbeIsDeferred),
+        ("품질 관측 만료 시 최신 Agent 상태로 probe", LanQualityExpiredObservationUsesFreshAgentStatus),
+        ("오래된 Agent 상태 probe 유예", LanQualityStaleStatusDefersProbe),
+        ("probe 시작 실패 제한 상태 복귀", LanQualityProbeStartFailureReturnsToLimited),
+        ("probe 대상 변경 및 STOP 차단", LanQualityProbeRejectsChangedTargetAndStop),
         ("LAN probe 영상 확인 후 정상 복귀", LanQualityProbeResumesOnVideo),
         ("LAN probe 실패 백오프", LanQualityProbeFailureBacksOff),
         ("LAN 제한 수동 STOP 해제", LanQualityManualStopCancelsControl),
+        ("RUNNING 경합 수동 STOP 증거 우선", LanQualityManualStopEvidenceWinsDuringRunning),
         ("LAN 기기별 제어 상태 격리", LanQualityTrackerIsDeviceBound)
     ];
 
@@ -160,6 +171,92 @@ internal static class Program
         return Task.CompletedTask;
     }
 
+    private static Task CaptureIntentCommandContextPreservesInitialRevision()
+    {
+        using JsonDocument initial = JsonDocument.Parse(
+            """{"captureIntentSessionId":"session-7","captureIntentRevision":12,"paused":false}""");
+        CaptureIntentCommandContext context =
+            CaptureIntentCommandContext.Create(
+                initial.RootElement,
+                statusEvidenceCurrent: true);
+        string json =
+            CaptureIntentContract.AttachExpectedIntent(
+                "/command/target/AAAAAAAAAAAAAAAA/restartCapture",
+                """{"allowManualStopResume":true}""",
+                context);
+        using JsonDocument body =
+            JsonDocument.Parse(json);
+
+        Require(
+            body.RootElement.GetProperty(
+                "expectedCaptureIntentRevision")
+                .GetInt64() == 12,
+            "최초 사용자 명령의 capture intent context가 변경됐습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task CaptureIntentCommandContextRequiresFreshStatus()
+    {
+        using JsonDocument initial = JsonDocument.Parse(
+            """{"captureIntentSessionId":"session-7","captureIntentRevision":12,"paused":true}""");
+        CaptureIntentCommandContext context =
+            CaptureIntentCommandContext.Create(
+                initial.RootElement,
+                statusEvidenceCurrent: false);
+        const string body =
+            """{"allowManualStopResume":true}""";
+        Require(
+            CaptureIntentContract.AttachExpectedIntent(
+                "/command/target/AAAAAAAAAAAAAAAA/restartCapture",
+                body,
+                context) == body,
+            "신뢰할 수 없는 오래된 상태로 수동 STOP 재개 권한이 생성됐습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task CaptureIntentContractRequiresGuardForManualResume()
+    {
+        Require(
+            CaptureIntentContract.RequiresExpectedIntent(
+                "/command/target/AAAAAAAAAAAAAAAA/restartCapture",
+                """{"allowManualStopResume":true}"""),
+            "수동 STOP 재개 명령이 capture intent guard 대상으로 판정되지 않았습니다.");
+        Require(
+            !CaptureIntentContract.RequiresExpectedIntent(
+                "/command/target/AAAAAAAAAAAAAAAA/restartCapture",
+                "{}") &&
+            !CaptureIntentContract.RequiresExpectedIntent(
+                "/command/target/AAAAAAAAAAAAAAAA/stop",
+                """{"allowManualStopResume":true}""") &&
+            !CaptureIntentContract.RequiresExpectedIntent(
+                "/command/target/AAAAAAAAAAAAAAAA/restartCapture",
+                """{"allowManualStopResume":"true"}"""),
+            "비수동 명령 또는 잘못된 타입이 capture intent guard로 오인됐습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task CaptureIntentContractPreservesAttachedRevision()
+    {
+        using JsonDocument pause = JsonDocument.Parse(
+            """{"captureIntentSessionId":"session-7","captureIntentRevision":13,"paused":true}""");
+        const string body =
+            """{"allowManualStopResume":true,"expectedCaptureIntentSessionId":"session-7","expectedCaptureIntentRevision":12}""";
+        string json =
+            CaptureIntentContract.AttachExpectedIntent(
+                "/command/target/AAAAAAAAAAAAAAAA/restartCapture",
+                body,
+                pause.RootElement);
+        using JsonDocument result =
+            JsonDocument.Parse(json);
+
+        Require(
+            result.RootElement.GetProperty(
+                "expectedCaptureIntentRevision")
+                .GetInt64() == 12,
+            "상태 재조회 시 최초 캡처 revision이 최신 STOP revision으로 덮어써졌습니다.");
+        return Task.CompletedTask;
+    }
+
     private static Task CaptureIntentContractIgnoresOtherCommands()
     {
         using JsonDocument pause = JsonDocument.Parse(
@@ -175,6 +272,46 @@ internal static class Program
         Require(
             json == body,
             "capture 외부 명령에 intent contract가 주입됐습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task CaptureIntentContractRejectsInvalidRevision()
+    {
+        string[] invalid =
+        [
+            """{"captureIntentSessionId":"session-1","captureIntentRevision":"1"}""",
+            """{"captureIntentSessionId":"session-1","captureIntentRevision":null}""",
+            """{"captureIntentSessionId":"session-1","captureIntentRevision":-1}""",
+            """{"captureIntentSessionId":"session-1","captureIntentRevision":9223372036854775808}""",
+            """{"captureIntentSessionId":"session-1","captureIntentRevision":true}"""
+        ];
+        foreach (string json in invalid)
+        {
+            using JsonDocument document =
+                JsonDocument.Parse(json);
+            Require(
+                !CaptureIntentContract.TryRead(
+                    document.RootElement,
+                    out _),
+                $"잘못된 revision이 승인됐습니다: {json}");
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task CaptureIntentContractPreservesInvalidBody()
+    {
+        const string body = """{"expectedCaptureIntentRevision":""";
+        using JsonDocument pause = JsonDocument.Parse(
+            """{"captureIntentSessionId":"session-7","captureIntentRevision":12}""");
+        string result =
+            CaptureIntentContract.AttachExpectedIntent(
+                "/command/target/AAAAAAAAAAAAAAAA/restartCapture",
+                body,
+                pause.RootElement);
+
+        Require(
+            result == body,
+            "손상된 명령 본문이 캡처 intent 연결 중 예외로 실패했습니다.");
         return Task.CompletedTask;
     }
 
@@ -295,6 +432,177 @@ internal static class Program
         return Task.CompletedTask;
     }
 
+    private static Task LanQualityExpiredObservationUsesFreshAgentStatus()
+    {
+        DateTimeOffset now =
+            DateTimeOffset.Parse(
+                "2026-12-23T01:00:00Z");
+        var state = new RtspMirroringControlState(
+            RtspMirroringControlPhase.Limited,
+            now,
+            1,
+            "SustainedQualityDegradation");
+
+        RtspMirroringControlDecision decision =
+            RtspMirroringControlPolicy.Evaluate(
+                state,
+                LanQualityInput(
+                    observation:
+                        RtspQualityObservationState.UNKNOWN,
+                    valid: false,
+                    now: now.AddSeconds(31)));
+        Require(
+            decision.Action ==
+                RtspMirroringControlAction.StartProbe &&
+            decision.State.Phase ==
+                RtspMirroringControlPhase.RecoveryProbe,
+            "RTSP 수신 중지로 만료된 품질 관측이 최신 Agent 상태의 probe를 막았습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task LanQualityStaleStatusDefersProbe()
+    {
+        DateTimeOffset now =
+            DateTimeOffset.Parse(
+                "2026-12-23T01:00:00Z");
+        var state = new RtspMirroringControlState(
+            RtspMirroringControlPhase.Limited,
+            now,
+            1,
+            "SustainedQualityDegradation");
+
+        RtspMirroringControlDecision decision =
+            RtspMirroringControlPolicy.Evaluate(
+                state,
+                LanQualityInput(
+                    valid: true,
+                    now: now.AddSeconds(31),
+                    statusCurrent: false));
+        Require(
+            decision.Action ==
+                RtspMirroringControlAction.KeepLimited &&
+            decision.State.Phase ==
+                RtspMirroringControlPhase.Limited,
+            "오래된 Agent 상태에서 자동 probe가 시작됐습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task LanQualityProbeStartFailureReturnsToLimited()
+    {
+        DateTimeOffset now =
+            DateTimeOffset.Parse(
+                "2026-12-23T01:00:00Z");
+        var tracker =
+            new RtspMirroringControlTracker();
+        tracker.Evaluate(
+            LanQualityInput(
+                now: now));
+        RtspMirroringControlState limited =
+            new(
+                RtspMirroringControlPhase.Limited,
+                now,
+                1,
+                "SustainedQualityDegradation");
+        tracker.Evaluate(
+            LanQualityInput(
+                now: now.AddSeconds(31)));
+
+        bool deferred =
+            tracker.DeferRecoveryProbe(
+                "A",
+                now.AddSeconds(32),
+                "PlayerStartFailed",
+                probeFailed: true);
+        bool hasState =
+            tracker.TryGetState(
+                "A",
+                out RtspMirroringControlState state);
+        Require(
+            deferred &&
+            hasState &&
+            state.Phase ==
+                RtspMirroringControlPhase.Limited &&
+            state.LimitedCount == 2,
+            "probe 시작 실패가 RecoveryProbe 상태로 남거나 백오프가 진행되지 않았습니다.");
+        Require(
+            !limited.Equals(state),
+            "probe 유예 상태의 재확인 시간이 갱신되지 않았습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task LanQualityProbeRejectsChangedTargetAndStop()
+    {
+        var target =
+            new AgentRtspRecoveryTarget(
+                "AAAAAAAAAAAAAAAA",
+                "192.168.10.5",
+                18080,
+                "rtsp://192.168.10.5:8554/live/1",
+                3,
+                7);
+        var expected =
+            new AgentRtspStaggeredStartTarget(
+                9,
+                4,
+                DateTimeOffset.Parse(
+                    "2026-12-23T01:00:00Z"),
+                target);
+        bool current =
+            AgentRtspRecoveryPolicy
+                .IsStaggeredStartCurrent(
+                    expected,
+                    9,
+                    4,
+                    expected.RegisteredAtUtc,
+                    target,
+                    "RUNNING",
+                    true,
+                    "192.168.10.5");
+        bool stale =
+            AgentRtspRecoveryPolicy
+                .IsStaggeredStartCurrent(
+                    expected,
+                    9,
+                    4,
+                    expected.RegisteredAtUtc,
+                    target,
+                    "RUNNING",
+                    true,
+                    "192.168.10.5",
+                    statusCurrent: false);
+        bool stopped =
+            AgentRtspRecoveryPolicy
+                .IsStaggeredStartCurrent(
+                    expected,
+                    9,
+                    4,
+                    expected.RegisteredAtUtc,
+                    target,
+                    "RUNNING",
+                    true,
+                    "192.168.10.5",
+                    manualStop: true);
+        bool changed =
+            AgentRtspRecoveryPolicy
+                .IsStaggeredStartCurrent(
+                    expected,
+                    9,
+                    4,
+                    expected.RegisteredAtUtc,
+                    target with
+                    {
+                        NetworkRevision = 8
+                    },
+                    "RUNNING",
+                    true,
+                    "192.168.10.5");
+
+        Require(
+            current && !stale && !stopped && !changed,
+            "probe 대상·상태 freshness·STOP 우선순위가 보장되지 않았습니다.");
+        return Task.CompletedTask;
+    }
+
     private static Task LanQualityProbeFailureBacksOff()
     {
         DateTimeOffset now =
@@ -383,6 +691,35 @@ internal static class Program
         return Task.CompletedTask;
     }
 
+    private static Task LanQualityManualStopEvidenceWinsDuringRunning()
+    {
+        using JsonDocument pause = JsonDocument.Parse(
+            """{"paused":true,"indefinite":true,"reason":"MANUAL_STOP","captureIntentSessionId":"session-7","captureIntentRevision":12}""");
+        var status = new QuestAgentInfo
+        {
+            StreamState = "RUNNING",
+            AutoCapturePause = pause.RootElement.Clone()
+        };
+
+        Require(
+            ConnectionDiagnosticPolicy.IsManualStop(status),
+            "STOP 반영 전 RUNNING 응답에서 수동 STOP pause 증거가 무시됐습니다.");
+        using JsonDocument incompletePause =
+            JsonDocument.Parse(
+                """{"paused":true,"indefinite":true,"reason":"MANUAL_STOP"}""");
+        var incompleteStatus = new QuestAgentInfo
+        {
+            StreamState = "RUNNING",
+            AutoCapturePause =
+                incompletePause.RootElement.Clone()
+        };
+        Require(
+            !ConnectionDiagnosticPolicy.IsManualStop(
+                incompleteStatus),
+            "revision 없는 RUNNING 응답이 수동 STOP으로 승인됐습니다.");
+        return Task.CompletedTask;
+    }
+
     private static RtspMirroringControlInput LanQualityInput(
         string deviceKey = "A",
         RtspQualityObservationState observation =
@@ -393,7 +730,8 @@ internal static class Program
         bool identityReady = true,
         bool videoOutputReady = false,
         bool pcWidePressure = false,
-        DateTimeOffset? now = null)
+        DateTimeOffset? now = null,
+        bool statusCurrent = true)
     {
         return new RtspMirroringControlInput(
             deviceKey,
@@ -404,7 +742,8 @@ internal static class Program
             identityReady,
             videoOutputReady,
             pcWidePressure,
-            now ?? DateTimeOffset.UtcNow);
+            now ?? DateTimeOffset.UtcNow,
+            statusCurrent);
     }
 
     private static Task PartialSearchPreservesMissingTiles()
@@ -2001,6 +2340,49 @@ internal static class Program
                     },
                     out _),
             "오래된 VLC statistics가 생산 quality sample로 변환됐습니다.");
+        var receivedStatus =
+            new QuestAgentInfo
+            {
+                ReceivedAtUtc =
+                    now.Subtract(
+                        TimeSpan.FromSeconds(5))
+            };
+        Require(
+            !RtspQualityProductionFeedPolicy
+                .IsStatusEvidenceCurrent(
+                    receivedStatus,
+                    new ConnectionDiagnosticSnapshot
+                    {
+                        StatusSource =
+                            "ConnectionTimeout",
+                        LastStatusResponseUtc =
+                            receivedStatus
+                                .ReceivedAtUtc,
+                        CollectedAtUtc =
+                            now
+                    },
+                    now),
+            "최근 응답 실패 이후 이전 상태 응답이 현재 근거로 인정됐습니다.");
+        Require(
+            RtspQualityProductionFeedPolicy
+                .IsStatusEvidenceCurrent(
+                    new QuestAgentInfo
+                    {
+                        ReceivedAtUtc = now
+                    },
+                    new ConnectionDiagnosticSnapshot
+                    {
+                        StatusSource =
+                            "ConnectionTimeout",
+                        LastStatusResponseUtc =
+                            now.Subtract(
+                                TimeSpan.FromSeconds(10)),
+                        CollectedAtUtc =
+                            now.Subtract(
+                                TimeSpan.FromSeconds(1))
+                    },
+                    now),
+            "복구 명령의 최신 직접 상태 응답이 이전 실패 진단에 덮였습니다.");
         return Task.CompletedTask;
     }
 

@@ -632,16 +632,17 @@ namespace MultiQuest_Management
             return false;
         }
 
-        public void Start(
+        public bool Start(
             int activeStreamCount,
             bool forceRestart = false)
         {
-            if (_disposed) return;
+            if (_disposed)
+                return false;
 
             if (string.IsNullOrWhiteSpace(Agent.RtspUrl))
             {
                 SetStatus("RTSP URL ¾øÀ½", WpfBrushes.OrangeRed);
-                return;
+                return false;
             }
 
             if (!forceRestart &&
@@ -649,7 +650,7 @@ namespace MultiQuest_Management
                 MediaPlayer.IsPlaying &&
                 !_isFrozen)
             {
-                return;
+                return true;
             }
 
             try
@@ -733,6 +734,7 @@ namespace MultiQuest_Management
 
                 StartHealthDetector();
                 StartStatisticsSampler();
+                return true;
             }
             catch (Exception ex)
             {
@@ -740,6 +742,7 @@ namespace MultiQuest_Management
 
                 System.Diagnostics.Debug.WriteLine(
                     $"[VLC] {Agent.Host} Start failed: {ex}");
+                return false;
             }
         }
 

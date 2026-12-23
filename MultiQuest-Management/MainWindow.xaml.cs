@@ -271,6 +271,10 @@ namespace MultiQuest_Management
                 new(TaskCreationOptions.RunContinuationsAsynchronously);
         }
 
+        private sealed record AdaptiveMirroringProbeSnapshot(
+            AgentRtspStaggeredStartTarget Target,
+            RtspTileViewModel Player);
+
         private sealed class AgentStatusResultRequestContext
         {
             public required long StatusSequence { get; init; }
@@ -2783,6 +2787,8 @@ namespace MultiQuest_Management
                 Devices.Count(device =>
                     device.Rtsp != null &&
                     string.Equals(
+                        device.LastAgentStatus?
+                            .StreamState ??
                         device.StreamState,
                         "RUNNING",
                         StringComparison.OrdinalIgnoreCase));
@@ -2808,6 +2814,14 @@ namespace MultiQuest_Management
                         device.AgentDeviceId);
                 string deviceKey =
                     GetDeviceOperationKey(device);
+                ConnectionDiagnosticSnapshot diagnostic =
+                    device.ConnectionDiagnostic.Snapshot;
+                bool statusCurrent =
+                    RtspQualityProductionFeedPolicy
+                        .IsStatusEvidenceCurrent(
+                            status,
+                            diagnostic,
+                            nowUtc);
                 RtspMirroringControlDecision decision =
                     _rtspMirroringControl.Evaluate(
                         new RtspMirroringControlInput(
@@ -2821,19 +2835,26 @@ namespace MultiQuest_Management
                                 .HasVideoOutputEvidence ==
                                 true,
                             pcWidePressure,
-                            nowUtc));
+                            nowUtc,
+                            statusCurrent));
 
                 ApplyAdaptiveMirroringDecision(
                     device,
                     decision,
-                    activeStreamCount);
+                    activeStreamCount,
+                    decision.Action ==
+                        RtspMirroringControlAction.StartProbe
+                        ? CaptureAdaptiveMirroringProbeSnapshot(
+                            device)
+                        : null);
             }
         }
 
         private void ApplyAdaptiveMirroringDecision(
             Device device,
             RtspMirroringControlDecision decision,
-            int activeStreamCount)
+            int activeStreamCount,
+            AdaptiveMirroringProbeSnapshot? probeSnapshot = null)
         {
             device.AdaptiveMirroringPhase =
                 decision.State.Phase;
@@ -2866,19 +2887,49 @@ namespace MultiQuest_Management
                     break;
 
                 case RtspMirroringControlAction.StartProbe:
+                    if (!IsAdaptiveMirroringProbeCurrent(
+                            device,
+                            probeSnapshot))
+                    {
+                        DeferAdaptiveMirroringProbe(
+                            device,
+                            "TargetChangedOrStatusStale");
+                        Debug.WriteLine(
+                            $"[LAN Quality] {device.Name} probe deferred. " +
+                            "latest target or status is not current.");
+                        break;
+                    }
+
                     device.MirrorError =
                         "화면 연결을 다시 확인하고 있습니다.";
                     try
                     {
-                        device.Rtsp?.Start(
-                            Math.Max(
-                                1,
-                                activeStreamCount));
+                        bool started =
+                            probeSnapshot?.Player.Start(
+                                Math.Max(
+                                    1,
+                                    activeStreamCount),
+                                forceRestart: true) ==
+                            true;
+                        if (!started)
+                        {
+                            DeferAdaptiveMirroringProbe(
+                                device,
+                                "PlayerStartFailed");
+                            Debug.WriteLine(
+                                $"[LAN Quality] {device.Name} probe " +
+                                "start returned false.");
+                            break;
+                        }
                     }
                     catch (Exception ex)
                     {
+                        DeferAdaptiveMirroringProbe(
+                            device,
+                            "PlayerStartException");
                         Debug.WriteLine(
                             $"[LAN Quality] {device.Name} probe start failed: {ex.Message}");
+                        break;
                     }
                     Debug.WriteLine(
                         $"[LAN Quality] {device.Name} probe started. timeout={decision.NextProbeAfter}");
@@ -2900,6 +2951,182 @@ namespace MultiQuest_Management
                         $"[LAN Quality] {device.Name} control cancelled. reason={decision.Reason}");
                     break;
             }
+        }
+
+        private AdaptiveMirroringProbeSnapshot?
+            CaptureAdaptiveMirroringProbeSnapshot(
+                Device device)
+        {
+            RtspTileViewModel? player =
+                device?.Rtsp;
+            if (device == null || player == null)
+            {
+                return null;
+            }
+
+            string host =
+                device.AgentHost ??
+                GetHostOnly(device.Ip) ??
+                string.Empty;
+            int port =
+                device.AgentStatusPort > 0
+                    ? device.AgentStatusPort
+                    : 18080;
+            QuestAgentInfo? status =
+                device.LastAgentStatus;
+            var recoveryTarget =
+                new AgentRtspRecoveryTarget(
+                    device.AgentDeviceId,
+                    host,
+                    port,
+                    device.RtspUrl,
+                    player.PlayerSessionGeneration,
+                    status?.ManagementNetworkRevision);
+            return new AdaptiveMirroringProbeSnapshot(
+                new AgentRtspStaggeredStartTarget(
+                    Interlocked.Read(
+                        ref device.LastAgentStatusSequence),
+                    _rtspRecoveryEpochs.Capture(device),
+                    device.RegisteredAtUtc,
+                    recoveryTarget),
+                player);
+        }
+
+        private bool IsAdaptiveMirroringProbeCurrent(
+            Device device,
+            AdaptiveMirroringProbeSnapshot? snapshot)
+        {
+            if (_isShuttingDown ||
+                snapshot == null ||
+                !Devices.Any(candidate =>
+                    ReferenceEquals(
+                        candidate,
+                        device)) ||
+                device.HasIdentityNotice ||
+                !ReferenceEquals(
+                    device.Rtsp,
+                    snapshot.Player))
+            {
+                return false;
+            }
+
+            QuestAgentInfo? status =
+                device.LastAgentStatus;
+            ConnectionDiagnosticSnapshot diagnostic =
+                device.ConnectionDiagnostic.Snapshot;
+            if (status == null ||
+                ConnectionDiagnosticPolicy.IsManualStop(
+                    status) ||
+                !RtspQualityProductionFeedPolicy
+                    .IsStatusEvidenceCurrent(
+                        status,
+                        diagnostic,
+                        DateTimeOffset.UtcNow))
+            {
+                return false;
+            }
+
+            string host =
+                device.AgentHost ??
+                GetHostOnly(device.Ip) ??
+                string.Empty;
+            int port =
+                device.AgentStatusPort > 0
+                    ? device.AgentStatusPort
+                    : 18080;
+            var currentTarget =
+                new AgentRtspRecoveryTarget(
+                    device.AgentDeviceId,
+                    host,
+                    port,
+                    device.RtspUrl,
+                    device.Rtsp?
+                        .PlayerSessionGeneration ?? 0,
+                    status.ManagementNetworkRevision);
+            string operationKey =
+                GetDeviceOperationKey(device);
+            lock (_rtspHealthLock)
+            {
+                if (_deviceRecoveryInProgress.Contains(
+                        operationKey))
+                {
+                    return false;
+                }
+            }
+
+            return AgentRtspRecoveryPolicy
+                .IsStaggeredStartCurrent(
+                    snapshot.Target,
+                    Interlocked.Read(
+                        ref device.LastAgentStatusSequence),
+                    _rtspRecoveryEpochs.Capture(device),
+                    device.RegisteredAtUtc,
+                    currentTarget,
+                    status.StreamState,
+                    status.ManagementNetworkAvailable,
+                    status.ManagementIpv4,
+                    statusCurrent: true,
+                    manualStop: false);
+        }
+
+        private void DeferAdaptiveMirroringProbe(
+            Device device,
+            string reason)
+        {
+            if (device == null)
+            {
+                return;
+            }
+
+            string deviceKey =
+                GetDeviceOperationKey(device);
+            bool cancel =
+                _isShuttingDown ||
+                device.HasIdentityNotice ||
+                device.LastAgentStatus != null &&
+                ConnectionDiagnosticPolicy.IsManualStop(
+                    device.LastAgentStatus);
+            if (cancel)
+            {
+                _rtspMirroringControl.Cancel(deviceKey);
+                device.AdaptiveMirroringPhase =
+                    RtspMirroringControlPhase.Normal;
+            }
+            else if (_rtspMirroringControl
+                    .DeferRecoveryProbe(
+                        deviceKey,
+                        DateTimeOffset.UtcNow,
+                        reason,
+                        probeFailed:
+                            reason.Equals(
+                                "PlayerStartFailed",
+                                StringComparison.Ordinal) ||
+                            reason.Equals(
+                                "PlayerStartException",
+                                StringComparison.Ordinal)) &&
+                _rtspMirroringControl.TryGetState(
+                    deviceKey,
+                    out RtspMirroringControlState state))
+            {
+                device.AdaptiveMirroringPhase =
+                    state.Phase;
+            }
+
+            try
+            {
+                device.Rtsp?.Stop();
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine(
+                    $"[LAN Quality] {device.Name} probe cleanup " +
+                    $"failed: {ex.Message}");
+            }
+
+            device.MirrorError =
+                cancel
+                    ? null
+                    : "화면 연결 상태를 다시 확인한 뒤 복구합니다.";
         }
 
         private void CancelAdaptiveMirroringControl(
@@ -6411,12 +6638,28 @@ namespace MultiQuest_Management
                                                         device
                                                             .RegisteredAtUtc,
                                                         currentTarget,
+                                                        status?
+                                                            .StreamState ??
                                                         device
                                                             .StreamState,
                                                         status?
                                                             .ManagementNetworkAvailable,
                                                         status?
-                                                            .ManagementIpv4);
+                                                            .ManagementIpv4,
+                                                        statusCurrent:
+                                                            RtspQualityProductionFeedPolicy
+                                                                .IsStatusEvidenceCurrent(
+                                                                    status,
+                                                                    device
+                                                                        .ConnectionDiagnostic
+                                                                        .Snapshot,
+                                                                    DateTimeOffset
+                                                                        .UtcNow),
+                                                        manualStop:
+                                                            status != null &&
+                                                            ConnectionDiagnosticPolicy
+                                                                .IsManualStop(
+                                                                    status));
                                         },
                                         () =>
                                         {
@@ -7100,12 +7343,21 @@ namespace MultiQuest_Management
 
             QuestAgentInfo? status =
                 device.LastAgentStatus;
-            if (!AgentRtspRecoveryPolicy.IsStartAllowed(
-                    device.StreamState,
-                    status?.ManagementNetworkAvailable,
-                    status?.ManagementIpv4,
+            if (status == null ||
+                !RtspQualityProductionFeedPolicy
+                    .IsStatusEvidenceCurrent(
+                        status,
+                        device.ConnectionDiagnostic
+                            .Snapshot,
+                        DateTimeOffset.UtcNow) ||
+                !AgentRtspRecoveryPolicy.IsStartAllowed(
+                    status.StreamState,
+                    status.ManagementNetworkAvailable,
+                    status.ManagementIpv4,
                     device.RtspUrl,
-                    requireRunning))
+                    requireRunning,
+                    ConnectionDiagnosticPolicy
+                        .IsManualStop(status)))
             {
                 return false;
             }
@@ -7126,7 +7378,7 @@ namespace MultiQuest_Management
                     device.RtspUrl,
                     device.Rtsp?
                         .PlayerSessionGeneration ?? 0,
-                    status?.ManagementNetworkRevision);
+                    status.ManagementNetworkRevision);
 
             return AgentRtspRecoveryPolicy
                 .IsTargetCurrent(
@@ -9013,6 +9265,16 @@ namespace MultiQuest_Management
             Device device)
         {
             ArgumentNullException.ThrowIfNull(device);
+            ConnectionDiagnosticSnapshot captureIntentDiagnostic =
+                device.ConnectionDiagnostic.Snapshot;
+            CaptureIntentCommandContext captureIntentContext =
+                CaptureIntentCommandContext.Create(
+                    device.LastAgentStatus?.AutoCapturePause,
+                    RtspQualityProductionFeedPolicy
+                        .IsStatusEvidenceCurrent(
+                            device.LastAgentStatus,
+                            captureIntentDiagnostic,
+                            DateTimeOffset.UtcNow));
             device.LastManualRecoveryState =
                 "REQUESTED";
             device.LastManualRecoveryMessage =
@@ -9101,7 +9363,8 @@ namespace MultiQuest_Management
                     host,
                     port,
                     recoveryCts.Token,
-                    recoveryEpoch);
+                    recoveryEpoch,
+                    captureIntentContext);
 
                 if (_isShuttingDown)
                     return;
@@ -9240,7 +9503,8 @@ namespace MultiQuest_Management
             string host,
             int port,
             CancellationToken cancellationToken,
-            long recoveryEpoch)
+            long recoveryEpoch,
+            CaptureIntentCommandContext captureIntentContext)
         {
             QuestAgentInfo? initialStatus =
                 await GetStatusForRecoveryAsync(
@@ -9382,7 +9646,9 @@ namespace MultiQuest_Management
                     port,
                     cancellationToken,
                     device.AgentDeviceId,
-                    allowManualStopResume: true);
+                    allowManualStopResume: true,
+                    captureIntentContext:
+                        captureIntentContext);
 
             if (string.Equals(
                     restartReply?.Error,
@@ -9451,7 +9717,9 @@ namespace MultiQuest_Management
                             port,
                             cancellationToken,
                             device.AgentDeviceId,
-                            allowManualStopResume: true);
+                            allowManualStopResume: true,
+                            captureIntentContext:
+                                captureIntentContext);
                 }
             }
 
@@ -10428,6 +10696,8 @@ namespace MultiQuest_Management
         public bool CommandTargetValidationSupported { get; set; }
         public JsonElement? CaptureRecovery { get; set; }
         public JsonElement? AutoCapturePause { get; set; }
+        [JsonIgnore]
+        public DateTimeOffset? ReceivedAtUtc { get; set; }
 
         [JsonIgnore]
         public HashSet<string> ReportedFields { get; } =

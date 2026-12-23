@@ -13,6 +13,11 @@ namespace MultiQuest_Management
         public string Host { get; set; }
         public int Port { get; set; } = 18080;
         public string DeviceId { get; set; }
+        public CaptureIntentCommandContext? CaptureIntentContext
+        {
+            get;
+            set;
+        }
     }
 
     public sealed class FleetStageTiming
@@ -657,7 +662,9 @@ namespace MultiQuest_Management
                     device.Port,
                     completionTimeout: TimeSpan.FromSeconds(45),
                     cancellationToken,
-                    expectedDeviceId: device.DeviceId);
+                    expectedDeviceId: device.DeviceId,
+                    captureIntentContext:
+                        device.CaptureIntentContext);
 
             public Task<bool> StopAllAsync(
                 QuestEndpoint device,

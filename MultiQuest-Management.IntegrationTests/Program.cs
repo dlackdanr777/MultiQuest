@@ -57,6 +57,9 @@ internal static class Program
                 () => CapacityAndContractAsync(requestedCount));
             await Scenario("제품 AgentApi HTTP 계약 및 16대 병렬 발견", DiscoveryAndApiAsync);
             await Scenario("기기 상태와 이름 명령", StateAndNameCommandsAsync);
+            await Scenario(
+                "wake 후 STOP 지연 캡처 명령의 최초 의도 보존",
+                CaptureIntentWakeStopRetryAsync);
             await Scenario("부분 장애 격리와 제품 제한 확인", PartialFailureIsolationAsync);
             await Scenario("연결 해제 재연결과 IP 교환", DisconnectReconnectAndSwapAsync);
             await Scenario(
@@ -409,6 +412,193 @@ internal static class Program
                 expectedDeviceId: agent.State.DeviceId);
         Require(capture.IsAcceptedSuccess, capture.RawResponse);
         Require(agent.State.StreamGeneration > 1, "generation 갱신 실패");
+    }
+
+    private static async Task CaptureIntentWakeStopRetryAsync()
+    {
+        await using AgentSimulatorFleet fleet =
+            await StartFleetAsync(1);
+        SimulatedAgent agent = fleet.Agents[0];
+        AgentStatusResult initial =
+            await AgentApi.GetStatusDetailedAsync(
+                agent.Host,
+                agent.Port,
+                TimeSpan.FromSeconds(2),
+                agent.State.DeviceId);
+        Require(
+            initial.IsSuccess,
+            initial.ErrorMessage ??
+                "최초 capture intent 상태 조회 실패");
+        CaptureIntentCommandContext commandContext =
+            CaptureIntentCommandContext.Create(
+                initial.Status!.AutoCapturePause,
+                statusEvidenceCurrent: true);
+        string sessionId =
+            agent.State.AutoCapturePause
+                .CaptureIntentSessionId;
+        long requestRevision =
+            agent.State.AutoCapturePause
+                .CaptureIntentRevision;
+        agent.Fault.CaptureCommandAsleepOnce = true;
+
+        AgentCommandReply asleep =
+            await AgentApi.RestartCaptureDetailedAsync(
+                agent.Host,
+                agent.Port,
+                expectedDeviceId: agent.State.DeviceId,
+                allowManualStopResume: true,
+                captureIntentContext: commandContext);
+        Require(
+            asleep.Error == "device_asleep",
+            asleep.RawResponse ??
+                "device_asleep 재시도 조건 미생성");
+        RequireLastCaptureIntent(
+            agent,
+            sessionId,
+            requestRevision);
+
+        agent.SetManualCaptureStop();
+        long stopRevision =
+            agent.State.AutoCapturePause
+                .CaptureIntentRevision;
+        Require(
+            stopRevision > requestRevision,
+            "수동 STOP revision이 증가하지 않았습니다.");
+        AgentCommandReply staleRetry =
+            await AgentApi.RestartCaptureDetailedAsync(
+                agent.Host,
+                agent.Port,
+                expectedDeviceId: agent.State.DeviceId,
+                allowManualStopResume: true,
+                captureIntentContext: commandContext);
+        Require(
+            !staleRetry.IsAcceptedSuccess &&
+            staleRetry.StatusCode == HttpStatusCode.Conflict,
+            staleRetry.RawResponse ??
+                "지연 명령이 거절되지 않았습니다.");
+        RequireLastCaptureIntent(
+            agent,
+            sessionId,
+            requestRevision);
+        Require(
+            agent.State.StreamState == "STOPPED" &&
+            agent.State.UserManuallyStopped &&
+            agent.State.AutoCapturePause
+                .CaptureIntentRevision == stopRevision,
+            "이전 명령 재시도가 사용자 STOP을 해제했습니다.");
+
+        AgentStatusResult afterStop =
+            await AgentApi.GetStatusDetailedAsync(
+                agent.Host,
+                agent.Port,
+                TimeSpan.FromSeconds(2),
+                agent.State.DeviceId);
+        CaptureIntentCommandContext freshContext =
+            CaptureIntentCommandContext.Create(
+                afterStop.Status!.AutoCapturePause,
+                statusEvidenceCurrent: true);
+        AgentCommandReply freshStart =
+            await AgentApi.RestartCaptureDetailedAsync(
+                agent.Host,
+                agent.Port,
+                expectedDeviceId: agent.State.DeviceId,
+                allowManualStopResume: true,
+                captureIntentContext: freshContext);
+        Require(
+            freshStart.IsAcceptedSuccess,
+            freshStart.RawResponse);
+        Require(
+            agent.State.StreamState == "RUNNING" &&
+            !agent.State.UserManuallyStopped,
+            "STOP 이후 새 명시적 시작이 실패했습니다.");
+        RequireLastCaptureIntent(
+            agent,
+            sessionId,
+            stopRevision);
+
+        agent.SetManualCaptureStop(
+            replacementSessionId:
+                "sim-process-replaced");
+        AgentCommandReply replacedSession =
+            await AgentApi.RestartCaptureDetailedAsync(
+                agent.Host,
+                agent.Port,
+                expectedDeviceId: agent.State.DeviceId,
+                allowManualStopResume: true,
+                captureIntentContext: freshContext);
+        Require(
+            !replacedSession.IsAcceptedSuccess,
+            replacedSession.RawResponse ??
+                "이전 Agent 세션 명령이 승인되었습니다.");
+        Require(
+            agent.State.StreamState == "STOPPED",
+            "세션 교체 뒤 이전 명령이 캡처를 재개했습니다.");
+
+        AgentStatusResult replacedStatus =
+            await AgentApi.GetStatusDetailedAsync(
+                agent.Host,
+                agent.Port,
+                TimeSpan.FromSeconds(2),
+                agent.State.DeviceId);
+        CaptureIntentCommandContext replacedContext =
+            CaptureIntentCommandContext.Create(
+                replacedStatus.Status!.AutoCapturePause,
+                statusEvidenceCurrent: true);
+        AgentCommandReply replacedStart =
+            await AgentApi.RestartCaptureDetailedAsync(
+                agent.Host,
+                agent.Port,
+                expectedDeviceId: agent.State.DeviceId,
+                allowManualStopResume: true,
+                captureIntentContext: replacedContext);
+        Require(
+            replacedStart.IsAcceptedSuccess,
+            replacedStart.RawResponse);
+        Require(
+            agent.State.StreamState == "RUNNING",
+            "교체 세션의 새 명시적 시작이 실패했습니다.");
+
+        long commandsBeforeLegacyGuard =
+            agent.CaptureCommandCount;
+        agent.State.AutoCapturePause
+            .CaptureIntentSessionId = string.Empty;
+        agent.State.AutoCapturePause
+            .CaptureIntentRevision = -1;
+        AgentCommandReply unsupportedGuard =
+            await AgentApi.StartCaptureUiDetailedAsync(
+                agent.Host,
+                agent.Port,
+                expectedDeviceId: agent.State.DeviceId);
+        Require(
+            unsupportedGuard.Error ==
+                "capture_intent_guard_unsupported" &&
+            agent.CaptureCommandCount ==
+                commandsBeforeLegacyGuard,
+            "계약 미지원 Agent에 수동 재개 명령이 전송됐습니다.");
+    }
+
+    private static void RequireLastCaptureIntent(
+        SimulatedAgent agent,
+        string expectedSessionId,
+        long expectedRevision)
+    {
+        using JsonDocument body =
+            JsonDocument.Parse(
+                agent.LastCaptureCommandBody);
+        Require(
+            body.RootElement
+                .GetProperty(
+                    "expectedCaptureIntentSessionId")
+                .GetString() ==
+            expectedSessionId,
+            "HTTP 본문의 최초 sessionId가 보존되지 않았습니다.");
+        Require(
+            body.RootElement
+                .GetProperty(
+                    "expectedCaptureIntentRevision")
+                .GetInt64() ==
+            expectedRevision,
+            "HTTP 본문에 최신 STOP revision이 재부여됐습니다.");
     }
 
     private static async Task PartialFailureIsolationAsync()
@@ -1506,13 +1696,12 @@ internal static class Program
 
         agent.State.StreamState = "STOPPED";
         agent.State.UserManuallyStopped = true;
-        agent.State.AutoCapturePause =
-            new
-            {
-                paused = true,
-                indefinite = true,
-                reason = "user_stop"
-            };
+        agent.State.AutoCapturePause.Paused = true;
+        agent.State.AutoCapturePause.Indefinite = true;
+        agent.State.AutoCapturePause.Reason =
+            "MANUAL_STOP";
+        agent.State.AutoCapturePause.PauseUntilMs =
+            long.MaxValue;
         ConnectionDiagnosticSnapshot manualStop =
             (await ProbeDiagnosticAsync(agent)).Diagnostic;
         RequireCode(manualStop, "MQ-STREAM-003");
@@ -1522,8 +1711,11 @@ internal static class Program
 
         agent.State.StreamState = "ERROR";
         agent.State.UserManuallyStopped = false;
-        agent.State.AutoCapturePause =
-            new { enabled = true };
+        agent.State.AutoCapturePause.Paused = false;
+        agent.State.AutoCapturePause.Indefinite = false;
+        agent.State.AutoCapturePause.Reason =
+            string.Empty;
+        agent.State.AutoCapturePause.PauseUntilMs = 0;
         agent.State.LastCaptureError =
             "encoder_failed";
         ConnectionDiagnosticSnapshot captureError =
@@ -1604,8 +1796,12 @@ internal static class Program
         await using AgentSimulatorFleet fleet = await StartFleetAsync(1);
         fleet.Agents[0].State.StreamState = "STOPPED";
         fleet.Agents[0].State.UserManuallyStopped = true;
-        fleet.Agents[0].State.AutoCapturePause =
-            new { paused = true, indefinite = true, reason = "user_stop" };
+        fleet.Agents[0].State.AutoCapturePause.Paused = true;
+        fleet.Agents[0].State.AutoCapturePause.Indefinite = true;
+        fleet.Agents[0].State.AutoCapturePause.Reason =
+            "MANUAL_STOP";
+        fleet.Agents[0].State.AutoCapturePause.PauseUntilMs =
+            long.MaxValue;
         ConnectionDiagnosticSnapshot diagnostic =
             (await ProbeDiagnosticAsync(fleet.Agents[0])).Diagnostic;
         RequireCode(diagnostic, "MQ-STREAM-003");

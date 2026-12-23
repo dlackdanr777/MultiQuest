@@ -29,7 +29,8 @@ public readonly record struct RtspMirroringControlInput(
     bool IdentityReady,
     bool VideoOutputReady,
     bool PcWidePressure,
-    DateTimeOffset NowUtc);
+    DateTimeOffset NowUtc,
+    bool StatusCurrent = true);
 
 public readonly record struct RtspMirroringControlState(
     RtspMirroringControlPhase Phase,
@@ -91,6 +92,33 @@ public static class RtspMirroringControlPolicy
                     : !input.IdentityReady
                         ? "IdentityNotReady"
                         : "AgentNotRunning");
+        }
+
+        if (!input.StatusCurrent)
+        {
+            return current.Phase switch
+            {
+                RtspMirroringControlPhase.RecoveryProbe =>
+                        new(
+                            RtspMirroringControlAction.SuspendReceive,
+                            new RtspMirroringControlState(
+                                RtspMirroringControlPhase.Limited,
+                                input.NowUtc,
+                                current.LimitedCount,
+                                "StatusEvidenceStale"),
+                            "StatusEvidenceStale",
+                            LimitedDuration(current.LimitedCount)),
+                RtspMirroringControlPhase.Limited =>
+                        new(
+                            RtspMirroringControlAction.KeepLimited,
+                            current,
+                            "StatusEvidenceStale"),
+                _ =>
+                        new(
+                            RtspMirroringControlAction.None,
+                            current,
+                            "StatusEvidenceStale")
+            };
         }
 
         return current.Phase switch
@@ -304,6 +332,45 @@ public sealed class RtspMirroringControlTracker
             return _states.TryGetValue(
                 deviceKey,
                 out state);
+        }
+    }
+
+    public bool DeferRecoveryProbe(
+        string deviceKey,
+        DateTimeOffset nowUtc,
+        string reason,
+        bool probeFailed = false)
+    {
+        if (string.IsNullOrWhiteSpace(deviceKey) ||
+            nowUtc == default)
+        {
+            return false;
+        }
+
+        lock (_lock)
+        {
+            if (!_states.TryGetValue(
+                    deviceKey,
+                    out RtspMirroringControlState current) ||
+                current.Phase !=
+                    RtspMirroringControlPhase.RecoveryProbe)
+            {
+                return false;
+            }
+
+            _states[deviceKey] =
+                new RtspMirroringControlState(
+                    RtspMirroringControlPhase.Limited,
+                    nowUtc,
+                    probeFailed
+                        ? Math.Min(
+                            int.MaxValue - 1,
+                            current.LimitedCount + 1)
+                        : current.LimitedCount,
+                    string.IsNullOrWhiteSpace(reason)
+                        ? "RecoveryProbeDeferred"
+                        : reason);
+            return true;
         }
     }
 

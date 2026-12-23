@@ -80,17 +80,66 @@ namespace MultiQuest_Management
         private static readonly TimeSpan SourceFreshness =
             TimeSpan.FromSeconds(15);
 
+        public static bool IsStatusEvidenceCurrent(
+            string? statusSource,
+            DateTimeOffset? statusUpdatedAtUtc,
+            DateTimeOffset sampledAtUtc)
+        {
+            if (!string.Equals(
+                    statusSource,
+                    "Agent",
+                    StringComparison.OrdinalIgnoreCase) ||
+                !statusUpdatedAtUtc.HasValue ||
+                sampledAtUtc == default)
+            {
+                return false;
+            }
+
+            TimeSpan statusAge =
+                sampledAtUtc -
+                statusUpdatedAtUtc.Value;
+            return statusAge >= TimeSpan.Zero &&
+                statusAge <= SourceFreshness;
+        }
+
+        public static bool IsStatusEvidenceCurrent(
+            QuestAgentInfo? status,
+            ConnectionDiagnosticSnapshot diagnostic,
+            DateTimeOffset sampledAtUtc)
+        {
+            ArgumentNullException.ThrowIfNull(
+                diagnostic);
+            if (status?.ReceivedAtUtc is not
+                { } receivedAtUtc)
+            {
+                return IsStatusEvidenceCurrent(
+                    diagnostic.StatusSource,
+                    diagnostic.LastStatusResponseUtc,
+                    sampledAtUtc);
+            }
+
+            if (diagnostic.CollectedAtUtc >
+                    receivedAtUtc &&
+                !string.Equals(
+                    diagnostic.StatusSource,
+                    "Agent",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            return IsStatusEvidenceCurrent(
+                "Agent",
+                receivedAtUtc,
+                sampledAtUtc);
+        }
+
         public static bool TryCreateSample(
             RtspQualityProductionSampleInput? input,
             out RtspQualityObservationSample? sample)
         {
             sample = null;
             if (input == null ||
-                !string.Equals(
-                    input.StatusSource,
-                    "Agent",
-                    StringComparison.OrdinalIgnoreCase) ||
-                !input.StatusUpdatedAtUtc.HasValue ||
                 input.SampledAtUtc == default ||
                 input.StatisticsUpdatedAtUtc == default ||
                 input.DecodedVideoBlocks < 0 ||
@@ -110,14 +159,13 @@ namespace MultiQuest_Management
                     : input.StatisticsUpdatedAtUtc.ToUniversalTime();
             var statisticsUpdatedAtUtc =
                 new DateTimeOffset(statisticsUpdatedUtc);
-            TimeSpan statusAge =
-                input.SampledAtUtc -
-                input.StatusUpdatedAtUtc.Value;
             TimeSpan statisticsAge =
                 input.SampledAtUtc -
                 statisticsUpdatedAtUtc;
-            if (statusAge < TimeSpan.Zero ||
-                statusAge > SourceFreshness ||
+            if (!IsStatusEvidenceCurrent(
+                    input.StatusSource,
+                    input.StatusUpdatedAtUtc,
+                    input.SampledAtUtc) ||
                 statisticsAge < TimeSpan.Zero ||
                 statisticsAge > SourceFreshness)
             {

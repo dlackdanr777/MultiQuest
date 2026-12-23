@@ -21,6 +21,8 @@ public sealed class SimulatedAgent : IAsyncDisposable
     private long _managerEvidenceRequestSequence;
     private long _executedCommandSequence;
     private long _nextOperation;
+    private long _captureCommandSequence;
+    private string _lastCaptureCommandBody = string.Empty;
 
     internal SimulatedAgent(
         int index,
@@ -46,6 +48,10 @@ public sealed class SimulatedAgent : IAsyncDisposable
         Interlocked.Read(ref _managerEvidenceRequestSequence);
     public long ExecutedCommandCount =>
         Interlocked.Read(ref _executedCommandSequence);
+    public long CaptureCommandCount =>
+        Interlocked.Read(ref _captureCommandSequence);
+    public string LastCaptureCommandBody =>
+        Volatile.Read(ref _lastCaptureCommandBody);
     public string DeviceIdAfterNextStatus { get; set; } = string.Empty;
     public bool BoundCommandRoutesSupported { get; set; } = true;
     public bool DisableBoundCommandRoutesAfterNextStatus { get; set; }
@@ -116,10 +122,52 @@ public sealed class SimulatedAgent : IAsyncDisposable
             State.StreamState = state;
             State.UserManuallyStopped =
                 state.Equals("STOPPED", StringComparison.OrdinalIgnoreCase);
+            if (State.UserManuallyStopped)
+            {
+                State.AutoCapturePause.Paused = true;
+                State.AutoCapturePause.Indefinite = true;
+                State.AutoCapturePause.Reason =
+                    "MANUAL_STOP";
+                State.AutoCapturePause.CaptureIntentRevision++;
+                State.AutoCapturePause.PauseUntilMs =
+                    long.MaxValue;
+                State.AutoCapturePause.RemainingMs =
+                    long.MaxValue;
+            }
             if (advanceFrames && state == "RUNNING")
                 State.EncodedFrameCount++;
         }
         await Task.CompletedTask;
+    }
+
+    public void SetManualCaptureStop(
+        string reason = "MANUAL_STOP",
+        string? replacementSessionId = null)
+    {
+        lock (_lock)
+        {
+            State.StreamState = "STOPPED";
+            State.UserManuallyStopped = true;
+            State.CaptureServiceAlive = false;
+            State.AutoCapturePause.Paused = true;
+            State.AutoCapturePause.Indefinite = true;
+            State.AutoCapturePause.Reason =
+                string.IsNullOrWhiteSpace(reason)
+                    ? "MANUAL_STOP"
+                    : reason;
+            if (!string.IsNullOrWhiteSpace(
+                    replacementSessionId))
+            {
+                State.AutoCapturePause
+                    .CaptureIntentSessionId =
+                        replacementSessionId;
+            }
+            State.AutoCapturePause.CaptureIntentRevision++;
+            State.AutoCapturePause.PauseUntilMs =
+                long.MaxValue;
+            State.AutoCapturePause.RemainingMs =
+                long.MaxValue;
+        }
     }
 
     public async Task DisconnectAsync()
@@ -175,7 +223,14 @@ public sealed class SimulatedAgent : IAsyncDisposable
                 AcceptedAtMs = now,
                 UpdatedAtMs = now,
                 CompletedAtMs = now
-            }
+            },
+            AutoCapturePause =
+                new SimulatedCapturePauseStatus
+                {
+                    CaptureIntentSessionId =
+                        $"sim-{id}",
+                    CaptureIntentRevision = 1
+                }
         };
     }
 
@@ -552,15 +607,78 @@ public sealed class SimulatedAgent : IAsyncDisposable
             else if (request.Path == "/command/restartCapture" ||
                 request.Path == "/command/startCaptureUi")
             {
-                State.StreamGeneration++;
-                State.StreamState = "RUNNING";
-                State.CaptureServiceAlive = true;
-                State.CaptureCleanupInProgress = false;
-                State.UserManuallyStopped = false;
-                State.EncodedFrameCount = 1;
-                State.ScreenShareApproved = true;
-                State.FrameAgeMs = 0;
-                ApplyEndpoint();
+                Interlocked.Increment(
+                    ref _captureCommandSequence);
+                Volatile.Write(
+                    ref _lastCaptureCommandBody,
+                    request.Body);
+                bool accepted;
+                bool asleep;
+                lock (_lock)
+                {
+                    accepted =
+                        IsCaptureCommandAuthorized(body);
+                    asleep =
+                        accepted &&
+                        Fault.CaptureCommandAsleepOnce;
+                    if (asleep)
+                    {
+                        Fault.CaptureCommandAsleepOnce =
+                            false;
+                    }
+                    if (accepted && !asleep)
+                    {
+                        if (State.AutoCapturePause.Paused)
+                        {
+                            State.AutoCapturePause
+                                .CaptureIntentRevision++;
+                        }
+                        State.AutoCapturePause.Paused =
+                            false;
+                        State.AutoCapturePause.Indefinite =
+                            false;
+                        State.AutoCapturePause.Reason =
+                            string.Empty;
+                        State.AutoCapturePause.PauseUntilMs =
+                            0;
+                        State.AutoCapturePause.RemainingMs =
+                            0;
+                        State.StreamGeneration++;
+                        State.StreamState = "RUNNING";
+                        State.CaptureServiceAlive = true;
+                        State.CaptureCleanupInProgress =
+                            false;
+                        State.UserManuallyStopped = false;
+                        State.EncodedFrameCount = 1;
+                        State.ScreenShareApproved = true;
+                        State.FrameAgeMs = 0;
+                        ApplyEndpoint();
+                    }
+                }
+
+                if (!accepted)
+                {
+                    return (409, "application/json",
+                        "{\"ok\":false," +
+                        "\"accepted\":false," +
+                        "\"completed\":false," +
+                        "\"retryable\":false," +
+                        "\"error\":\"capture_manually_stopped\"," +
+                        "\"message\":\"Capture intent is stale\"}");
+                }
+
+                if (asleep)
+                {
+                    return (503, "application/json",
+                        "{\"ok\":false," +
+                        "\"accepted\":false," +
+                        "\"completed\":false," +
+                        "\"retryable\":true," +
+                        "\"error\":\"device_asleep\"," +
+                        "\"retryAfterMs\":5000," +
+                        "\"message\":\"Device is not interactive\"}");
+                }
+
             }
             else if (request.Path == "/command/stop")
             {
@@ -636,6 +754,79 @@ public sealed class SimulatedAgent : IAsyncDisposable
         value.ValueKind == JsonValueKind.String
             ? value.GetString() ?? string.Empty
             : string.Empty;
+
+    private bool IsCaptureCommandAuthorized(
+        JsonDocument? body)
+    {
+        bool explicitlyAllowed =
+            BodyBoolean(
+                body,
+                "allowManualStopResume");
+        JsonElement sessionElement = default;
+        JsonElement revisionElement = default;
+        bool hasSession =
+            body != null &&
+            body.RootElement.TryGetProperty(
+                "expectedCaptureIntentSessionId",
+                out sessionElement);
+        bool hasRevision =
+            body != null &&
+            body.RootElement.TryGetProperty(
+                "expectedCaptureIntentRevision",
+                out revisionElement);
+        bool hasContract =
+            hasSession || hasRevision;
+        string session =
+            hasSession &&
+            sessionElement.ValueKind ==
+                JsonValueKind.String
+                ? sessionElement.GetString()?.Trim() ??
+                    string.Empty
+                : string.Empty;
+        long revision = -1;
+        bool validRevision =
+            hasRevision &&
+            revisionElement.ValueKind ==
+                JsonValueKind.Number &&
+            revisionElement.TryGetInt64(out revision) &&
+            revision >= 0;
+        if (hasContract &&
+            (!hasSession ||
+             !hasRevision ||
+             string.IsNullOrWhiteSpace(session) ||
+             !validRevision ||
+             !string.Equals(
+                 session,
+                 State.AutoCapturePause
+                     .CaptureIntentSessionId,
+                 StringComparison.Ordinal) ||
+             revision !=
+                 State.AutoCapturePause
+                     .CaptureIntentRevision))
+        {
+            return false;
+        }
+
+        bool explicitlyStopped =
+            State.AutoCapturePause.Paused &&
+            State.AutoCapturePause.Indefinite &&
+            (
+                State.AutoCapturePause.Reason.Contains(
+                    "MANUAL_STOP",
+                    StringComparison.OrdinalIgnoreCase) ||
+                State.AutoCapturePause.Reason.Contains(
+                    "APP_STOP",
+                    StringComparison.OrdinalIgnoreCase) ||
+                State.AutoCapturePause.Reason.Contains(
+                    "STOP_ALL",
+                    StringComparison.OrdinalIgnoreCase) ||
+                State.AutoCapturePause.Reason.Contains(
+                    "UI_DISABLED",
+                    StringComparison.OrdinalIgnoreCase)
+            );
+        return !explicitlyStopped ||
+            explicitlyAllowed && hasContract;
+    }
 
     private static bool BodyBoolean(JsonDocument? body, string name) =>
         body != null &&
@@ -732,6 +923,7 @@ public sealed class SimulatedAgent : IAsyncDisposable
             204 => "No Content",
             400 => "Bad Request",
             404 => "Not Found",
+            409 => "Conflict",
             500 => "Internal Server Error",
             503 => "Service Unavailable",
             _ => "Result"
