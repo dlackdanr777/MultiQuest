@@ -9169,7 +9169,8 @@ namespace MultiQuest_Management
                     host,
                     port,
                     cancellationToken,
-                    device.AgentDeviceId);
+                    device.AgentDeviceId,
+                    allowManualStopResume: true);
 
             if (string.Equals(
                     restartReply?.Error,
@@ -9237,7 +9238,8 @@ namespace MultiQuest_Management
                             host,
                             port,
                             cancellationToken,
-                            device.AgentDeviceId);
+                            device.AgentDeviceId,
+                            allowManualStopResume: true);
                 }
             }
 

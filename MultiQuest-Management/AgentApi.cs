@@ -943,13 +943,22 @@ namespace MultiQuest_Management
             string host,
             int port = DefaultPort,
             CancellationToken cancellationToken = default,
-            string expectedDeviceId = null)
+            string expectedDeviceId = null,
+            bool allowManualStopResume = false)
         {
+            object body = allowManualStopResume
+                ? new
+                {
+                    requestSource = "MANUAL_MANAGER",
+                    allowManualStopResume = true
+                }
+                : new { };
+
             return SendCommandAsync(
                 host,
                 port,
                 "/command/restartCapture",
-                new { },
+                body,
                 CommandTimeout,
                 cancellationToken,
                 expectedDeviceId);
@@ -959,13 +968,15 @@ namespace MultiQuest_Management
             string host,
             int port = DefaultPort,
             CancellationToken cancellationToken = default,
-            string expectedDeviceId = null)
+            string expectedDeviceId = null,
+            bool allowManualStopResume = false)
         {
             AgentCommandReply reply = await RestartCaptureDetailedAsync(
                 host,
                 port,
                 cancellationToken,
-                expectedDeviceId).ConfigureAwait(false);
+                expectedDeviceId,
+                allowManualStopResume).ConfigureAwait(false);
 
             return reply.IsAcceptedSuccess;
         }
@@ -975,13 +986,15 @@ namespace MultiQuest_Management
             int port = DefaultPort,
             TimeSpan? completionTimeout = null,
             CancellationToken cancellationToken = default,
-            string expectedDeviceId = null)
+            string expectedDeviceId = null,
+            bool allowManualStopResume = false)
         {
             AgentCommandReply reply = await RestartCaptureDetailedAsync(
                 host,
                 port,
                 cancellationToken,
-                expectedDeviceId).ConfigureAwait(false);
+                expectedDeviceId,
+                allowManualStopResume).ConfigureAwait(false);
 
             return await WaitForAcceptedCommandAsync(
                 host,
@@ -1001,7 +1014,11 @@ namespace MultiQuest_Management
                 host,
                 port,
                 "/command/startCaptureUi",
-                new { },
+                new
+                {
+                    requestSource = "MANUAL_MANAGER",
+                    allowManualStopResume = true
+                },
                 CommandTimeout,
                 cancellationToken,
                 expectedDeviceId);
