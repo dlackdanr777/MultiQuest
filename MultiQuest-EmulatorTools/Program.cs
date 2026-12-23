@@ -1741,7 +1741,8 @@ static async Task<bool> VerifyProductConnectionsAsync(
                 "RUNNING",
                 StringComparison.OrdinalIgnoreCase) &&
             status.EncodedFrameCount > 0 &&
-            status.FrameAgeMs is >= 0 and <= 5_000);
+            (status.RtspClientCount == 0 ||
+             status.FrameAgeMs is >= 0 and <= 5_000));
     AddScenario(
         report,
         "두 에뮬레이터 동시 미러링",
@@ -2038,8 +2039,11 @@ static async Task VerifyRtspAsync(
     if (!generationRestarted)
         return;
 
-    QuestAgentInfo? advanced =
-        await WaitForFrameAdvanceAsync(
+    (
+        int rtspPacketBytes,
+        QuestAgentInfo? advanced
+    ) =
+        await ReadRtspH264PacketAsync(
             instance,
             runningCapture.EncodedFrameCount ?? 0,
             TimeSpan.FromSeconds(20),
@@ -2055,11 +2059,6 @@ static async Task VerifyRtspAsync(
     if (!framesAdvanced)
         return;
 
-    int rtspPacketBytes =
-        await ReadRtspH264PacketAsync(
-            instance,
-            TimeSpan.FromSeconds(20),
-            cancellationToken);
     AddScenario(
         report,
         $"{instance.AvdName} RTSP H264 데이터",
@@ -2104,16 +2103,20 @@ static async Task VerifyRtspAsync(
                 instance,
                 TimeSpan.FromMinutes(1),
                 cancellationToken);
-        QuestAgentInfo? cycleFrame =
+        (
+            int cycleRtspPacketBytes,
+            QuestAgentInfo? cycleFrame
+        ) =
             cycleStatus == null
-                ? null
-                : await WaitForFrameAdvanceAsync(
+                ? (0, null)
+                : await ReadRtspH264PacketAsync(
                     instance,
                     cycleStatus.EncodedFrameCount ?? 0,
                     TimeSpan.FromSeconds(20),
                     cancellationToken);
         if (cycleStatus == null ||
-            cycleFrame == null)
+            cycleFrame == null ||
+            cycleRtspPacketBytes <= 0)
         {
             AddScenario(
                 report,
@@ -2186,8 +2189,11 @@ static async Task<QuestAgentInfo?> WaitForFrameAdvanceAsync(
     return null;
 }
 
-static async Task<int> ReadRtspH264PacketAsync(
+static async Task<(
+    int PacketBytes,
+    QuestAgentInfo? Advanced)> ReadRtspH264PacketAsync(
     EmulatorInstanceState instance,
+    long frameBaseline,
     TimeSpan timeout,
     CancellationToken cancellationToken)
 {
@@ -2225,7 +2231,7 @@ static async Task<int> ReadRtspH264PacketAsync(
                 stream,
                 timeoutCancellation.Token);
         if (marker != 0x24)
-            return 0;
+            return (0, null);
         int channel =
             await ReadNetworkByteAsync(
                 stream,
@@ -2241,7 +2247,7 @@ static async Task<int> ReadRtspH264PacketAsync(
         if (channel < 0 ||
             lengthHigh < 0 ||
             lengthLow < 0)
-            return 0;
+            return (0, null);
         int length =
             (lengthHigh << 8) | lengthLow;
         int read = 0;
@@ -2253,19 +2259,27 @@ static async Task<int> ReadRtspH264PacketAsync(
                     payload.AsMemory(read),
                     timeoutCancellation.Token);
             if (count <= 0)
-                return 0;
+                return (0, null);
             read += count;
         }
-        return read;
+        QuestAgentInfo? advanced =
+            await WaitForFrameAdvanceAsync(
+            instance,
+            frameBaseline,
+            timeout -
+                TimeSpan.FromMilliseconds(
+                    1),
+            timeoutCancellation.Token);
+        return (read, advanced);
     }
     catch (OperationCanceledException)
         when (!cancellationToken.IsCancellationRequested)
     {
-        return 0;
+        return (0, null);
     }
     catch (SocketException)
     {
-        return 0;
+        return (0, null);
     }
 }
 
