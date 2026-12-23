@@ -85,19 +85,683 @@ public static class AgentRtspEndpointPolicy
     }
 }
 
+public sealed record AgentRtspRecoveryTarget(
+    string? DeviceId,
+    string? Host,
+    int Port,
+    string? RtspUrl,
+    int PlayerGeneration,
+    long? NetworkRevision);
+
+public sealed record AgentRtspStaggeredStartTarget(
+    long StatusSequence,
+    long RecoveryEpoch,
+    DateTimeOffset RegisteredAtUtc,
+    AgentRtspRecoveryTarget RecoveryTarget);
+
+public static class AgentFleetStopPolicy
+{
+    public static async Task RunFencedAsync<T>(
+        IReadOnlyList<T> targets,
+        Action<IReadOnlyList<T>> fenceRecovery,
+        Func<T, Task> sendAsync,
+        int maximumConcurrency)
+    {
+        ArgumentNullException.ThrowIfNull(targets);
+        ArgumentNullException.ThrowIfNull(fenceRecovery);
+        ArgumentNullException.ThrowIfNull(sendAsync);
+        if (maximumConcurrency <= 0)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(maximumConcurrency));
+        }
+
+        T[] targetSnapshot = targets.ToArray();
+        if (targetSnapshot.Length == 0)
+            return;
+
+        fenceRecovery(targetSnapshot);
+
+        using var sendGate =
+            new SemaphoreSlim(
+                maximumConcurrency,
+                maximumConcurrency);
+        Task[] tasks = targetSnapshot
+            .Select(async target =>
+            {
+                await sendGate
+                    .WaitAsync()
+                    .ConfigureAwait(false);
+
+                try
+                {
+                    await sendAsync(target)
+                        .ConfigureAwait(false);
+                }
+                finally
+                {
+                    sendGate.Release();
+                }
+            })
+            .ToArray();
+
+        await Task
+            .WhenAll(tasks)
+            .ConfigureAwait(false);
+    }
+}
+
+public sealed class RtspRecoveryEpochTracker
+{
+    private readonly object _lock = new();
+    private readonly Dictionary<Device, long> _epochs =
+        new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<Device, CancellationTokenSource>
+        _activeManualRecoveries =
+            new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<
+            Device,
+            HashSet<CancellationTokenSource>>
+        _pendingStaggeredStarts =
+            new(ReferenceEqualityComparer.Instance);
+
+    public long Capture(Device device)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+
+        lock (_lock)
+        {
+            return _epochs.TryGetValue(device, out long epoch)
+                ? epoch
+                : 0;
+        }
+    }
+
+    public long Invalidate(Device device)
+    {
+        long next =
+            Invalidate(
+                device,
+                out CancellationTokenSource? activeRecovery);
+        activeRecovery?.Cancel();
+        return next;
+    }
+
+    public long Invalidate(
+        Device device,
+        out CancellationTokenSource? activeRecovery)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+
+        CancellationTokenSource[] staggeredStarts;
+        long next;
+        lock (_lock)
+        {
+            next =
+                _epochs.TryGetValue(device, out long epoch)
+                    ? epoch + 1
+                    : 1;
+            _epochs[device] = next;
+            _activeManualRecoveries.Remove(
+                device,
+                out activeRecovery);
+            staggeredStarts =
+                _pendingStaggeredStarts.Remove(
+                    device,
+                    out HashSet<CancellationTokenSource>?
+                        pending)
+                    ? pending.ToArray()
+                    : [];
+        }
+
+        foreach (CancellationTokenSource cancellation
+                 in staggeredStarts)
+        {
+            try
+            {
+                cancellation.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+
+        return next;
+    }
+
+    public bool IsCurrent(
+        Device device,
+        long expectedEpoch)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+
+        lock (_lock)
+        {
+            if (!_epochs.TryGetValue(
+                    device,
+                    out long currentEpoch))
+            {
+                return expectedEpoch == 0;
+            }
+
+            return currentEpoch == expectedEpoch;
+        }
+    }
+
+    public bool TryRegisterManualRecovery(
+        Device device,
+        CancellationTokenSource cancellation,
+        out long epoch)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(cancellation);
+
+        lock (_lock)
+        {
+            if (_activeManualRecoveries.ContainsKey(device))
+            {
+                epoch = 0;
+                return false;
+            }
+
+            epoch =
+                _epochs.TryGetValue(device, out long currentEpoch)
+                    ? currentEpoch
+                    : 0;
+            _activeManualRecoveries[device] = cancellation;
+            return true;
+        }
+    }
+
+    public bool TryRegisterStaggeredStart(
+        Device device,
+        CancellationTokenSource cancellation,
+        long expectedEpoch)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(cancellation);
+
+        lock (_lock)
+        {
+            long currentEpoch =
+                _epochs.TryGetValue(
+                    device,
+                    out long epoch)
+                    ? epoch
+                    : 0;
+            if (cancellation.IsCancellationRequested ||
+                currentEpoch != expectedEpoch)
+            {
+                return false;
+            }
+
+            if (!_pendingStaggeredStarts.TryGetValue(
+                    device,
+                    out HashSet<CancellationTokenSource>?
+                        pending))
+            {
+                pending = [];
+                _pendingStaggeredStarts.Add(
+                    device,
+                    pending);
+            }
+
+            pending.Add(cancellation);
+            return true;
+        }
+    }
+
+    public bool TryAcceptStatusSequence(
+        Device device,
+        long expectedEpoch,
+        long candidateSequence)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+
+        lock (_lock)
+        {
+            long currentEpoch =
+                _epochs.TryGetValue(
+                    device,
+                    out long epoch)
+                    ? epoch
+                    : 0;
+            return currentEpoch == expectedEpoch &&
+                AgentStatusSequencePolicy.TryAdvance(
+                    ref device.LastAgentStatusSequence,
+                    candidateSequence);
+        }
+    }
+
+    public bool ReleaseManualRecovery(
+        Device device,
+        CancellationTokenSource cancellation)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(cancellation);
+
+        lock (_lock)
+        {
+            if (!_activeManualRecoveries.TryGetValue(
+                    device,
+                    out CancellationTokenSource? active) ||
+                !ReferenceEquals(active, cancellation))
+            {
+                return false;
+            }
+
+            return _activeManualRecoveries.Remove(device);
+        }
+    }
+
+    public bool ReleaseStaggeredStart(
+        Device device,
+        CancellationTokenSource cancellation)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(cancellation);
+
+        lock (_lock)
+        {
+            if (!_pendingStaggeredStarts.TryGetValue(
+                    device,
+                    out HashSet<CancellationTokenSource>?
+                        pending) ||
+                !pending.Remove(cancellation))
+            {
+                return false;
+            }
+
+            if (pending.Count == 0)
+            {
+                _pendingStaggeredStarts.Remove(device);
+            }
+
+            return true;
+        }
+    }
+
+    public bool IsStaggeredStartCurrent(
+        Device device,
+        CancellationTokenSource cancellation,
+        long expectedEpoch)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(cancellation);
+
+        lock (_lock)
+        {
+            if (cancellation.IsCancellationRequested)
+                return false;
+
+            long currentEpoch =
+                _epochs.TryGetValue(
+                    device,
+                    out long epoch)
+                    ? epoch
+                    : 0;
+            return currentEpoch == expectedEpoch &&
+                _pendingStaggeredStarts.TryGetValue(
+                    device,
+                    out HashSet<CancellationTokenSource>?
+                        pending) &&
+                pending.Contains(cancellation);
+        }
+    }
+
+    public bool TryRunStaggeredStart(
+        Device device,
+        CancellationTokenSource cancellation,
+        long expectedEpoch,
+        Func<bool> isTargetCurrent,
+        Action start)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(cancellation);
+        ArgumentNullException.ThrowIfNull(isTargetCurrent);
+        ArgumentNullException.ThrowIfNull(start);
+
+        lock (_lock)
+        {
+            long currentEpoch =
+                _epochs.TryGetValue(
+                    device,
+                    out long epoch)
+                    ? epoch
+                    : 0;
+            if (cancellation.IsCancellationRequested ||
+                currentEpoch != expectedEpoch ||
+                !_pendingStaggeredStarts.TryGetValue(
+                    device,
+                    out HashSet<CancellationTokenSource>?
+                        pending) ||
+                !pending.Contains(cancellation) ||
+                !isTargetCurrent())
+            {
+                return false;
+            }
+
+            pending.Remove(cancellation);
+            if (pending.Count == 0)
+            {
+                _pendingStaggeredStarts.Remove(device);
+            }
+
+            start();
+            return true;
+        }
+    }
+
+    public bool IsManualRecoveryCurrent(
+        Device device,
+        CancellationToken cancellationToken,
+        long expectedEpoch)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        lock (_lock)
+        {
+            if (!_epochs.TryGetValue(
+                    device,
+                    out long currentEpoch))
+            {
+                if (expectedEpoch != 0)
+                    return false;
+            }
+            else if (currentEpoch != expectedEpoch)
+            {
+                return false;
+            }
+
+            return _activeManualRecoveries.TryGetValue(
+                    device,
+                    out CancellationTokenSource? active) &&
+                active.Token == cancellationToken;
+        }
+    }
+
+    public void ThrowIfManualRecoveryInvalid(
+        Device device,
+        CancellationToken cancellationToken,
+        long expectedEpoch)
+    {
+        if (IsManualRecoveryCurrent(
+                device,
+                cancellationToken,
+                expectedEpoch))
+        {
+            return;
+        }
+
+        throw new OperationCanceledException(
+            "수동 미러링 복구 세션이 중지 또는 무효화되었습니다.",
+            cancellationToken);
+    }
+}
+
+public sealed class RtspRecoveryPendingSlot<TRequest>
+    where TRequest : class
+{
+    private readonly object _lock = new();
+    private readonly Dictionary<string, TRequest> _active =
+        new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, TRequest> _pending =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    public int PendingCount
+    {
+        get
+        {
+            lock (_lock)
+                return _pending.Count;
+        }
+    }
+
+    public bool IsActive(string operationKey)
+    {
+        if (string.IsNullOrWhiteSpace(operationKey))
+            return false;
+
+        lock (_lock)
+            return _active.ContainsKey(operationKey);
+    }
+
+    public bool TrySubmitOrReplace(
+        string operationKey,
+        TRequest request,
+        out TRequest? superseded)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(operationKey);
+        ArgumentNullException.ThrowIfNull(request);
+
+        lock (_lock)
+        {
+            if (!_active.ContainsKey(operationKey))
+            {
+                _active.Add(operationKey, request);
+                superseded = null;
+                return true;
+            }
+
+            _pending.TryGetValue(operationKey, out superseded);
+            _pending[operationKey] = request;
+            return false;
+        }
+    }
+
+    public bool Complete(
+        string operationKey,
+        out TRequest? next)
+    {
+        next = null;
+        if (string.IsNullOrWhiteSpace(operationKey))
+        {
+            return false;
+        }
+
+        lock (_lock)
+        {
+            if (!_active.ContainsKey(operationKey))
+            {
+                return false;
+            }
+
+            if (_pending.Remove(operationKey, out next))
+            {
+                _active[operationKey] = next!;
+                return true;
+            }
+
+            _active.Remove(operationKey);
+            return true;
+        }
+    }
+
+    public bool Complete(
+        string operationKey,
+        TRequest completed,
+        out TRequest? next)
+    {
+        ArgumentNullException.ThrowIfNull(completed);
+
+        next = null;
+        if (string.IsNullOrWhiteSpace(operationKey))
+        {
+            return false;
+        }
+
+        lock (_lock)
+        {
+            if (!_active.TryGetValue(
+                    operationKey,
+                    out TRequest? active) ||
+                !ReferenceEquals(active, completed))
+            {
+                return false;
+            }
+
+            if (_pending.Remove(operationKey, out next))
+            {
+                _active[operationKey] = next!;
+                return true;
+            }
+
+            _active.Remove(operationKey);
+            return true;
+        }
+    }
+
+    public TRequest? Invalidate(
+        string operationKey)
+    {
+        if (string.IsNullOrWhiteSpace(operationKey))
+            return null;
+
+        lock (_lock)
+        {
+            _pending.TryGetValue(
+                operationKey,
+                out TRequest? pending);
+            _pending.Remove(operationKey);
+            _active.Remove(operationKey);
+            return pending;
+        }
+    }
+
+    public IReadOnlyList<TRequest> InvalidateWhere(
+        Predicate<TRequest> predicate)
+    {
+        ArgumentNullException.ThrowIfNull(predicate);
+
+        lock (_lock)
+        {
+            string[] keys = _active
+                .Where(pair => predicate(pair.Value))
+                .Select(pair => pair.Key)
+                .Concat(
+                    _pending
+                        .Where(pair => predicate(pair.Value))
+                        .Select(pair => pair.Key))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+            var invalidated = new List<TRequest>(keys.Length * 2);
+
+            foreach (string key in keys)
+            {
+                if (_active.Remove(
+                        key,
+                        out TRequest? active) &&
+                    active != null)
+                {
+                    invalidated.Add(active);
+                }
+
+                if (_pending.Remove(
+                        key,
+                        out TRequest? pending) &&
+                    pending != null)
+                {
+                    invalidated.Add(pending);
+                }
+            }
+
+            return invalidated;
+        }
+    }
+}
+
 public static class AgentRtspRecoveryPolicy
 {
+    public static bool IsRequestContextCurrent(
+        long expectedRecoveryEpoch,
+        long currentRecoveryEpoch,
+        long expectedDiscoveryGeneration,
+        long currentDiscoveryGeneration,
+        bool isCancellationRequested)
+    {
+        return !isCancellationRequested &&
+            expectedRecoveryEpoch ==
+                currentRecoveryEpoch &&
+            expectedDiscoveryGeneration ==
+                currentDiscoveryGeneration;
+    }
+
+    public static bool IsEpochCurrent(
+        long expectedEpoch,
+        long currentEpoch) =>
+        expectedEpoch == currentEpoch;
+
+    public static bool ShouldConsumeDownMarker(
+        bool cooldownPassed,
+        bool restartCompleted) =>
+        cooldownPassed && restartCompleted;
+
+    public static bool IsStaggeredStartCurrent(
+        AgentRtspStaggeredStartTarget expected,
+        long currentStatusSequence,
+        long currentRecoveryEpoch,
+        DateTimeOffset currentRegisteredAtUtc,
+        AgentRtspRecoveryTarget currentRecoveryTarget,
+        string? currentStreamState,
+        bool? managementNetworkAvailable,
+        string? managementIpv4)
+    {
+        ArgumentNullException.ThrowIfNull(expected);
+        ArgumentNullException.ThrowIfNull(
+            currentRecoveryTarget);
+
+        return expected.StatusSequence ==
+                   currentStatusSequence &&
+            IsEpochCurrent(
+                expected.RecoveryEpoch,
+                currentRecoveryEpoch) &&
+            expected.RegisteredAtUtc ==
+                currentRegisteredAtUtc &&
+            IsTargetCurrent(
+                expected.RecoveryTarget,
+                currentRecoveryTarget) &&
+            IsStartAllowed(
+                currentStreamState,
+                managementNetworkAvailable,
+                managementIpv4,
+                currentRecoveryTarget.RtspUrl,
+                requireRunning: true);
+    }
+
     public static bool IsTargetCurrent(
-        string expectedDeviceId,
-        string expectedHost,
+        AgentRtspRecoveryTarget expected,
+        AgentRtspRecoveryTarget current)
+    {
+        ArgumentNullException.ThrowIfNull(expected);
+        ArgumentNullException.ThrowIfNull(current);
+
+        return IsTargetCurrent(
+            expected.DeviceId,
+            expected.Host,
+            expected.Port,
+            expected.RtspUrl,
+            expected.PlayerGeneration,
+            expected.NetworkRevision,
+            current.DeviceId,
+            current.Host,
+            current.Port,
+            current.RtspUrl,
+            current.PlayerGeneration,
+            current.NetworkRevision);
+    }
+
+    public static bool IsTargetCurrent(
+        string? expectedDeviceId,
+        string? expectedHost,
         int expectedPort,
-        string expectedRtspUrl,
+        string? expectedRtspUrl,
         int expectedPlayerGeneration,
         long? expectedNetworkRevision,
-        string currentDeviceId,
-        string currentHost,
+        string? currentDeviceId,
+        string? currentHost,
         int currentPort,
-        string currentRtspUrl,
+        string? currentRtspUrl,
         int currentPlayerGeneration,
         long? currentNetworkRevision)
     {
@@ -122,6 +786,80 @@ public static class AgentRtspRecoveryPolicy
                 currentPlayerGeneration &&
             expectedNetworkRevision ==
                 currentNetworkRevision;
+    }
+
+    public static bool IsStartAllowed(
+        string? streamState,
+        bool? managementNetworkAvailable,
+        string? managementIpv4,
+        string? rtspUrl,
+        bool requireRunning)
+    {
+        string state =
+            streamState?.Trim() ?? string.Empty;
+        if (requireRunning &&
+            !string.Equals(
+                state,
+                "RUNNING",
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (state.Equals(
+                "STOPPED",
+                StringComparison.OrdinalIgnoreCase) ||
+            state.Equals(
+                "STOPPING",
+                StringComparison.OrdinalIgnoreCase) ||
+            state.Equals(
+                "IDLE",
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (managementNetworkAvailable == false)
+            return false;
+
+        if (string.IsNullOrWhiteSpace(rtspUrl) ||
+            !AgentRtspEndpointPolicy.TryParse(
+                rtspUrl,
+                out string rtspHost,
+                out _))
+        {
+            return false;
+        }
+
+        return string.IsNullOrWhiteSpace(managementIpv4) ||
+            string.Equals(
+                managementIpv4,
+                rtspHost,
+                StringComparison.OrdinalIgnoreCase);
+    }
+}
+
+public static class AgentStatusSequencePolicy
+{
+    public static bool TryAdvance(
+        ref long lastAppliedSequence,
+        long candidateSequence)
+    {
+        while (true)
+        {
+            long current =
+                Interlocked.Read(ref lastAppliedSequence);
+            if (candidateSequence <= current)
+                return false;
+
+            if (Interlocked.CompareExchange(
+                    ref lastAppliedSequence,
+                    candidateSequence,
+                    current) == current)
+            {
+                return true;
+            }
+        }
     }
 }
 

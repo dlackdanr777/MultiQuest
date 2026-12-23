@@ -46,7 +46,27 @@ internal static class Program
         ("부분 검색 결과에서 정상 타일 유지", PartialSearchPreservesMissingTiles),
         ("잘못된 RTSP 주소 기존 송출 보호", InvalidRtspEndpointIsRejected),
         ("등록 폴링만 관리자 연결 증거", RegisteredDiscoveryMarksManagerEvidence),
-        ("IP 재사용 RTSP 복구 대상 격리", RtspRecoveryTargetIsSessionBound)
+        ("IP 재사용 RTSP 복구 대상 격리", RtspRecoveryTargetIsSessionBound),
+        ("지연 RTSP 시작 STOP epoch 차단", StaggeredRtspStartStopFence),
+        ("전체 STOP 전 16대 recovery fence", FleetStopFencesAllDevicesBeforeSendGate),
+        ("STOP 전 지연 RUNNING 결과 차단", PreStopDelayedRunningResultIsRejected),
+        ("STOP 전 URL 변경 지연 결과 차단", StaleUrlChangeResultIsRejected),
+        ("지연 시작이 새 recovery epoch 발급 금지", StaggeredStartDoesNotMintEpoch),
+        ("오래된 discovery sequence 적용 차단", StaleDiscoverySequenceIsRejected),
+        ("전원 관측 validity 정책", PowerObservationValidityPolicy),
+        ("배터리 추세 안내 정책", BatteryObservationPolicy),
+        ("오래된 복구 뒤 최신 URL만 실행", OldRecoveryThenLatestUrlWins),
+        ("지연 Force STOP으로 대기 복구 무효화", DelayedForceStopInvalidatesPending),
+        ("700ms Force STOP 중 활성 복구 무효화", StopDuringForceDelayInvalidatesActiveRecovery),
+        ("쿨다운 중 down marker 보존", RecoveryDownMarkerSurvivesCooldown),
+        ("배터리 상태 성공 신선도 우선순위", BatteryFreshnessAndPriority),
+        ("invalid 배터리 sample 원자 보존", InvalidBatterySampleIsAtomic),
+        ("최신 실패 sequence가 이전 성공 차단", FailedStatusSequenceBlocksOlderSuccess),
+        ("복구 A B C 중 C만 대기 실행", RecoveryPendingIsLatestWins)
+        ,
+        ("RTSP 관측 다중 신호와 hysteresis", RtspQualityObservationHysteresis),
+        ("RTSP 관측 validity age reason", RtspQualityObservationFreshness),
+        ("RTSP 생산 타이머 feed 정책", RtspQualityProductionFeedPolicyMapping)
     ];
 
     private static async Task<int> Main()
@@ -197,6 +217,1483 @@ internal static class Program
                 currentNetworkRevision: 8),
             "동일 주소의 새 네트워크 세션에 이전 복구가 유효로 " +
             "인정됐습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static async Task StaggeredRtspStartStopFence()
+    {
+        var device = new Device
+        {
+            AgentDeviceId =
+                "STAGGEREDFENCE01",
+            AgentHost = "192.168.50.8",
+            AgentStatusPort = 18080,
+            RtspUrl =
+                "rtsp://192.168.50.8:8554/live/1",
+            StreamState = "RUNNING"
+        };
+        const long statusSequence = 9;
+        var recoveryTarget =
+            new AgentRtspRecoveryTarget(
+                device.AgentDeviceId,
+                device.AgentHost,
+                device.AgentStatusPort,
+                device.RtspUrl,
+                4,
+                12);
+        var epochs =
+            new RtspRecoveryEpochTracker();
+        using var cancellation =
+            new CancellationTokenSource();
+        long recoveryEpoch =
+            epochs.Capture(device);
+        Require(
+            epochs.TryRegisterStaggeredStart(
+                device,
+                cancellation,
+                recoveryEpoch),
+            "지연 RTSP 시작이 epoch에 등록되지 않았습니다.");
+        var expected =
+            new AgentRtspStaggeredStartTarget(
+                statusSequence,
+                recoveryEpoch,
+                device.RegisteredAtUtc,
+                recoveryTarget);
+        Require(
+            AgentRtspRecoveryPolicy
+                .IsStaggeredStartCurrent(
+                    expected,
+                    statusSequence,
+                    epochs.Capture(device),
+                    device.RegisteredAtUtc,
+                    recoveryTarget,
+                    device.StreamState,
+                    managementNetworkAvailable: true,
+                    managementIpv4: device.AgentHost),
+            "현재 지연 RTSP 시작 조건이 유효하지 않다고 판정됐습니다.");
+
+        using var releaseDelay =
+            new SemaphoreSlim(0, 1);
+        var delayed =
+            new TaskCompletionSource<bool>(
+                TaskCreationOptions
+                    .RunContinuationsAsynchronously);
+        int startCommands = 0;
+        Task pending = Task.Run(async () =>
+        {
+            delayed.TrySetResult(true);
+            try
+            {
+                await releaseDelay.WaitAsync(
+                    cancellation.Token);
+                if (epochs.IsStaggeredStartCurrent(
+                        device,
+                        cancellation,
+                        recoveryEpoch))
+                {
+                    Interlocked.Increment(
+                        ref startCommands);
+                }
+            }
+            catch (OperationCanceledException)
+                when (cancellation
+                    .IsCancellationRequested)
+            {
+            }
+        });
+
+        await delayed.Task.WaitAsync(
+            TimeSpan.FromSeconds(2));
+        long nextEpoch =
+            epochs.Invalidate(device);
+        releaseDelay.Release();
+        await pending.WaitAsync(
+            TimeSpan.FromSeconds(2));
+        bool executedAfterStop =
+            epochs.TryRunStaggeredStart(
+                device,
+                cancellation,
+                recoveryEpoch,
+                () => true,
+                () =>
+                    Interlocked.Increment(
+                        ref startCommands));
+
+        Require(
+            nextEpoch != recoveryEpoch &&
+            cancellation.IsCancellationRequested &&
+            !executedAfterStop &&
+            startCommands == 0 &&
+            !epochs.IsStaggeredStartCurrent(
+                device,
+                cancellation,
+                recoveryEpoch),
+            "STOP 이전 epoch의 지연 RTSP 시작이 취소되지 않았습니다.");
+        Require(
+            !AgentRtspRecoveryPolicy
+                .IsStaggeredStartCurrent(
+                    expected,
+                    statusSequence,
+                    epochs.Capture(device),
+                    device.RegisteredAtUtc,
+                    recoveryTarget,
+                    device.StreamState,
+                    managementNetworkAvailable: true,
+                    managementIpv4: device.AgentHost),
+            "STOP 뒤 이전 recovery epoch가 시작 가능하다고 판정됐습니다.");
+    }
+
+    private static async Task FleetStopFencesAllDevicesBeforeSendGate()
+    {
+        const int deviceCount = 16;
+        const int maximumConcurrency = 8;
+        const long discoveryGeneration = 31;
+        Device[] devices =
+            Enumerable.Range(1, deviceCount)
+                .Select(index =>
+                    new Device
+                    {
+                        AgentDeviceId =
+                            $"F{index:X15}",
+                        AgentHost =
+                            $"192.168.70.{index}",
+                        AgentStatusPort = 18080,
+                        RtspUrl =
+                            $"rtsp://192.168.70.{index}:8554/live/1",
+                        StreamState = "RUNNING"
+                    })
+                .ToArray();
+        var epochs =
+            new RtspRecoveryEpochTracker();
+        long[] preStopEpochs =
+            devices
+                .Select(epochs.Capture)
+                .ToArray();
+        var pendingStatusResults =
+            Enumerable
+                .Range(
+                    maximumConcurrency,
+                    deviceCount - maximumConcurrency)
+                .Select(index =>
+                    (
+                        Device: devices[index],
+                        ExpectedEpoch:
+                            preStopEpochs[index],
+                        StatusSequence:
+                            10_000L + index))
+                .ToArray();
+        var forceSlot =
+            new RtspRecoveryPendingSlot<
+                AgentRtspRecoveryTarget>();
+        var firstWaveStarted =
+            new TaskCompletionSource<bool>(
+                TaskCreationOptions
+                    .RunContinuationsAsynchronously);
+        var releaseSends =
+            new TaskCompletionSource<bool>(
+                TaskCreationOptions
+                    .RunContinuationsAsynchronously);
+        var staleStaggerCancellations =
+            new List<CancellationTokenSource>();
+        var freshManualRecoveries =
+            new List<(
+                Device Device,
+                CancellationTokenSource Cancellation,
+                long Epoch)>();
+        int sendStarts = 0;
+        int prematureSend = 0;
+        int forceRegistrations = 0;
+        int staggeredRegistrations = 0;
+
+        Task batch = AgentFleetStopPolicy
+            .RunFencedAsync(
+                devices,
+                targets =>
+                {
+                    foreach (Device target in targets)
+                    {
+                        epochs.Invalidate(target);
+                    }
+                },
+                async device =>
+                {
+                    if (devices
+                        .Select(
+                            (target, index) =>
+                                epochs.Capture(target) ==
+                                    preStopEpochs[index] + 1)
+                        .Any(isFenced => !isFenced))
+                    {
+                        Interlocked.Exchange(
+                            ref prematureSend,
+                            1);
+                    }
+
+                    if (Interlocked.Increment(
+                            ref sendStarts) ==
+                        maximumConcurrency)
+                    {
+                        firstWaveStarted.TrySetResult(
+                            true);
+                    }
+
+                    await releaseSends.Task;
+                },
+                maximumConcurrency);
+
+        try
+        {
+            await firstWaveStarted.Task.WaitAsync(
+                TimeSpan.FromSeconds(2));
+            Require(
+                sendStarts == maximumConcurrency &&
+                prematureSend == 0,
+                "두 번째 STOP 전송 wave 전에 16대 recovery epoch가 선제 차단되지 않았습니다.");
+
+            foreach ((
+                Device device,
+                long expectedEpoch,
+                long statusSequence)
+                in pendingStatusResults)
+            {
+                bool accepted =
+                    AgentRtspRecoveryPolicy
+                        .IsRequestContextCurrent(
+                            expectedEpoch,
+                            epochs.Capture(device),
+                            discoveryGeneration,
+                            discoveryGeneration,
+                            isCancellationRequested:
+                                false) &&
+                    epochs.TryAcceptStatusSequence(
+                        device,
+                        expectedEpoch,
+                        statusSequence);
+                if (!accepted)
+                    continue;
+
+                var forceTarget =
+                    new AgentRtspRecoveryTarget(
+                        device.AgentDeviceId,
+                        device.AgentHost,
+                        device.AgentStatusPort,
+                        device.RtspUrl,
+                        PlayerGeneration: 4,
+                        NetworkRevision: 9);
+                if (forceSlot.TrySubmitOrReplace(
+                        device.AgentDeviceId,
+                        forceTarget,
+                        out _))
+                {
+                    forceRegistrations++;
+                }
+
+                var staggerCancellation =
+                    new CancellationTokenSource();
+                staleStaggerCancellations.Add(
+                    staggerCancellation);
+                if (epochs.TryRegisterStaggeredStart(
+                        device,
+                        staggerCancellation,
+                        expectedEpoch))
+                {
+                    staggeredRegistrations++;
+                }
+            }
+
+            Require(
+                forceRegistrations == 0 &&
+                staggeredRegistrations == 0 &&
+                pendingStatusResults.All(
+                    pending =>
+                        !forceSlot.IsActive(
+                            pending.Device
+                                .AgentDeviceId)),
+                "전체 STOP 전송 대기 중 이전 상태 결과가 Force/stagger 복구를 등록했습니다.");
+
+            foreach (var pending in pendingStatusResults)
+            {
+                Device device = pending.Device;
+                var manualCancellation =
+                    new CancellationTokenSource();
+                bool registered =
+                    epochs.TryRegisterManualRecovery(
+                        device,
+                        manualCancellation,
+                        out long manualEpoch);
+                if (registered)
+                {
+                    freshManualRecoveries.Add(
+                        (
+                            device,
+                            manualCancellation,
+                            manualEpoch));
+                }
+                else
+                {
+                    manualCancellation.Dispose();
+                }
+
+                Require(
+                    registered &&
+                    manualEpoch ==
+                        epochs.Capture(device),
+                    "STOP 선제 fence 뒤 새 수동 복구 epoch가 등록되지 않았습니다.");
+            }
+
+            releaseSends.TrySetResult(true);
+            await batch.WaitAsync(
+                TimeSpan.FromSeconds(2));
+            Require(
+                sendStarts == deviceCount,
+                "16대 전체 STOP 전송이 8-slot gate를 통과하지 못했습니다.");
+
+            foreach ((
+                Device device,
+                CancellationTokenSource cancellation,
+                long recoveryEpoch)
+                in freshManualRecoveries)
+            {
+                Require(
+                    !cancellation
+                        .IsCancellationRequested &&
+                    epochs.IsCurrent(
+                        device,
+                        recoveryEpoch) &&
+                    epochs.IsManualRecoveryCurrent(
+                        device,
+                        cancellation.Token,
+                        recoveryEpoch),
+                    "STOP 선제 fence 뒤 등록된 새 수동 복구가 개별 전송에서 다시 무효화됐습니다.");
+            }
+        }
+        finally
+        {
+            releaseSends.TrySetResult(true);
+            await batch.WaitAsync(
+                TimeSpan.FromSeconds(2));
+
+            foreach ((
+                Device device,
+                CancellationTokenSource cancellation,
+                long _)
+                in freshManualRecoveries)
+            {
+                epochs.ReleaseManualRecovery(
+                    device,
+                    cancellation);
+                cancellation.Dispose();
+            }
+
+            foreach (CancellationTokenSource cancellation
+                     in staleStaggerCancellations)
+            {
+                cancellation.Dispose();
+            }
+        }
+    }
+
+    private static Task StaleDiscoverySequenceIsRejected()
+    {
+        long acceptedSequence = 2;
+        string appliedHost =
+            "192.168.60.2";
+
+        if (AgentStatusSequencePolicy.TryAdvance(
+                ref acceptedSequence,
+                candidateSequence: 1))
+        {
+            appliedHost =
+                "192.168.60.1";
+        }
+
+        Require(
+            acceptedSequence == 2 &&
+            appliedHost ==
+                "192.168.60.2",
+            "오래된 discovery sequence가 상태 적용을 변경했습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task PreStopDelayedRunningResultIsRejected()
+    {
+        var device = new Device
+        {
+            AgentDeviceId =
+                "PRESTOPRUNNING001",
+            AgentHost = "192.168.61.5",
+            AgentStatusPort = 18080,
+            RtspUrl =
+                "rtsp://192.168.61.5:8554/live/1",
+            StreamState = "STOPPED"
+        };
+        var epochs =
+            new RtspRecoveryEpochTracker();
+        long requestEpoch =
+            epochs.Capture(device);
+        const long discoveryGeneration = 7;
+        const long delayedSequence = 12;
+        int staggeredStarts = 0;
+
+        epochs.Invalidate(device);
+        if (AgentRtspRecoveryPolicy
+                .IsRequestContextCurrent(
+                    requestEpoch,
+                    epochs.Capture(device),
+                    discoveryGeneration,
+                    discoveryGeneration,
+                    isCancellationRequested: false) &&
+            epochs.TryAcceptStatusSequence(
+                device,
+                requestEpoch,
+                delayedSequence))
+        {
+            device.StreamState = "RUNNING";
+            staggeredStarts++;
+        }
+
+        Require(
+            string.Equals(
+                device.StreamState,
+                "STOPPED",
+                StringComparison.Ordinal) &&
+            staggeredStarts == 0,
+            "STOP 전 RUNNING 응답이 STOP 상태를 덮어쓰고 지연 시작을 등록했습니다.");
+
+        long freshManualEpoch =
+            epochs.Capture(device);
+        Require(
+            AgentRtspRecoveryPolicy
+                .IsRequestContextCurrent(
+                    freshManualEpoch,
+                    epochs.Capture(device),
+                    discoveryGeneration + 1,
+                    discoveryGeneration + 1,
+                    isCancellationRequested: false) &&
+            epochs.TryAcceptStatusSequence(
+                device,
+                freshManualEpoch,
+                delayedSequence + 1),
+            "STOP 뒤 새로 발급한 수동 요청이 적용되지 않았습니다.");
+        device.StreamState = "RUNNING";
+        Require(
+            !epochs.TryAcceptStatusSequence(
+                device,
+                freshManualEpoch,
+                delayedSequence),
+            "최신 수동 결과 뒤 이전 sequence가 다시 적용됐습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task StaleUrlChangeResultIsRejected()
+    {
+        var device = new Device
+        {
+            AgentDeviceId =
+                "STALEURLCHANGE01",
+            AgentHost = "192.168.62.8",
+            AgentStatusPort = 18080,
+            RtspUrl =
+                "rtsp://192.168.62.8:8554/live/old",
+            StreamState = "STOPPED"
+        };
+        const string delayedUrl =
+            "rtsp://192.168.62.8:8554/live/new";
+        var epochs =
+            new RtspRecoveryEpochTracker();
+        long requestEpoch =
+            epochs.Capture(device);
+        const long discoveryGeneration = 20;
+        int forceRecreateCommands = 0;
+
+        epochs.Invalidate(device);
+        if (AgentRtspRecoveryPolicy
+                .IsRequestContextCurrent(
+                    requestEpoch,
+                    epochs.Capture(device),
+                    discoveryGeneration,
+                    discoveryGeneration,
+                    isCancellationRequested: false) &&
+            epochs.TryAcceptStatusSequence(
+                device,
+                requestEpoch,
+                candidateSequence: 4))
+        {
+            device.RtspUrl = delayedUrl;
+            forceRecreateCommands++;
+        }
+
+        Require(
+            string.Equals(
+                device.RtspUrl,
+                "rtsp://192.168.62.8:8554/live/old",
+                StringComparison.Ordinal) &&
+            forceRecreateCommands == 0,
+            "STOP 전 지연 URL 변경 결과가 Device URL을 바꾸거나 ForceRecreate를 요청했습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task StaggeredStartDoesNotMintEpoch()
+    {
+        var device = new Device
+        {
+            AgentDeviceId =
+                "NOMINTSTAGGER001",
+            AgentHost = "192.168.63.3",
+            AgentStatusPort = 18080,
+            RtspUrl =
+                "rtsp://192.168.63.3:8554/live/1",
+            StreamState = "RUNNING"
+        };
+        var epochs =
+            new RtspRecoveryEpochTracker();
+        long issuedEpoch =
+            epochs.Capture(device);
+        using var originalCancellation =
+            new CancellationTokenSource();
+        Require(
+            epochs.TryRegisterStaggeredStart(
+                device,
+                originalCancellation,
+                issuedEpoch),
+            "요청 시점 epoch의 지연 시작 등록에 실패했습니다.");
+
+        epochs.Invalidate(device);
+        long stopEpoch =
+            epochs.Capture(device);
+        using var staleCancellation =
+            new CancellationTokenSource();
+        Require(
+            !epochs.TryRegisterStaggeredStart(
+                device,
+                staleCancellation,
+                issuedEpoch) &&
+            epochs.Capture(device) == stopEpoch,
+            "오래된 지연 시작이 현재 epoch로 재등록되거나 epoch를 새로 발급했습니다.");
+
+        using var freshCancellation =
+            new CancellationTokenSource();
+        Require(
+            epochs.TryRegisterStaggeredStart(
+                device,
+                freshCancellation,
+                stopEpoch),
+            "STOP 뒤 새 epoch에서 명시적으로 발급한 지연 시작이 거절됐습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task PowerObservationValidityPolicy()
+    {
+        var legacy = new QuestAgentInfo
+        {
+            Interactive = false,
+            DeviceIdle = true
+        };
+        legacy.ReportedFields.UnionWith(
+            ["interactive", "deviceIdle"]);
+        Require(
+            AgentHealthObservationPolicy
+                .EvaluatePower(legacy) ==
+                    AgentPowerObservation.IdleEstimate,
+            "구버전 power 필드 호환 판정이 바뀌었습니다.");
+
+        var unknown = new QuestAgentInfo
+        {
+            Interactive = false,
+            DeviceIdle = true,
+            PowerSampleValid = false,
+            PowerSampleAgeMs = 0
+        };
+        unknown.ReportedFields.UnionWith(
+            ["interactive", "deviceIdle", "powerSampleValid", "powerSampleAgeMs"]);
+        Require(
+            AgentHealthObservationPolicy
+                .EvaluatePower(unknown) ==
+                    AgentPowerObservation.Unknown,
+            "invalid power sample이 절전으로 확정됐습니다.");
+
+        unknown.PowerSampleValid = true;
+        unknown.PowerSampleAgeMs = 31_000;
+        Require(
+            AgentHealthObservationPolicy
+                .EvaluatePower(unknown) ==
+                    AgentPowerObservation.Stale,
+            "오래된 power sample이 현재 상태로 인정됐습니다.");
+
+        unknown.PowerSampleAgeMs = 1_000;
+        Require(
+            AgentHealthObservationPolicy
+                .EvaluatePower(unknown) ==
+                    AgentPowerObservation.IdleEstimate,
+            "유효한 최근 power sample의 절전 추정이 누락됐습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task BatteryObservationPolicy()
+    {
+        var status = new QuestAgentInfo
+        {
+            Battery = 54,
+            BatterySampleValid = true,
+            BatterySampleAgeMs = 1_000,
+            BatteryTrend =
+                JsonSerializer.Deserialize<JsonElement>(
+                    """
+                    {
+                      "state":"UNCHARGING",
+                      "sampleCount":12,
+                      "durationMs":900000,
+                      "levelChange":-10,
+                      "estimatedTimeToBoundaryMs":5400000
+                    }
+                    """)
+        };
+        Require(
+            AgentHealthObservationPolicy
+                .TryGetBatteryWarning(
+                    status,
+                    out string warning) &&
+            warning.Contains(
+                "54%",
+                StringComparison.Ordinal),
+            "충분한 배터리 추세의 경고가 생성되지 않았습니다.");
+
+        status.BatteryTrend =
+            JsonSerializer.Deserialize<JsonElement>(
+                """
+                {
+                  "state":"UNCHARGING",
+                  "sampleCount":2,
+                  "durationMs":60000,
+                  "levelChange":-1,
+                  "estimatedTimeToBoundaryMs":1800000
+                }
+                """);
+        Require(
+            !AgentHealthObservationPolicy
+                .TryGetBatteryWarning(
+                    status,
+                    out _),
+            "표본 부족 배터리 추세가 경고로 인정됐습니다.");
+
+        status.BatteryTrend =
+            JsonSerializer.Deserialize<JsonElement>(
+                """
+                {
+                  "state":"UNCHARGING",
+                  "sampleCount":12,
+                  "durationMs":900000,
+                  "levelChange":-10,
+                  "estimatedTimeToBoundaryMs":5400000
+                }
+                """);
+        status.BatterySampleAgeMs = 31_000;
+        Require(
+            !AgentHealthObservationPolicy
+                .TryGetBatteryWarning(
+                    status,
+                    out _),
+            "오래된 battery sample이 경고로 인정됐습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task OldRecoveryThenLatestUrlWins()
+    {
+        const string operationKey =
+            "AAAAAAAAAAAAAAAA";
+        var slot =
+            new RtspRecoveryPendingSlot<
+                AgentRtspRecoveryTarget>();
+        var oldTarget =
+            new AgentRtspRecoveryTarget(
+                operationKey,
+                "192.168.10.5",
+                18080,
+                "rtsp://192.168.10.5:8554/live/old",
+                3,
+                7);
+        var latestTarget =
+            new AgentRtspRecoveryTarget(
+                operationKey,
+                "192.168.10.5",
+                18080,
+                "rtsp://192.168.10.5:8554/live/latest",
+                3,
+                8);
+
+        Require(
+            slot.TrySubmitOrReplace(
+                operationKey,
+                oldTarget,
+                out AgentRtspRecoveryTarget? superseded) &&
+            superseded == null,
+            "첫 복구 요청이 실행 슬롯을 획득하지 못했습니다.");
+        Require(
+            !slot.TrySubmitOrReplace(
+                operationKey,
+                latestTarget,
+                out superseded) &&
+            superseded == null,
+            "진행 중 복구 뒤 최신 요청이 대기되지 않았습니다.");
+        Require(
+            !AgentRtspRecoveryPolicy.IsTargetCurrent(
+                oldTarget,
+                latestTarget),
+            "이전 URL/네트워크 revision이 현재 대상으로 인정됐습니다.");
+        Require(
+            AgentRtspRecoveryPolicy.IsTargetCurrent(
+                latestTarget,
+                latestTarget),
+            "최신 URL/네트워크 revision 대상이 거절됐습니다.");
+        Require(
+            slot.Complete(
+                operationKey,
+                out AgentRtspRecoveryTarget? next) &&
+            ReferenceEquals(next, latestTarget),
+            "이전 복구 완료 뒤 최신 URL 요청이 배출되지 않았습니다.");
+        Require(
+            slot.PendingCount == 0 &&
+            slot.Complete(
+                operationKey,
+                out next) &&
+            next == null &&
+            !slot.IsActive(operationKey),
+            "최신 URL 요청이 한 번 이상 배출되거나 슬롯이 해제되지 않았습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static async Task DelayedForceStopInvalidatesPending()
+    {
+        const string operationKey =
+            "BBBBBBBBBBBBBBBB";
+        var slot =
+            new RtspRecoveryPendingSlot<
+                AgentRtspRecoveryTarget>();
+        var forceTarget =
+            new AgentRtspRecoveryTarget(
+                operationKey,
+                "192.168.20.8",
+                18080,
+                "rtsp://192.168.20.8:8554/live/1",
+                5,
+                11);
+        var pendingTarget = forceTarget with
+        {
+            NetworkRevision = 12
+        };
+
+        Require(
+            slot.TrySubmitOrReplace(
+                operationKey,
+                forceTarget,
+                out _),
+            "ForceRecreate가 실행 슬롯을 시작하지 못했습니다.");
+        Require(
+            !slot.TrySubmitOrReplace(
+                operationKey,
+                pendingTarget,
+                out _),
+            "지연 ForceRecreate 뒤 요청이 대기되지 않았습니다.");
+        Require(
+            !AgentRtspRecoveryPolicy.IsStartAllowed(
+                "STOPPED",
+                managementNetworkAvailable: true,
+                managementIpv4: "192.168.20.8",
+                rtspUrl: forceTarget.RtspUrl,
+                requireRunning: true),
+            "STOP 이후 지연 Force 재시작이 허용됐습니다.");
+        Require(
+            ReferenceEquals(
+                slot.Invalidate(operationKey),
+                pendingTarget),
+            "STOP이 대기 중 복구 요청을 제거하지 않았습니다.");
+        Require(
+            !slot.IsActive(operationKey) &&
+            !slot.Complete(
+                operationKey,
+                out AgentRtspRecoveryTarget? next) &&
+            next == null,
+            "STOP 후 활성 또는 대기 Force가 다시 배출됐습니다.");
+
+        var device = new Device
+        {
+            AgentDeviceId = operationKey,
+            AgentHost = "192.168.20.8",
+            AgentStatusPort = 18080
+        };
+        var epochs = new RtspRecoveryEpochTracker();
+        using var recoveryCancellation =
+            new CancellationTokenSource();
+        Require(
+            epochs.TryRegisterManualRecovery(
+                device,
+                recoveryCancellation,
+                out long recoveryEpoch),
+            "대기 중 수동 복구가 기기별 등록에 실패했습니다.");
+
+        using var recoveryGate = new SemaphoreSlim(0, 1);
+        var waiting =
+            new TaskCompletionSource<bool>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+        int restartCommands = 0;
+        bool recoveryCancelled = false;
+        Task queuedRecovery = Task.Run(async () =>
+        {
+            waiting.TrySetResult(true);
+            try
+            {
+                await recoveryGate.WaitAsync(
+                    recoveryCancellation.Token);
+                epochs.ThrowIfManualRecoveryInvalid(
+                    device,
+                    recoveryCancellation.Token,
+                    recoveryEpoch);
+                Interlocked.Increment(ref restartCommands);
+            }
+            catch (OperationCanceledException)
+                when (recoveryCancellation
+                    .IsCancellationRequested)
+            {
+                recoveryCancelled = true;
+            }
+        });
+
+        await waiting.Task.WaitAsync(
+            TimeSpan.FromSeconds(2));
+        epochs.Invalidate(device);
+        await queuedRecovery.WaitAsync(
+            TimeSpan.FromSeconds(2));
+        Require(
+            recoveryCancellation.IsCancellationRequested &&
+            recoveryCancelled &&
+            restartCommands == 0,
+            "대기 중 수동 복구가 STOP 뒤 RestartCapture를 실행했습니다.");
+    }
+
+    private static async Task StopDuringForceDelayInvalidatesActiveRecovery()
+    {
+        const string operationKey =
+            "STOPDURING7000000";
+        var device = new Device
+        {
+            AgentDeviceId = operationKey,
+            AgentHost = "192.168.40.5",
+            AgentStatusPort = 18080,
+            RtspUrl =
+                "rtsp://192.168.40.5:8554/live/1",
+            StreamState = "RUNNING"
+        };
+        var epochs = new RtspRecoveryEpochTracker();
+        var slot =
+            new RtspRecoveryPendingSlot<AgentRtspRecoveryTarget>();
+        var force =
+            new AgentRtspRecoveryTarget(
+                operationKey,
+                device.AgentHost,
+                device.AgentStatusPort,
+                device.RtspUrl,
+                4,
+                9);
+        long forceEpoch =
+            epochs.Capture(device);
+
+        Require(
+            slot.TrySubmitOrReplace(
+                operationKey,
+                force,
+                out _),
+            "ForceRecreate 활성 단계가 등록되지 않았습니다.");
+        Require(
+            epochs.IsCurrent(device, forceEpoch),
+            "ForceRecreate 시작 epoch가 현재가 아닙니다.");
+
+        using var recoveryCancellation =
+            new CancellationTokenSource();
+        Require(
+            epochs.TryRegisterManualRecovery(
+                device,
+                recoveryCancellation,
+                out long manualRecoveryEpoch) &&
+            manualRecoveryEpoch == forceEpoch,
+            "수동 복구가 현재 기기 epoch에 등록되지 않았습니다.");
+        var statusReceived =
+            new TaskCompletionSource<bool>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+        var continueAfterStatus =
+            new TaskCompletionSource<bool>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+        int restartCommands = 0;
+        bool recoveryCancelled = false;
+        Task manualRecovery = Task.Run(async () =>
+        {
+            statusReceived.TrySetResult(true);
+            await continueAfterStatus.Task;
+            try
+            {
+                epochs.ThrowIfManualRecoveryInvalid(
+                    device,
+                    recoveryCancellation.Token,
+                    manualRecoveryEpoch);
+                Interlocked.Increment(ref restartCommands);
+            }
+            catch (OperationCanceledException)
+                when (recoveryCancellation
+                    .IsCancellationRequested)
+            {
+                recoveryCancelled = true;
+            }
+        });
+
+        await statusReceived.Task.WaitAsync(
+            TimeSpan.FromSeconds(2));
+        epochs.Invalidate(device);
+        continueAfterStatus.TrySetResult(true);
+        await manualRecovery.WaitAsync(
+            TimeSpan.FromSeconds(2));
+        IReadOnlyList<AgentRtspRecoveryTarget> invalidated =
+            slot.InvalidateWhere(
+                target =>
+                    ReferenceEquals(
+                        target,
+                        force));
+        bool mayStartAfterDelay =
+            AgentRtspRecoveryPolicy.IsEpochCurrent(
+                forceEpoch,
+                epochs.Capture(device)) &&
+            slot.IsActive(operationKey);
+
+        Require(
+            invalidated.Count == 1 &&
+            ReferenceEquals(invalidated[0], force) &&
+            !slot.IsActive(operationKey),
+            "STOP이 700ms 대기 중 Force 활성 슬롯을 무효화하지 않았습니다.");
+        Require(
+            !mayStartAfterDelay,
+            "STOP 뒤 오래된 Force가 700ms 경과 시 재시작될 수 있습니다.");
+        Require(
+            recoveryCancellation.IsCancellationRequested &&
+            recoveryCancelled &&
+            restartCommands == 0,
+            "상태 조회 뒤 STOP가 명령 직전 복구를 차단하지 못했습니다.");
+    }
+
+    private static Task RecoveryDownMarkerSurvivesCooldown()
+    {
+        Require(
+            !AgentRtspRecoveryPolicy
+                .ShouldConsumeDownMarker(
+                    cooldownPassed: false,
+                    restartCompleted: false),
+            "쿨다운 전 down marker가 소진됐습니다.");
+        Require(
+            !AgentRtspRecoveryPolicy
+                .ShouldConsumeDownMarker(
+                    cooldownPassed: true,
+                    restartCompleted: false),
+            "지연된 복구의 down marker가 소진됐습니다.");
+        Require(
+            AgentRtspRecoveryPolicy
+                .ShouldConsumeDownMarker(
+                    cooldownPassed: true,
+                    restartCompleted: true),
+            "완료된 복구 뒤 down marker가 유지됐습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task BatteryFreshnessAndPriority()
+    {
+        DateTimeOffset now =
+            DateTimeOffset.Parse(
+                "2026-01-02T00:00:00+00:00");
+        var status = new QuestAgentInfo
+        {
+            Battery = 18,
+            BatterySampleValid = true,
+            BatterySampleAgeMs = 1_000,
+            BatteryTrend =
+                JsonSerializer.Deserialize<JsonElement>(
+                    """
+                    {
+                      "state":"UNCHARGING",
+                      "sampleCount":20,
+                      "durationMs":1200000,
+                      "estimatedTimeToBoundaryMs":4800000
+                    }
+                    """)
+        };
+        Require(
+            AgentHealthObservationPolicy
+                .TryGetBatteryWarning(
+                    status,
+                    statusSuccessful: true,
+                    statusReceivedAtUtc: now,
+                    now,
+                    out string warning) &&
+            warning.Contains(
+                "18%",
+                StringComparison.Ordinal),
+            "성공한 최신 배터리 상태가 경고로 표시되지 않았습니다.");
+        Require(
+            !AgentHealthObservationPolicy
+                .TryGetBatteryWarning(
+                    status,
+                    statusSuccessful: false,
+                    statusReceivedAtUtc: now,
+                    now,
+                    out _),
+            "실패한 상태 조회의 이전 배터리 경고가 유지됐습니다.");
+        Require(
+            !AgentHealthObservationPolicy
+                .TryGetBatteryWarning(
+                    status,
+                    statusSuccessful: true,
+                    statusReceivedAtUtc:
+                        now.Subtract(TimeSpan.FromSeconds(31)),
+                    now,
+                    out _),
+            "30초가 지난 성공 상태가 최신 배터리 경고로 인정됐습니다.");
+        status.BatterySampleAgeMs = 11_000;
+        Require(
+            !AgentHealthObservationPolicy
+                .TryGetBatteryWarning(
+                    status,
+                    statusSuccessful: true,
+                    statusReceivedAtUtc:
+                        now.Subtract(TimeSpan.FromSeconds(20)),
+                    now,
+                    out _),
+            "응답 시점 sample age와 경과를 합친 총 수명이 30초를 넘는데 " +
+            "최신 배터리 경고로 인정됐습니다.");
+        status.BatterySampleAgeMs = 1_000;
+
+        var device = new Device
+        {
+            Status = "Connected",
+            LastAgentStatus = status
+        };
+        device.ApplyConnectionDiagnostic(
+            new ConnectionDiagnosticSnapshot
+            {
+                StatusSource = "Agent",
+                LastStatusResponseUtc =
+                    DateTimeOffset.UtcNow,
+                IsVisible = false
+            });
+        Require(
+            device.HasBatteryWarning &&
+            device.ConnectionStatusText.Contains(
+                "18%",
+                StringComparison.Ordinal),
+            "Connected 타일에서 최신 배터리 경고가 노출되지 않았습니다.");
+
+        device.ApplyConnectionDiagnostic(
+            new ConnectionDiagnosticSnapshot
+            {
+                Code = "MQ-AGENT-003",
+                Title = "기기 관리 앱 확인 필요",
+                StatusSource = "HttpStatusError",
+                IsVisible = true,
+                LastStatusResponseUtc =
+                    now.Subtract(TimeSpan.FromSeconds(2))
+            });
+        Require(
+            !device.HasBatteryWarning &&
+            device.ConnectionStatusText ==
+                "기기 관리 앱 확인 필요",
+            "진단/연결 상태보다 오래된 배터리 경고가 우선했습니다.");
+
+        device.ApplyConnectionDiagnostic(
+            new ConnectionDiagnosticSnapshot
+            {
+                StatusSource = "Agent",
+                LastStatusResponseUtc =
+                    DateTimeOffset.UtcNow
+            });
+        device.Status = "Unstable";
+        Require(
+            !device.HasBatteryWarning &&
+            device.ConnectionStatusText == "응답 지연",
+            "연결성 상태보다 배터리 경고가 우선했습니다.");
+        device.Status = "Connected";
+        device.IdentityPendingMessage =
+            "고유 ID 확인 대기";
+        Require(
+            !device.HasBatteryWarning &&
+            device.ConnectionStatusText ==
+                "고유 ID 확인 대기",
+            "기기 identity 상태보다 배터리 경고가 우선했습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task InvalidBatterySampleIsAtomic()
+    {
+        var device = new Device
+        {
+            BatteryLevel = 82,
+            IsCharging = true,
+            ChargingStatus = "Charging"
+        };
+        var invalid = new QuestAgentInfo
+        {
+            Battery = -1,
+            BatterySampleValid = false,
+            IsCharging = false,
+            ChargingStatus = "Unknown"
+        };
+        invalid.ReportedFields.UnionWith(
+            [
+                "battery",
+                "isCharging",
+                "chargingStatus",
+                "batterySampleValid"
+            ]);
+
+        device.ApplyBatteryStatus(invalid);
+
+        Require(
+            device.BatteryLevel == 82 &&
+            device.IsCharging &&
+            device.ChargingStatus ==
+                "Charging",
+            "invalid 배터리 sample이 마지막 정상 충전 상태를 " +
+            "덮어썼습니다.");
+
+        var invalidValidity = new QuestAgentInfo
+        {
+            Battery = 91,
+            BatterySampleValid = false,
+            IsCharging = false,
+            ChargingStatus = "Discharging"
+        };
+        invalidValidity.ReportedFields.UnionWith(
+            [
+                "battery",
+                "isCharging",
+                "chargingStatus",
+                "batterySampleValid"
+            ]);
+
+        device.ApplyBatteryStatus(invalidValidity);
+
+        Require(
+            device.BatteryLevel == 82 &&
+            device.IsCharging &&
+            device.ChargingStatus ==
+                "Charging",
+            "validity=false 배터리 sample의 부분 필드가 직접 적용됐습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task FailedStatusSequenceBlocksOlderSuccess()
+    {
+        long sequence = 0;
+        Require(
+            AgentStatusSequencePolicy.TryAdvance(
+                ref sequence,
+                candidateSequence: 2),
+            "최신 실패 sequence가 적용되지 않았습니다.");
+        Require(
+            !AgentStatusSequencePolicy.TryAdvance(
+                ref sequence,
+                candidateSequence: 1) &&
+            sequence == 2,
+            "최신 실패 뒤 이전 성공 응답이 적용됐습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task RecoveryPendingIsLatestWins()
+    {
+        const string operationKey =
+            "CCCCCCCCCCCCCCCC";
+        var slot =
+            new RtspRecoveryPendingSlot<
+                AgentRtspRecoveryTarget>();
+        var first =
+            new AgentRtspRecoveryTarget(
+                operationKey,
+                "192.168.30.9",
+                18080,
+                "rtsp://192.168.30.9:8554/live/a",
+                1,
+                1);
+        var second = first with
+        {
+            RtspUrl =
+                "rtsp://192.168.30.9:8554/live/b",
+            NetworkRevision = 2
+        };
+        var third = first with
+        {
+            RtspUrl =
+                "rtsp://192.168.30.9:8554/live/c",
+            NetworkRevision = 3
+        };
+
+        Require(
+            slot.TrySubmitOrReplace(
+                operationKey,
+                first,
+                out _),
+            "A 요청이 실행 슬롯을 시작하지 못했습니다.");
+        Require(
+            !slot.TrySubmitOrReplace(
+                operationKey,
+                second,
+                out AgentRtspRecoveryTarget? superseded) &&
+            superseded == null,
+            "B 요청이 최초 대기 슬롯에 저장되지 않았습니다.");
+        Require(
+            !slot.TrySubmitOrReplace(
+                operationKey,
+                third,
+                out superseded) &&
+            ReferenceEquals(superseded, second),
+            "C 요청이 B 대기 슬롯을 교체하지 않았습니다.");
+        Require(
+            slot.PendingCount == 1 &&
+            slot.Complete(
+                operationKey,
+                out AgentRtspRecoveryTarget? next) &&
+            ReferenceEquals(next, third),
+            "A 완료 뒤 B가 아니라 C가 한 번 배출되지 않았습니다.");
+        Require(
+            slot.Complete(
+                operationKey,
+                out next) &&
+            next == null &&
+            !slot.IsActive(operationKey),
+            "C 실행 뒤 복구 슬롯이 정확히 한 번 해제되지 않았습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task RtspQualityObservationHysteresis()
+    {
+        RtspQualityMetric healthy =
+            new() { IsValid = true, Healthy = true };
+        RtspQualityMetric degraded =
+            new() { IsValid = true, Healthy = false };
+        Require(
+            RtspQualityObservationPolicy
+                .EvaluateCorroboratedEvidence(
+                    [healthy, new RtspQualityMetric()]) ==
+                null,
+            "단일 신호가 영상 품질 판정으로 인정됐습니다.");
+        Require(
+            RtspQualityObservationPolicy
+                .EvaluateCorroboratedEvidence(
+                    [healthy, healthy]) == true,
+            "서로 일치하는 정상 신호가 결합되지 않았습니다.");
+        Require(
+            RtspQualityObservationPolicy
+                .EvaluateCorroboratedEvidence(
+                    [degraded, degraded]) == false,
+            "서로 일치하는 저하 신호가 결합되지 않았습니다.");
+        Require(
+            RtspQualityObservationPolicy.Advance(
+                RtspQualityObservationState.OBSERVING,
+                true,
+                consecutiveHealthy: 2,
+                consecutiveDegraded: 0) ==
+                RtspQualityObservationState.HEALTHY,
+            "정상 hysteresis 기준에서 HEALTHY로 전환되지 않았습니다.");
+        Require(
+            RtspQualityObservationPolicy.Advance(
+                RtspQualityObservationState.HEALTHY,
+                false,
+                consecutiveHealthy: 0,
+                consecutiveDegraded: 1) ==
+                RtspQualityObservationState.OBSERVING,
+            "단회 저하가 즉시 DEGRADED로 전환됐습니다.");
+        Require(
+            RtspQualityObservationPolicy.Advance(
+                RtspQualityObservationState.OBSERVING,
+                false,
+                consecutiveHealthy: 0,
+                consecutiveDegraded: 3) ==
+                RtspQualityObservationState.DEGRADED,
+            "연속 저하 hysteresis 기준에서 DEGRADED로 전환되지 않았습니다.");
+        Require(
+            RtspQualityObservationPolicy.Advance(
+                RtspQualityObservationState.DEGRADED,
+                true,
+                consecutiveHealthy: 1,
+                consecutiveDegraded: 0) ==
+                RtspQualityObservationState.RECOVERING,
+            "저하 뒤 정상 신호가 RECOVERING으로 전환되지 않았습니다.");
+        Require(
+            RtspQualityObservationPolicy.Advance(
+                RtspQualityObservationState.RECOVERING,
+                true,
+                consecutiveHealthy: 3,
+                consecutiveDegraded: 0) ==
+                RtspQualityObservationState.HEALTHY,
+            "복구 hysteresis 기준에서 HEALTHY로 전환되지 않았습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task RtspQualityObservationFreshness()
+    {
+        using var manager = new RtspQualityManager();
+        RtspQualityManager.QualityLevel quality =
+            manager.RegisterStream("quality-test", 1);
+        DateTimeOffset start =
+            DateTimeOffset.Parse(
+                "2026-01-01T00:00:00+00:00");
+
+        manager.RecordQualityObservation(
+            "quality-test",
+            new RtspQualityObservationSample
+            {
+                SampledAtUtc = start,
+                AgentResponseElapsedMilliseconds = 20,
+                EncodedFrameCount = 100,
+                DecodedVideoBlocks = 100,
+                DisplayedPictures = 100,
+                BufferingEventCount = 0,
+                PcTimingMilliseconds = 20
+            });
+        RtspQualityObservation healthy =
+            manager.RecordQualityObservation(
+                "quality-test",
+                new RtspQualityObservationSample
+                {
+                    SampledAtUtc =
+                        start.AddMilliseconds(500),
+                    AgentResponseElapsedMilliseconds = 20,
+                    EncodedFrameCount = 115,
+                    DecodedVideoBlocks = 115,
+                    DisplayedPictures = 115,
+                    BufferingEventCount = 0,
+                    PcTimingMilliseconds = 20
+                });
+        Require(
+            healthy.State ==
+                RtspQualityObservationState.HEALTHY &&
+            healthy.IsValid &&
+            healthy.ConsecutiveSamples >= 2,
+            "다중 정상 신호가 2회 연속 판정되지 않았습니다.");
+        Require(
+            healthy.AgentResponse.IsValid &&
+            healthy.FrameProgress.IsValid &&
+            healthy.DecodedDisplayed.IsValid &&
+            healthy.Buffering.IsValid &&
+            healthy.PcTiming.IsValid,
+            "정상 관측의 metric validity가 누락됐습니다.");
+        Require(
+            manager.GetCurrentQuality("quality-test") ==
+                quality,
+            "관측 sample이 기존 quality 값을 자동 변경했습니다.");
+
+        RtspQualityObservation stale =
+            manager.GetQualityObservation(
+                "quality-test",
+                start.AddSeconds(20));
+        Require(
+            stale.State ==
+                RtspQualityObservationState.UNKNOWN &&
+            !stale.IsValid &&
+            stale.AgeMilliseconds >= 19_000 &&
+            stale.Reason == "ObservationStale",
+            "오래된 관측이 UNKNOWN으로 무효화되지 않았습니다.");
+        Require(
+            stale.AgentResponse.AgeMilliseconds >= 19_000 &&
+            !stale.AgentResponse.IsValid &&
+            stale.AgentResponse.Reason == "Stale",
+            "metric age/reason가 최신 상태로 유지됐습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task RtspQualityProductionFeedPolicyMapping()
+    {
+        DateTimeOffset now =
+            DateTimeOffset.Parse(
+                "2026-01-03T00:00:05+00:00");
+        var input =
+            new RtspQualityProductionSampleInput
+            {
+                StatusSource = "Agent",
+                StatusUpdatedAtUtc =
+                    now.Subtract(
+                        TimeSpan.FromMilliseconds(250)),
+                AgentResponseElapsedMilliseconds = 35,
+                EncodedFrameCount = 120,
+                StatisticsUpdatedAtUtc =
+                    now.UtcDateTime.Subtract(
+                        TimeSpan.FromMilliseconds(400)),
+                DecodedVideoBlocks = 118,
+                DisplayedPictures = 117,
+                BufferingEventCount = 2,
+                SampledAtUtc = now
+            };
+
+        Require(
+            RtspQualityProductionFeedPolicy
+                .TryCreateSample(
+                    input,
+                    out RtspQualityObservationSample?
+                        sample) &&
+            sample != null &&
+            sample.AgentResponseElapsedMilliseconds == 35 &&
+            sample.EncodedFrameCount == 120 &&
+            sample.DecodedVideoBlocks == 118 &&
+            sample.DisplayedPictures == 117 &&
+            sample.BufferingEventCount == 2 &&
+            sample.PcTimingMilliseconds == 400,
+            "생산 quality timer 값과 업데이트 시각이 그대로 feed되지 않았습니다.");
+        using var manager = new RtspQualityManager();
+        manager.RegisterStream(
+            "production-quality",
+            1);
+        RtspQualityObservation observation =
+            manager.RecordQualityObservation(
+                "production-quality",
+                sample!);
+        Require(
+            observation.Reason != "StreamNotRegistered" &&
+            observation.AgeMilliseconds == 0,
+            "생산 quality sample이 등록된 스트림에 기록되지 않았습니다.");
+        Require(
+            !RtspQualityProductionFeedPolicy
+                .TryCreateSample(
+                    new RtspQualityProductionSampleInput
+                    {
+                        StatusSource = "ConnectionTimeout",
+                        StatusUpdatedAtUtc = now,
+                        StatisticsUpdatedAtUtc =
+                            now.UtcDateTime,
+                        SampledAtUtc = now
+                    },
+                    out _),
+            "실패 상태 조회가 생산 quality sample로 변환됐습니다.");
+        Require(
+            !RtspQualityProductionFeedPolicy
+                .TryCreateSample(
+                    new RtspQualityProductionSampleInput
+                    {
+                        StatusSource = "Agent",
+                        StatusUpdatedAtUtc =
+                            now.Subtract(
+                                TimeSpan.FromSeconds(16)),
+                        StatisticsUpdatedAtUtc =
+                            now.UtcDateTime,
+                        SampledAtUtc = now
+                    },
+                    out _),
+            "오래된 관리자 상태가 생산 quality sample로 변환됐습니다.");
+        Require(
+            !RtspQualityProductionFeedPolicy
+                .TryCreateSample(
+                    new RtspQualityProductionSampleInput
+                    {
+                        StatusSource = "Agent",
+                        StatusUpdatedAtUtc = now,
+                        StatisticsUpdatedAtUtc =
+                            now.UtcDateTime.Subtract(
+                                TimeSpan.FromSeconds(16)),
+                        SampledAtUtc = now
+                    },
+                    out _),
+            "오래된 VLC statistics가 생산 quality sample로 변환됐습니다.");
         return Task.CompletedTask;
     }
 

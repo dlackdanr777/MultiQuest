@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -14,42 +15,118 @@ namespace MultiQuest_Management
         public string DeviceId { get; set; }
     }
 
+    public sealed class FleetStageTiming
+    {
+        public string Stage { get; init; }
+        public double QueueWaitMilliseconds { get; init; }
+        public double ManagerElapsedMilliseconds { get; init; }
+        public bool Started { get; init; }
+        public bool Completed { get; init; }
+        public bool Cancelled { get; init; }
+        public string Reason { get; init; }
+    }
+
     public sealed class FleetDeviceResult
     {
         public QuestEndpoint Device { get; set; }
         public bool Success { get; set; }
+        public bool Cancelled { get; set; }
         public string Stage { get; set; }
+        public string CancellationStage { get; set; }
         public string Message { get; set; }
         public AgentOperationInfo Operation { get; set; }
+        public double WorkerQueueWaitMilliseconds { get; init; }
+        public double TotalManagerElapsedMilliseconds { get; init; }
+        public IReadOnlyList<FleetStageTiming> StageTimings
+        {
+            get;
+            init;
+        } = Array.Empty<FleetStageTiming>();
+
+        public double? WakeQueueWaitMilliseconds =>
+            GetTiming("wake")?.QueueWaitMilliseconds;
+        public double? WakeElapsedMilliseconds =>
+            GetTiming("wake")?.ManagerElapsedMilliseconds;
+        public double? LaunchQueueWaitMilliseconds =>
+            GetTiming("launch")?.QueueWaitMilliseconds;
+        public double? LaunchElapsedMilliseconds =>
+            GetTiming("launch")?.ManagerElapsedMilliseconds;
+        public double? CaptureQueueWaitMilliseconds =>
+            GetTiming("capture")?.QueueWaitMilliseconds;
+        public double? CaptureElapsedMilliseconds =>
+            GetTiming("capture")?.ManagerElapsedMilliseconds;
+        public double? StopAllQueueWaitMilliseconds =>
+            GetTiming("stopAll")?.QueueWaitMilliseconds;
+        public double? StopAllElapsedMilliseconds =>
+            GetTiming("stopAll")?.ManagerElapsedMilliseconds;
+
+        private FleetStageTiming GetTiming(string stage) =>
+            StageTimings.FirstOrDefault(
+                timing => string.Equals(
+                    timing.Stage,
+                    stage,
+                    StringComparison.Ordinal));
+    }
+
+    public interface IQuestFleetOperationExecutor
+    {
+        Task<AgentOperationInfo> WakeScreenAndWaitAsync(
+            QuestEndpoint device,
+            CancellationToken cancellationToken);
+        Task<bool> WakeScreenAsync(
+            QuestEndpoint device,
+            CancellationToken cancellationToken);
+        Task<AgentOperationInfo> LaunchAppAndWaitAsync(
+            QuestEndpoint device,
+            string packageName,
+            string activityName,
+            object extras,
+            bool forceRestart,
+            CancellationToken cancellationToken);
+        Task<AgentOperationInfo> StartCaptureUiAndWaitAsync(
+            QuestEndpoint device,
+            CancellationToken cancellationToken);
+        Task<bool> StopAllAsync(
+            QuestEndpoint device,
+            bool goHome,
+            CancellationToken cancellationToken);
     }
 
     /// <summary>
-    /// √÷¥Î 16¥Î øÓøÎ Ω√ Activity/MediaProjection ø‰√ª¿Ã «— π¯ø° ∏Ù∏Æ¡ˆ æ µµ∑œ
-    /// ¥‹∞Ë∫∞ µøΩ√º∫¿ª ¡¶«—«œ¥¬ øπΩ√ ƒ⁄µ≥◊¿Ã≈Õ¿‘¥œ¥Ÿ.
+    /// ÏµúÎåÄ 16ÎåÄÏùò Activity/MediaProjection ÏöîÏ≤≠ÏùÑ Ï†úÌïúÎêú ÏûëÏóÖÏûêÏôÄ
+    /// Îã®Í≥ÑÎ≥Ñ ÎèôÏãúÏÑ±ÏúºÎ°ú Ïã§ÌñâÌï©ÎãàÎã§.
     /// </summary>
     public sealed class QuestFleetCoordinator
     {
+        public const int MaximumConcurrentDevices = 16;
+
         private readonly SemaphoreSlim _wakeGate;
         private readonly SemaphoreSlim _launchGate;
         private readonly SemaphoreSlim _captureGate;
+        private readonly SemaphoreSlim _stopGate;
+        private readonly int _maxConcurrentDevices;
+        private readonly IQuestFleetOperationExecutor _executor;
 
         public QuestFleetCoordinator(
             int maxConcurrentWake = 4,
             int maxConcurrentLaunch = 4,
-            int maxConcurrentCapture = 3)
+            int maxConcurrentCapture = 3,
+            int maxConcurrentDevices = MaximumConcurrentDevices,
+            IQuestFleetOperationExecutor executor = null)
         {
-            _wakeGate = new SemaphoreSlim(
-                Math.Max(1, maxConcurrentWake),
-                Math.Max(1, maxConcurrentWake));
-            _launchGate = new SemaphoreSlim(
-                Math.Max(1, maxConcurrentLaunch),
-                Math.Max(1, maxConcurrentLaunch));
-            _captureGate = new SemaphoreSlim(
-                Math.Max(1, maxConcurrentCapture),
-                Math.Max(1, maxConcurrentCapture));
+            _wakeGate = CreateGate(maxConcurrentWake);
+            _launchGate = CreateGate(maxConcurrentLaunch);
+            _captureGate = CreateGate(maxConcurrentCapture);
+            _stopGate = CreateGate(8);
+            _maxConcurrentDevices = Math.Clamp(
+                maxConcurrentDevices,
+                1,
+                MaximumConcurrentDevices);
+            _executor =
+                executor ?? new AgentApiFleetOperationExecutor();
         }
 
-        public async Task<IReadOnlyList<FleetDeviceResult>>
+        public Task<IReadOnlyList<FleetDeviceResult>>
             LaunchAndStartCaptureAsync(
                 IEnumerable<QuestEndpoint> devices,
                 string packageName,
@@ -59,200 +136,247 @@ namespace MultiQuest_Management
                 bool forceRestart = false,
                 CancellationToken cancellationToken = default)
         {
-            QuestEndpoint[] targets = devices?
-                .Where(d =>
-                    d != null &&
-                    !string.IsNullOrWhiteSpace(d.Host))
-                .Take(16)
-                .ToArray() ?? Array.Empty<QuestEndpoint>();
-
-            Task<FleetDeviceResult>[] tasks = targets
-                .Select((device, index) => RunDeviceFlowAsync(
-                    device,
-                    index,
-                    packageName,
-                    activityName,
-                    extras,
-                    forceRestart,
-                    cancellationToken))
-                .ToArray();
-
-            return await Task.WhenAll(tasks).ConfigureAwait(false);
+            QuestEndpoint[] targets = SelectTargets(devices);
+            return RunBoundedAsync(
+                targets,
+                cancellationToken,
+                (device, index, queueWait) =>
+                    RunDeviceFlowAsync(
+                        device,
+                        index,
+                        queueWait,
+                        packageName,
+                        activityName,
+                        extras,
+                        forceRestart,
+                        cancellationToken));
         }
 
-        public async Task<IReadOnlyList<FleetDeviceResult>>
+        public Task<IReadOnlyList<FleetDeviceResult>>
             StopAllAsync(
                 IEnumerable<QuestEndpoint> devices,
                 bool goHome = true,
                 CancellationToken cancellationToken = default)
         {
-            QuestEndpoint[] targets = devices?
-                .Where(d =>
-                    d != null &&
-                    !string.IsNullOrWhiteSpace(d.Host))
-                .Take(16)
-                .ToArray() ?? Array.Empty<QuestEndpoint>();
-
-            using var gate = new SemaphoreSlim(8, 8);
-
-            Task<FleetDeviceResult>[] tasks = targets.Select(async device =>
-            {
-                await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-                try
-                {
-                    bool ok = await AgentApi.StopAllStoryWingFastAsync(
-                        device.Host,
-                        device.Port,
+            QuestEndpoint[] targets = SelectTargets(devices);
+            return RunBoundedAsync(
+                targets,
+                cancellationToken,
+                (device, _, queueWait) =>
+                    RunStopFlowAsync(
+                        device,
+                        queueWait,
                         goHome,
-                        cancellationToken: cancellationToken,
-                        expectedDeviceId: device.DeviceId)
-                        .ConfigureAwait(false);
+                        cancellationToken));
+        }
 
-                    return new FleetDeviceResult
-                    {
-                        Device = device,
-                        Success = ok,
-                        Stage = "stopAll",
-                        Message = ok
-                            ? "¡æ∑· ∏Ì∑… øœ∑·"
-                            : "¡æ∑· ∏Ì∑… Ω«∆–"
-                    };
-                }
-                finally
+        private async Task<IReadOnlyList<FleetDeviceResult>>
+            RunBoundedAsync(
+                QuestEndpoint[] targets,
+                CancellationToken cancellationToken,
+                Func<QuestEndpoint, int, double,
+                    Task<FleetDeviceResult>> runDeviceAsync)
+        {
+            if (targets.Length == 0)
+            {
+                return Array.Empty<FleetDeviceResult>();
+            }
+
+            Stopwatch batch = Stopwatch.StartNew();
+            var results =
+                new FleetDeviceResult[targets.Length];
+            int nextIndex = -1;
+            int workerCount =
+                Math.Min(_maxConcurrentDevices, targets.Length);
+            Task[] workers =
+                Enumerable.Range(0, workerCount)
+                    .Select(_ => RunWorkerAsync())
+                    .ToArray();
+            await Task.WhenAll(workers).ConfigureAwait(false);
+
+            double elapsed =
+                batch.Elapsed.TotalMilliseconds;
+            for (int index = 0;
+                 index < results.Length;
+                 index++)
+            {
+                results[index] ??=
+                    CancelledResult(
+                        targets[index],
+                        "worker",
+                        "ÏûëÏóÖ ÏãúÏûë Ï†Ñ Ï∑®ÏÜå",
+                        elapsed,
+                        elapsed,
+                        Array.Empty<FleetStageTiming>());
+            }
+
+            return results;
+
+            async Task RunWorkerAsync()
+            {
+                while (!cancellationToken.IsCancellationRequested)
                 {
-                    gate.Release();
-                }
-            }).ToArray();
+                    int index =
+                        Interlocked.Increment(ref nextIndex);
+                    if (index >= targets.Length)
+                    {
+                        return;
+                    }
 
-            return await Task.WhenAll(tasks).ConfigureAwait(false);
+                    double queueWait =
+                        batch.Elapsed.TotalMilliseconds;
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        results[index] =
+                            CancelledResult(
+                                targets[index],
+                                "worker",
+                                "ÏûëÏóÖ ÏãúÏûë Ï†Ñ Ï∑®ÏÜå",
+                                queueWait,
+                                queueWait,
+                                Array.Empty<FleetStageTiming>());
+                        return;
+                    }
+
+                    results[index] =
+                        await runDeviceAsync(
+                                targets[index],
+                                index,
+                                queueWait)
+                            .ConfigureAwait(false);
+                }
+            }
         }
 
         private async Task<FleetDeviceResult> RunDeviceFlowAsync(
             QuestEndpoint device,
             int index,
+            double workerQueueWait,
             string packageName,
             string activityName,
             object extras,
             bool forceRestart,
             CancellationToken cancellationToken)
         {
+            Stopwatch elapsed = Stopwatch.StartNew();
+            var timings = new List<FleetStageTiming>(3);
+            AgentOperationInfo operation = null;
+            string cancellationStage = "wake";
             try
             {
-                await _wakeGate.WaitAsync(cancellationToken)
-                    .ConfigureAwait(false);
-                try
-                {
-                    AgentOperationInfo wake =
-                        await AgentApi.WakeScreenAndWaitAsync(
-                            device.Host,
-                            device.Port,
-                            keepAwake: true,
-                            completionTimeout: TimeSpan.FromSeconds(5),
-                            cancellationToken: cancellationToken,
-                            expectedDeviceId: device.DeviceId)
-                            .ConfigureAwait(false);
-
-                    // ¿ÃπÃ interactive¿Œ ∞ÊøÏ operationId æ¯¿Ã ¡ÔΩ√ øœ∑·µ… ºˆ ¿÷Ω¿¥œ¥Ÿ.
-                    if (wake == null)
-                    {
-                        bool accepted = await AgentApi.WakeScreenAsync(
-                            device.Host,
-                            device.Port,
-                            keepAwake: true,
-                            cancellationToken: cancellationToken,
-                            expectedDeviceId: device.DeviceId)
-                            .ConfigureAwait(false);
-
-                        if (!accepted)
-                        {
-                            return Failure(
-                                device,
-                                "wake",
-                                "»≠∏È ±˙øÏ±‚ ø‰√ª Ω«∆–");
-                        }
-                    }
-                    else if (!wake.Completed)
-                    {
-                        return Failure(
-                            device,
+                cancellationToken.ThrowIfCancellationRequested();
+                AgentOperationInfo wake =
+                    await RunStageAsync(
                             "wake",
-                            wake.Message ?? "»≠∏È ±˙øÏ±‚ πÃøœ∑·",
-                            wake);
-                    }
-                }
-                finally
+                            _wakeGate,
+                            async () =>
+                            {
+                                AgentOperationInfo result =
+                                    await _executor
+                                        .WakeScreenAndWaitAsync(
+                                            device,
+                                            cancellationToken)
+                                        .ConfigureAwait(false);
+                                if (result == null)
+                                {
+                                    bool accepted =
+                                        await _executor
+                                            .WakeScreenAsync(
+                                                device,
+                                                cancellationToken)
+                                            .ConfigureAwait(false);
+                                    if (!accepted)
+                                    {
+                                        return new AgentOperationInfo
+                                        {
+                                            Failed = true,
+                                            Message =
+                                                "ÌôîÎ©¥ Íπ®Ïö∞Í∏∞ ÏöîÏ≤≠ Ïã§Ìå®"
+                                        };
+                                    }
+                                }
+
+                                return result;
+                            },
+                            timings,
+                            cancellationToken)
+                        .ConfigureAwait(false);
+                operation = wake;
+                if (wake?.Failed == true ||
+                    wake != null && !wake.Completed)
                 {
-                    _wakeGate.Release();
+                    return FailureResult(
+                        device,
+                        "wake",
+                        wake.Message ?? "ÌôîÎ©¥ Íπ®Ïö∞Í∏∞ ÎØ∏ÏôÑÎ£å",
+                        workerQueueWait,
+                        elapsed.Elapsed.TotalMilliseconds,
+                        timings,
+                        wake);
                 }
 
-                // 16¥Î∞° µø¿œ π–∏Æ√ ø° Activity∏¶ ø≠¡ˆ æ µµ∑œ ∞Ì¡§ ¡ˆ≈Õ∏¶ µ”¥œ¥Ÿ.
+                cancellationStage = "launch";
                 await Task.Delay(
                     200 + (index % 4) * 150,
                     cancellationToken).ConfigureAwait(false);
-
-                AgentOperationInfo launchOperation;
-                await _launchGate.WaitAsync(cancellationToken)
-                    .ConfigureAwait(false);
-                try
-                {
-                    launchOperation = await AgentApi.LaunchAppAndWaitAsync(
-                        device.Host,
-                        device.Port,
-                        packageName,
-                        activityName,
-                        extras,
-                        forceRestart,
-                        completionTimeout: TimeSpan.FromSeconds(15),
-                        cancellationToken: cancellationToken,
-                        expectedDeviceId: device.DeviceId)
+                cancellationToken.ThrowIfCancellationRequested();
+                AgentOperationInfo launch =
+                    await RunStageAsync(
+                            "launch",
+                            _launchGate,
+                            () => _executor
+                                .LaunchAppAndWaitAsync(
+                                    device,
+                                    packageName,
+                                    activityName,
+                                    extras,
+                                    forceRestart,
+                                    cancellationToken),
+                            timings,
+                            cancellationToken)
                         .ConfigureAwait(false);
-                }
-                finally
+                operation = launch;
+                if (launch?.Completed != true)
                 {
-                    _launchGate.Release();
-                }
-
-                if (launchOperation?.Completed != true)
-                {
-                    return Failure(
+                    return FailureResult(
                         device,
                         "launch",
-                        launchOperation?.Message ??
-                            "APP_STATE_ACTIVE »Æ¿Œ Ω√∞£ √ ∞˙",
-                        launchOperation);
+                        launch?.Message ??
+                            "APP_STATE_ACTIVE ÌôïÏù∏ ÏãúÍ∞Ñ Ï¥àÍ≥º",
+                        workerQueueWait,
+                        elapsed.Elapsed.TotalMilliseconds,
+                        timings,
+                        launch);
                 }
 
+                cancellationStage = "capture";
                 await Task.Delay(
                     300 + (index % 3) * 200,
                     cancellationToken).ConfigureAwait(false);
-
-                AgentOperationInfo captureOperation;
-                await _captureGate.WaitAsync(cancellationToken)
-                    .ConfigureAwait(false);
-                try
+                cancellationToken.ThrowIfCancellationRequested();
+                AgentOperationInfo capture =
+                    await RunStageAsync(
+                            "capture",
+                            _captureGate,
+                            () => _executor
+                                .StartCaptureUiAndWaitAsync(
+                                    device,
+                                    cancellationToken),
+                            timings,
+                            cancellationToken)
+                        .ConfigureAwait(false);
+                operation = capture;
+                if (capture?.Completed != true)
                 {
-                    captureOperation =
-                        await AgentApi.StartCaptureUiAndWaitAsync(
-                            device.Host,
-                            device.Port,
-                            completionTimeout: TimeSpan.FromSeconds(45),
-                            cancellationToken: cancellationToken,
-                            expectedDeviceId: device.DeviceId)
-                            .ConfigureAwait(false);
-                }
-                finally
-                {
-                    _captureGate.Release();
-                }
-
-                if (captureOperation?.Completed != true)
-                {
-                    return Failure(
+                    return FailureResult(
                         device,
                         "capture",
-                        captureOperation?.Message ??
-                            "√π ¿Œƒ⁄µ˘ «¡∑π¿” »Æ¿Œ Ω√∞£ √ ∞˙",
-                        captureOperation);
+                        capture?.Message ??
+                            "Ï≤´ Ïä§Ìä∏Î¶º ÏãúÏûë ÌôïÏù∏ ÏãúÍ∞Ñ Ï¥àÍ≥º",
+                        workerQueueWait,
+                        elapsed.Elapsed.TotalMilliseconds,
+                        timings,
+                        capture);
                 }
 
                 return new FleetDeviceResult
@@ -260,37 +384,291 @@ namespace MultiQuest_Management
                     Device = device,
                     Success = true,
                     Stage = "completed",
-                    Message = "æ€ Ω««‡ π◊ º€√‚ Ω√¿€ øœ∑·",
-                    Operation = captureOperation
+                    Message = "Í∏∞Í∏∞ Ïã§Ìñâ Î∞è Ï∫°Ï≤ò ÏãúÏûë ÏôÑÎ£å",
+                    Operation = capture,
+                    WorkerQueueWaitMilliseconds =
+                        workerQueueWait,
+                    TotalManagerElapsedMilliseconds =
+                        elapsed.Elapsed.TotalMilliseconds,
+                    StageTimings = timings.ToArray()
                 };
             }
             catch (OperationCanceledException)
             {
-                return Failure(device, "cancelled", "¿€æ˜ √Îº“µ ");
+                return CancelledResult(
+                    device,
+                    cancellationStage,
+                    "ÏûëÏóÖ Ï∑®ÏÜå",
+                    workerQueueWait,
+                    elapsed.Elapsed.TotalMilliseconds,
+                    timings,
+                    operation);
             }
             catch (Exception ex)
             {
-                return Failure(
+                return FailureResult(
                     device,
                     "exception",
-                    $"{ex.GetType().Name}: {ex.Message}");
+                    $"{ex.GetType().Name}: {ex.Message}",
+                    workerQueueWait,
+                    elapsed.Elapsed.TotalMilliseconds,
+                    timings,
+                    operation);
             }
         }
 
-        private static FleetDeviceResult Failure(
+        private async Task<FleetDeviceResult> RunStopFlowAsync(
+            QuestEndpoint device,
+            double workerQueueWait,
+            bool goHome,
+            CancellationToken cancellationToken)
+        {
+            Stopwatch elapsed = Stopwatch.StartNew();
+            var timings = new List<FleetStageTiming>(1);
+            try
+            {
+                bool ok = await RunStageAsync(
+                        "stopAll",
+                        _stopGate,
+                        () => _executor.StopAllAsync(
+                            device,
+                            goHome,
+                            cancellationToken),
+                        timings,
+                        cancellationToken)
+                    .ConfigureAwait(false);
+                return new FleetDeviceResult
+                {
+                    Device = device,
+                    Success = ok,
+                    Stage = "stopAll",
+                    Message = ok
+                        ? "Ï†ÑÏ≤¥ Ï¢ÖÎ£å ÏôÑÎ£å"
+                        : "Ï†ÑÏ≤¥ Ï¢ÖÎ£å Ïã§Ìå®",
+                    WorkerQueueWaitMilliseconds =
+                        workerQueueWait,
+                    TotalManagerElapsedMilliseconds =
+                        elapsed.Elapsed.TotalMilliseconds,
+                    StageTimings = timings.ToArray()
+                };
+            }
+            catch (OperationCanceledException)
+            {
+                return CancelledResult(
+                    device,
+                    "stopAll",
+                    "ÏûëÏóÖ Ï∑®ÏÜå",
+                    workerQueueWait,
+                    elapsed.Elapsed.TotalMilliseconds,
+                    timings);
+            }
+            catch (Exception ex)
+            {
+                return FailureResult(
+                    device,
+                    "exception",
+                    $"{ex.GetType().Name}: {ex.Message}",
+                    workerQueueWait,
+                    elapsed.Elapsed.TotalMilliseconds,
+                    timings);
+            }
+        }
+
+        private static async Task<T> RunStageAsync<T>(
+            string stage,
+            SemaphoreSlim gate,
+            Func<Task<T>> action,
+            ICollection<FleetStageTiming> timings,
+            CancellationToken cancellationToken)
+        {
+            Stopwatch queue = Stopwatch.StartNew();
+            Stopwatch manager = new();
+            bool acquired = false;
+            bool started = false;
+            bool completed = false;
+            bool cancelled = false;
+            string reason = string.Empty;
+            try
+            {
+                await gate.WaitAsync(cancellationToken)
+                    .ConfigureAwait(false);
+                acquired = true;
+                queue.Stop();
+                cancellationToken.ThrowIfCancellationRequested();
+                started = true;
+                manager.Start();
+                T result =
+                    await action().ConfigureAwait(false);
+                completed = true;
+                return result;
+            }
+            catch (OperationCanceledException)
+            {
+                cancelled = true;
+                reason = "Cancelled";
+                throw;
+            }
+            catch (Exception ex)
+            {
+                reason = ex.GetType().Name;
+                throw;
+            }
+            finally
+            {
+                queue.Stop();
+                manager.Stop();
+                if (acquired)
+                {
+                    gate.Release();
+                }
+
+                timings.Add(
+                    new FleetStageTiming
+                    {
+                        Stage = stage,
+                        QueueWaitMilliseconds =
+                            queue.Elapsed.TotalMilliseconds,
+                        ManagerElapsedMilliseconds =
+                            manager.Elapsed.TotalMilliseconds,
+                        Started = started,
+                        Completed = completed,
+                        Cancelled = cancelled,
+                        Reason = completed
+                            ? "Completed"
+                            : reason
+                    });
+            }
+        }
+
+        private static QuestEndpoint[] SelectTargets(
+            IEnumerable<QuestEndpoint> devices) =>
+            devices?
+                .Where(device =>
+                    device != null &&
+                    !string.IsNullOrWhiteSpace(device.Host))
+                .Take(MaximumConcurrentDevices)
+                .ToArray() ??
+            Array.Empty<QuestEndpoint>();
+
+        private static SemaphoreSlim CreateGate(
+            int maxConcurrency)
+        {
+            int bounded = Math.Clamp(
+                maxConcurrency,
+                1,
+                MaximumConcurrentDevices);
+            return new SemaphoreSlim(bounded, bounded);
+        }
+
+        private static FleetDeviceResult FailureResult(
             QuestEndpoint device,
             string stage,
             string message,
-            AgentOperationInfo operation = null)
-        {
-            return new FleetDeviceResult
+            double workerQueueWait,
+            double managerElapsed,
+            IReadOnlyCollection<FleetStageTiming> timings,
+            AgentOperationInfo operation = null) =>
+            new()
             {
                 Device = device,
-                Success = false,
                 Stage = stage,
                 Message = message,
-                Operation = operation
+                Operation = operation,
+                WorkerQueueWaitMilliseconds =
+                    workerQueueWait,
+                TotalManagerElapsedMilliseconds =
+                    managerElapsed,
+                StageTimings = timings.ToArray()
             };
+
+        private static FleetDeviceResult CancelledResult(
+            QuestEndpoint device,
+            string cancellationStage,
+            string message,
+            double workerQueueWait,
+            double managerElapsed,
+            IReadOnlyCollection<FleetStageTiming> timings,
+            AgentOperationInfo operation = null) =>
+            new()
+            {
+                Device = device,
+                Cancelled = true,
+                Stage = "cancelled",
+                CancellationStage = cancellationStage,
+                Message = message,
+                Operation = operation,
+                WorkerQueueWaitMilliseconds =
+                    workerQueueWait,
+                TotalManagerElapsedMilliseconds =
+                    managerElapsed,
+                StageTimings = timings.ToArray()
+            };
+
+        private sealed class AgentApiFleetOperationExecutor :
+            IQuestFleetOperationExecutor
+        {
+            public Task<AgentOperationInfo>
+                WakeScreenAndWaitAsync(
+                    QuestEndpoint device,
+                    CancellationToken cancellationToken) =>
+                AgentApi.WakeScreenAndWaitAsync(
+                    device.Host,
+                    device.Port,
+                    keepAwake: true,
+                    completionTimeout: TimeSpan.FromSeconds(5),
+                    cancellationToken: cancellationToken,
+                    expectedDeviceId: device.DeviceId);
+
+            public Task<bool> WakeScreenAsync(
+                QuestEndpoint device,
+                CancellationToken cancellationToken) =>
+                AgentApi.WakeScreenAsync(
+                    device.Host,
+                    device.Port,
+                    keepAwake: true,
+                    cancellationToken,
+                    expectedDeviceId: device.DeviceId);
+
+            public Task<AgentOperationInfo>
+                LaunchAppAndWaitAsync(
+                    QuestEndpoint device,
+                    string packageName,
+                    string activityName,
+                    object extras,
+                    bool forceRestart,
+                    CancellationToken cancellationToken) =>
+                AgentApi.LaunchAppAndWaitAsync(
+                    device.Host,
+                    device.Port,
+                    packageName,
+                    activityName,
+                    extras,
+                    forceRestart,
+                    completionTimeout: TimeSpan.FromSeconds(15),
+                    cancellationToken,
+                    expectedDeviceId: device.DeviceId);
+
+            public Task<AgentOperationInfo>
+                StartCaptureUiAndWaitAsync(
+                    QuestEndpoint device,
+                    CancellationToken cancellationToken) =>
+                AgentApi.StartCaptureUiAndWaitAsync(
+                    device.Host,
+                    device.Port,
+                    completionTimeout: TimeSpan.FromSeconds(45),
+                    cancellationToken,
+                    expectedDeviceId: device.DeviceId);
+
+            public Task<bool> StopAllAsync(
+                QuestEndpoint device,
+                bool goHome,
+                CancellationToken cancellationToken) =>
+                AgentApi.StopAllStoryWingFastAsync(
+                    device.Host,
+                    device.Port,
+                    goHome,
+                    cancellationToken: cancellationToken,
+                    expectedDeviceId: device.DeviceId);
         }
     }
 }

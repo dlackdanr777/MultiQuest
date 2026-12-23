@@ -25,12 +25,13 @@ internal static class Program
             Console.Error.WriteLine($"지원하지 않는 suite: {suite}");
             return 2;
         }
-        _output = Option(args, "--output") ??
+        _output = Path.GetFullPath(
+            Option(args, "--output") ??
             Path.Combine(
                 FindRepositoryRoot(),
                 "TestResults",
                 DateTime.UtcNow.ToString("yyyyMMdd-HHmmss"),
-                suite);
+                suite));
         int requestedCount = IntOption(args, "--count", 16);
         if (requestedCount is < 1 or > 128)
         {
@@ -58,6 +59,21 @@ internal static class Program
             await Scenario("기기 상태와 이름 명령", StateAndNameCommandsAsync);
             await Scenario("부분 장애 격리와 제품 제한 확인", PartialFailureIsolationAsync);
             await Scenario("연결 해제 재연결과 IP 교환", DisconnectReconnectAndSwapAsync);
+            await Scenario(
+                "동일 IP 지연 DeviceId 불일치 응답",
+                SameIpLateIdentityMismatchAsync);
+            await Scenario(
+                "Fleet 느린 기기 병렬 격리",
+                FleetSlowDeviceIsolationAsync);
+            await Scenario(
+                "Fleet 동시 기기 16대 hard cap",
+                FleetSixteenDeviceCapAsync);
+            await Scenario(
+                "Fleet stage queue 취소 무늦은 실행",
+                FleetQueuedCancellationAsync);
+            await Scenario(
+                "Fleet 32대 synthetic scale 제한",
+                FleetThirtyTwoSyntheticScaleAsync);
             await Scenario("ID 중복과 무효 ID 충돌 판정", IdentityCollisionAsync);
             await Scenario("절전 화면공유 및 미러링 상태", MirrorStateTransitionsAsync);
             await Scenario("앱 명령 성공 실패 응답유실 연속 클릭", CommandRecoveryAsync);
@@ -181,6 +197,15 @@ internal static class Program
             await Scenario(
                 "29 관리자 네트워크 연결 해제",
                 DiagnosticManagerNetworkDownAsync);
+            await Scenario(
+                "30 전원 sample 무효 UNKNOWN",
+                DiagnosticPowerSampleInvalidAsync);
+            await Scenario(
+                "31 절전 확인 후 통신 지연 유지",
+                DiagnosticSleepThenTimeoutAsync);
+            await Scenario(
+                "32 IDLE 정상 관리 상태",
+                DiagnosticIdleCaptureAsync);
         }
 
         if (HttpDurations.Count > 0)
@@ -484,6 +509,279 @@ internal static class Program
             await AgentApi.GetStatusAsync(first.Host, first.Port);
         Require(moved?.DeviceId == firstId, "네트워크 변경 후 현재 응답 실패");
         Require(await late == null, "이전 주소의 늦은 응답이 성공 처리되었습니다.");
+    }
+
+    private static async Task SameIpLateIdentityMismatchAsync()
+    {
+        await using AgentSimulatorFleet fleet =
+            await StartFleetAsync(1);
+        SimulatedAgent agent = fleet.Agents[0];
+        string oldDeviceId =
+            agent.State.DeviceId;
+        const string replacementDeviceId =
+            "BBBBBBBBBBBBBBBB";
+        Require(
+            !string.Equals(
+                oldDeviceId,
+                replacementDeviceId,
+                StringComparison.OrdinalIgnoreCase),
+            "동일 IP 교체 시나리오의 DeviceId가 중복됐습니다.");
+
+        agent.SetFault(
+            NetworkFault.Delay,
+            300);
+        long requestCount =
+            agent.RequestCount;
+        Task<AgentStatusResult> old =
+            AgentApi.GetStatusDetailedAsync(
+                agent.Host,
+                agent.Port,
+                TimeSpan.FromSeconds(2),
+                oldDeviceId);
+
+        for (int attempt = 0;
+             attempt < 200 &&
+             agent.RequestCount == requestCount;
+             attempt++)
+        {
+            await Task.Delay(5);
+        }
+        Require(
+            agent.RequestCount > requestCount,
+            "지연 동일 IP 요청이 Agent에 도착하지 않았습니다.");
+
+        agent.SetFault(NetworkFault.None);
+        agent.State.DeviceId =
+            replacementDeviceId;
+        AgentStatusResult current =
+            await AgentApi.GetStatusDetailedAsync(
+                agent.Host,
+                agent.Port,
+                TimeSpan.FromSeconds(2),
+                replacementDeviceId);
+        Require(
+            current.IsSuccess,
+            $"교체 기기 최신 응답 실패: {current.FailureKind}");
+
+        long appliedSequence = 0;
+        Require(
+            AgentStatusSequencePolicy.TryAdvance(
+                ref appliedSequence,
+                candidateSequence: 2),
+            "최신 동일 IP 응답 sequence가 적용되지 않았습니다.");
+
+        AgentStatusResult stale = await old;
+        Require(
+            stale.FailureKind ==
+                AgentStatusFailureKind
+                    .DeviceIdentityMismatch &&
+            stale.ObservedDeviceId ==
+                replacementDeviceId,
+            "늦은 이전 DeviceId 응답이 mismatch로 분류되지 않았습니다.");
+        Require(
+            !AgentStatusSequencePolicy.TryAdvance(
+                ref appliedSequence,
+                candidateSequence: 1) &&
+            appliedSequence == 2,
+            "늦은 동일 IP mismatch가 최신 유효 응답을 덮어썼습니다.");
+    }
+
+    private static async Task FleetSlowDeviceIsolationAsync()
+    {
+        var slowRelease =
+            new TaskCompletionSource(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+        var fastCompleted =
+            new TaskCompletionSource(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+        var executor =
+            new DeterministicFleetExecutor(
+                async (device, stage, cancellationToken) =>
+                {
+                    if (device.Name == "slow" &&
+                        stage == "wake")
+                    {
+                        await slowRelease.Task
+                            .WaitAsync(cancellationToken);
+                    }
+                    if (device.Name == "fast" &&
+                        stage == "capture")
+                    {
+                        fastCompleted.TrySetResult();
+                    }
+                });
+        var coordinator = new QuestFleetCoordinator(
+            maxConcurrentWake: 2,
+            maxConcurrentLaunch: 2,
+            maxConcurrentCapture: 2,
+            maxConcurrentDevices: 2,
+            executor: executor);
+        QuestEndpoint[] devices =
+        [
+            SyntheticEndpoint(0, "slow"),
+            SyntheticEndpoint(1, "fast")
+        ];
+
+        Task<IReadOnlyList<FleetDeviceResult>> run =
+            coordinator.LaunchAndStartCaptureAsync(
+                devices,
+                "com.MultiQuest.Test");
+        await fastCompleted.Task
+            .WaitAsync(TimeSpan.FromSeconds(5));
+        Require(
+            !run.IsCompleted,
+            "느린 기기가 완료되기 전에 전체 Fleet가 종료됐습니다.");
+
+        slowRelease.TrySetResult();
+        IReadOnlyList<FleetDeviceResult> results =
+            await run.WaitAsync(TimeSpan.FromSeconds(5));
+        FleetDeviceResult fast =
+            results.Single(result =>
+                result.Device.Name == "fast");
+        Require(
+            fast.Success &&
+            fast.StageTimings.Count == 3 &&
+            fast.WakeElapsedMilliseconds.HasValue &&
+            fast.LaunchQueueWaitMilliseconds.HasValue &&
+            fast.CaptureElapsedMilliseconds.HasValue,
+            "빠른 기기의 stage timing 또는 partial result가 누락됐습니다.");
+        Require(
+            results.All(result => result.Success),
+            "느린 기기가 다른 기기의 결과에 영향을 줬습니다.");
+    }
+
+    private static async Task FleetSixteenDeviceCapAsync()
+    {
+        var executor =
+            new DeterministicFleetExecutor(
+                async (_, stage, cancellationToken) =>
+                {
+                    if (stage == "wake")
+                    {
+                        await Task.Delay(
+                            Timeout.InfiniteTimeSpan,
+                            cancellationToken);
+                    }
+                });
+        var coordinator = new QuestFleetCoordinator(
+            maxConcurrentWake: 32,
+            maxConcurrentLaunch: 32,
+            maxConcurrentCapture: 32,
+            maxConcurrentDevices: 32,
+            executor: executor);
+        using var cancellation =
+            new CancellationTokenSource();
+        Task<IReadOnlyList<FleetDeviceResult>> run =
+            coordinator.LaunchAndStartCaptureAsync(
+                Enumerable.Range(0, 32)
+                    .Select(index =>
+                        SyntheticEndpoint(index)),
+                "com.MultiQuest.Test",
+                cancellationToken: cancellation.Token);
+
+        await WaitUntilAsync(
+            () => executor.WakeStartedCount == 16,
+            TimeSpan.FromSeconds(2));
+        Require(
+            executor.WakeStartedCount == 16,
+            $"동시 wake 시작 수={executor.WakeStartedCount}, expected=16");
+        cancellation.Cancel();
+        IReadOnlyList<FleetDeviceResult> results =
+            await run.WaitAsync(TimeSpan.FromSeconds(2));
+        Require(
+            results.Count == 16 &&
+            results.All(result => result.Cancelled),
+            "32대 입력의 hard cap 또는 취소 결과가 16대와 다릅니다.");
+        await Task.Delay(50);
+        Require(
+            executor.WakeStartedCount == 16,
+            "취소 뒤 17번째 기기 실행이 늦게 시작됐습니다.");
+    }
+
+    private static async Task FleetQueuedCancellationAsync()
+    {
+        var executor =
+            new DeterministicFleetExecutor(
+                async (_, stage, cancellationToken) =>
+                {
+                    if (stage == "wake")
+                    {
+                        await Task.Delay(
+                            Timeout.InfiniteTimeSpan,
+                            cancellationToken);
+                    }
+                });
+        var coordinator = new QuestFleetCoordinator(
+            maxConcurrentWake: 1,
+            maxConcurrentLaunch: 1,
+            maxConcurrentCapture: 1,
+            maxConcurrentDevices: 3,
+            executor: executor);
+        using var cancellation =
+            new CancellationTokenSource();
+        Task<IReadOnlyList<FleetDeviceResult>> run =
+            coordinator.LaunchAndStartCaptureAsync(
+                Enumerable.Range(0, 3)
+                    .Select(index =>
+                        SyntheticEndpoint(index)),
+                "com.MultiQuest.Test",
+                cancellationToken: cancellation.Token);
+        await WaitUntilAsync(
+            () => executor.WakeStartedCount == 1,
+            TimeSpan.FromSeconds(2));
+        await Task.Delay(50);
+        cancellation.Cancel();
+
+        IReadOnlyList<FleetDeviceResult> results =
+            await run.WaitAsync(TimeSpan.FromSeconds(2));
+        Require(
+            results.All(result =>
+                result.Cancelled &&
+                result.CancellationStage == "wake"),
+            "worker 또는 stage queue 취소가 기기별 partial result로 보존되지 않았습니다.");
+        Require(
+            results.Count(result =>
+                result.StageTimings.Any(timing =>
+                    timing.Stage == "wake" &&
+                    timing.Cancelled &&
+                    !timing.Started)) >= 2,
+            "대기 stage가 취소 상태와 queue wait timing을 보존하지 않았습니다.");
+        await Task.Delay(50);
+        Require(
+            executor.WakeStartedCount == 1,
+            "queue 취소 뒤 wake action이 늦게 실행됐습니다.");
+    }
+
+    private static async Task FleetThirtyTwoSyntheticScaleAsync()
+    {
+        var executor =
+            new DeterministicFleetExecutor(
+                async (_, _, cancellationToken) =>
+                {
+                    await Task.Delay(2, cancellationToken);
+                });
+        var coordinator = new QuestFleetCoordinator(
+            executor: executor);
+        IReadOnlyList<FleetDeviceResult> results =
+            await coordinator.LaunchAndStartCaptureAsync(
+                Enumerable.Range(0, 32)
+                    .Select(index =>
+                        SyntheticEndpoint(index)),
+                "com.MultiQuest.Test");
+
+        Require(
+            results.Count == 16,
+            $"32 synthetic 결과={results.Count}, expected=16");
+        Require(
+            results.All(result =>
+                result.Success &&
+                result.StageTimings.Count == 3 &&
+                result.TotalManagerElapsedMilliseconds >= 0),
+            "32대 synthetic flow에서 partial timing 결과가 손실됐습니다.");
+        Require(
+            executor.WakeStartedCount == 16 &&
+            executor.MaximumActiveOperations <= 16,
+            "32대 scale에서 실행 흐름이 16대를 초과했습니다.");
     }
 
     private static async Task IdentityCollisionAsync()
@@ -1186,6 +1484,110 @@ internal static class Program
             "시뮬레이터 wake 상태 전환이 없습니다.");
     }
 
+    private static async Task DiagnosticPowerSampleInvalidAsync()
+    {
+        await using AgentSimulatorFleet fleet =
+            await StartFleetAsync(1);
+        SimulatedAgent agent = fleet.Agents[0];
+        agent.State.Interactive = false;
+        agent.State.DeviceIdle = true;
+        agent.State.PowerSampleValid = false;
+
+        (ConnectionDiagnosticSnapshot diagnostic, _) =
+            await ProbeDiagnosticAsync(agent);
+        RequireCode(diagnostic, "MQ-POWER-003");
+        Require(
+            diagnostic.Severity ==
+                ConnectionDiagnosticSeverity.Information,
+            "전원 상태 UNKNOWN가 별도 Information 진단이 아닙니다.");
+        Require(
+            !diagnostic.AutomaticRecoveryAllowed,
+            "전원 상태 UNKNOWN에서 자동 복구가 허용되었습니다.");
+
+        agent.State.StreamState = "STOPPED";
+        agent.State.UserManuallyStopped = true;
+        agent.State.AutoCapturePause =
+            new
+            {
+                paused = true,
+                indefinite = true,
+                reason = "user_stop"
+            };
+        ConnectionDiagnosticSnapshot manualStop =
+            (await ProbeDiagnosticAsync(agent)).Diagnostic;
+        RequireCode(manualStop, "MQ-STREAM-003");
+        Require(
+            !manualStop.AutomaticRecoveryAllowed,
+            "UNKNOWN 전원 상태가 수동 STOP 진단을 덮었습니다.");
+
+        agent.State.StreamState = "ERROR";
+        agent.State.UserManuallyStopped = false;
+        agent.State.AutoCapturePause =
+            new { enabled = true };
+        agent.State.LastCaptureError =
+            "encoder_failed";
+        ConnectionDiagnosticSnapshot captureError =
+            (await ProbeDiagnosticAsync(agent)).Diagnostic;
+        RequireCode(captureError, "MQ-STREAM-001");
+        Require(
+            captureError.AutomaticRecoveryAllowed,
+            "UNKNOWN 전원 상태가 capture ERROR 진단을 덮었습니다.");
+    }
+
+    private static async Task DiagnosticSleepThenTimeoutAsync()
+    {
+        await using AgentSimulatorFleet fleet =
+            await StartFleetAsync(1);
+        SimulatedAgent agent = fleet.Agents[0];
+        Device device = CreateDiagnosticDevice(agent);
+        agent.State.Interactive = false;
+        agent.State.DeviceIdle = true;
+        agent.State.PowerSampleValid = true;
+        agent.State.PowerSampleAgeMs = 0;
+
+        var observed =
+            await ProbeDiagnosticAsync(
+                agent,
+                device: device);
+        device.ApplyConnectionDiagnostic(
+            observed.Diagnostic);
+        RequireCode(
+            observed.Diagnostic,
+            "MQ-POWER-001");
+
+        agent.SetFault(
+            NetworkFault.Timeout);
+        var delayed =
+            await ProbeDiagnosticAsync(
+                agent,
+                TimeSpan.FromMilliseconds(100),
+                device: device);
+        RequireCode(
+            delayed.Diagnostic,
+            "MQ-POWER-001");
+        Require(
+            delayed.Result.FailureKind ==
+                AgentStatusFailureKind.ConnectionTimeout,
+            "최근 절전 응답 이후 시간초과 분류가 바뀌었습니다.");
+    }
+
+    private static async Task DiagnosticIdleCaptureAsync()
+    {
+        await using AgentSimulatorFleet fleet =
+            await StartFleetAsync(1);
+        SimulatedAgent agent = fleet.Agents[0];
+        agent.State.StreamState = "IDLE";
+        agent.State.CaptureServiceAlive = false;
+        agent.State.RtspClientCount = 0;
+        agent.State.PowerSampleValid = true;
+
+        (ConnectionDiagnosticSnapshot diagnostic, _) =
+            await ProbeDiagnosticAsync(agent);
+        Require(
+            !diagnostic.IsVisible,
+            "시청자 없는 IDLE이 영상 장애로 표시됐습니다.");
+    }
+
     private static async Task DiagnosticStreamStateAsync(
         string state,
         string expectedCode)
@@ -1634,6 +2036,173 @@ internal static class Program
         Require(
             diagnostic.Code == expected,
             $"code={diagnostic.Code}, expected={expected}");
+    }
+
+    private static QuestEndpoint SyntheticEndpoint(
+        int index,
+        string? name = null) =>
+        new()
+        {
+            Name = name ?? $"synthetic-{index + 1:D2}",
+            Host = "127.0.0.1",
+            Port = 19000 + index,
+            DeviceId = Convert.ToHexString(
+                SHA256.HashData(
+                    Encoding.UTF8.GetBytes(
+                        $"fleet:{index}")))[..16]
+        };
+
+    private static async Task WaitUntilAsync(
+        Func<bool> condition,
+        TimeSpan timeout)
+    {
+        Stopwatch stopwatch = Stopwatch.StartNew();
+        while (!condition())
+        {
+            if (stopwatch.Elapsed >= timeout)
+            {
+                throw new TimeoutException(
+                    "조건을 만족할 때까지 대기하지 못했습니다.");
+            }
+
+            await Task.Delay(10);
+        }
+    }
+
+    private sealed class DeterministicFleetExecutor :
+        IQuestFleetOperationExecutor
+    {
+        private readonly Func<
+            QuestEndpoint,
+            string,
+            CancellationToken,
+            Task> _stage;
+        private int _activeOperations;
+        private int _maximumActiveOperations;
+        private int _wakeStartedCount;
+
+        public DeterministicFleetExecutor(
+            Func<
+                QuestEndpoint,
+                string,
+                CancellationToken,
+                Task> stage)
+        {
+            _stage = stage;
+        }
+
+        public int WakeStartedCount =>
+            Volatile.Read(ref _wakeStartedCount);
+
+        public int MaximumActiveOperations =>
+            Volatile.Read(ref _maximumActiveOperations);
+
+        public async Task<AgentOperationInfo>
+            WakeScreenAndWaitAsync(
+                QuestEndpoint device,
+                CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref _wakeStartedCount);
+            await RunStageAsync(
+                device,
+                "wake",
+                cancellationToken);
+            return Completed("wake");
+        }
+
+        public Task<bool> WakeScreenAsync(
+            QuestEndpoint device,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(true);
+
+        public async Task<AgentOperationInfo>
+            LaunchAppAndWaitAsync(
+                QuestEndpoint device,
+                string packageName,
+                string activityName,
+                object extras,
+                bool forceRestart,
+                CancellationToken cancellationToken)
+        {
+            await RunStageAsync(
+                device,
+                "launch",
+                cancellationToken);
+            return Completed("launch");
+        }
+
+        public async Task<AgentOperationInfo>
+            StartCaptureUiAndWaitAsync(
+                QuestEndpoint device,
+                CancellationToken cancellationToken)
+        {
+            await RunStageAsync(
+                device,
+                "capture",
+                cancellationToken);
+            return Completed("capture");
+        }
+
+        public async Task<bool> StopAllAsync(
+            QuestEndpoint device,
+            bool goHome,
+            CancellationToken cancellationToken)
+        {
+            await RunStageAsync(
+                device,
+                "stopAll",
+                cancellationToken);
+            return true;
+        }
+
+        private async Task RunStageAsync(
+            QuestEndpoint device,
+            string stage,
+            CancellationToken cancellationToken)
+        {
+            int active =
+                Interlocked.Increment(
+                    ref _activeOperations);
+            int maximum;
+            do
+            {
+                maximum =
+                    Volatile.Read(
+                        ref _maximumActiveOperations);
+                if (active <= maximum)
+                {
+                    break;
+                }
+            }
+            while (Interlocked.CompareExchange(
+                       ref _maximumActiveOperations,
+                       active,
+                       maximum) != maximum);
+
+            try
+            {
+                await _stage(
+                    device,
+                    stage,
+                    cancellationToken);
+            }
+            finally
+            {
+                Interlocked.Decrement(
+                    ref _activeOperations);
+            }
+        }
+
+        private static AgentOperationInfo Completed(
+            string type) =>
+            new()
+            {
+                Exists = true,
+                Accepted = true,
+                Completed = true,
+                Type = type,
+                State = "COMPLETED"
+            };
     }
 
     private static async Task<AgentSimulatorFleet> StartFleetAsync(

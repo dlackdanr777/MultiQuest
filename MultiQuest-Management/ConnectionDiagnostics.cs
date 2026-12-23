@@ -269,15 +269,15 @@ public static class ConnectionDiagnosticPolicy
                 icon: "…");
         }
 
-        if (HasReportedField(status, "interactive") &&
-            !status.Interactive ||
-            HasReportedField(status, "deviceIdle") &&
-                status.DeviceIdle)
+        AgentPowerObservation power =
+            AgentHealthObservationPolicy
+                .EvaluatePower(status);
+        if (power == AgentPowerObservation.IdleEstimate)
         {
             return Create(
                 "MQ-POWER-001",
-                "기기 절전 확인",
-                "기기가 절전 상태입니다.\n기기를 다시 착용해 주세요.",
+                "절전 추정",
+                "기기를 착용하지 않은 상태로 보입니다.\n관리 연결은 계속 확인합니다.",
                 "기기를 착용하면 자동으로 상태를 다시 확인합니다.",
                 input,
                 0,
@@ -285,7 +285,9 @@ public static class ConnectionDiagnosticPolicy
                 null,
                 automaticRecoveryAllowed: false,
                 canReconnect: false,
-                icon: "◐");
+                icon: "◐",
+                severity:
+                    ConnectionDiagnosticSeverity.Information);
         }
 
         if (string.Equals(
@@ -382,6 +384,28 @@ public static class ConnectionDiagnosticPolicy
                 icon: "↻");
         }
 
+        if ((power == AgentPowerObservation.Unknown ||
+             power == AgentPowerObservation.Stale) &&
+            HasReportedField(
+                status,
+                "powerSampleValid"))
+        {
+            return Create(
+                "MQ-POWER-003",
+                "기기 상태 확인 중",
+                "전원 상태를 확인하지 못했습니다.\n관리 연결은 정상입니다.",
+                "잠시 기다리면 자동으로 상태를 다시 확인합니다.",
+                input,
+                0,
+                lastSuccess,
+                null,
+                automaticRecoveryAllowed: false,
+                canReconnect: false,
+                icon: "…",
+                severity:
+                    ConnectionDiagnosticSeverity.Information);
+        }
+
         return NormalFromInput(
             input,
             lastSuccess,
@@ -465,6 +489,12 @@ public static class ConnectionDiagnosticPolicy
             $"deviceIdle: {FormatField(status, "deviceIdle", status?.DeviceIdle.ToString())}",
             $"autoCapturePause: {FormatJson(status?.AutoCapturePause)}",
             $"captureRecovery: {FormatJson(status?.CaptureRecovery)}",
+            $"powerSampleValid: {FormatField(status, "powerSampleValid", status?.PowerSampleValid?.ToString())}",
+            $"powerSampleAgeMs: {status?.PowerSampleAgeMs?.ToString() ?? "Unknown"}",
+            $"lastScreenPowerEvent: {UnknownIfEmpty(status?.LastScreenPowerEvent)}",
+            $"lastScreenPowerEventAgeMs: {status?.LastScreenPowerEventAgeMs?.ToString() ?? "Unknown"}",
+            $"keepAliveSampleValid: {FormatField(status, "keepAliveSampleValid", status?.KeepAliveSampleValid?.ToString())}",
+            $"keepAliveSampleAgeMs: {status?.KeepAliveSampleAgeMs?.ToString() ?? "Unknown"}",
             $"마지막 capture 오류: {UnknownIfEmpty(status?.LastCaptureError)}",
             $"현재 복구 단계: {diagnostic.CurrentRecoveryStage}",
             $"다음 재시도: {FormatTime(diagnostic.NextRetryUtc)}",
@@ -477,6 +507,30 @@ public static class ConnectionDiagnosticPolicy
         DateTimeOffset? lastSuccess,
         DateTimeOffset? nextRetry)
     {
+        if (input.PreviousLastStatusResponseUtc.HasValue &&
+            input.NowUtc -
+                input.PreviousLastStatusResponseUtc.Value <=
+                    TimeSpan.FromSeconds(30) &&
+            AgentHealthObservationPolicy.EvaluatePower(
+                input.Device.LastAgentStatus) ==
+                    AgentPowerObservation.IdleEstimate)
+        {
+            return Create(
+                "MQ-POWER-001",
+                "절전 추정",
+                "마지막 확인에서 기기가 절전 상태로 보였습니다.\n착용 후 자동으로 다시 확인합니다.",
+                "기기를 착용하면 자동으로 연결을 다시 확인합니다.",
+                input,
+                failures,
+                lastSuccess,
+                nextRetry,
+                automaticRecoveryAllowed: false,
+                canReconnect: false,
+                icon: "◐",
+                severity:
+                    ConnectionDiagnosticSeverity.Information);
+        }
+
         return input.Result.FailureKind switch
         {
             AgentStatusFailureKind.ConnectionTimeout =>
@@ -599,23 +653,46 @@ public static class ConnectionDiagnosticPolicy
             indefinite;
     }
 
-    private static bool IsCaptureUnhealthy(QuestAgentInfo status) =>
-        status.StreamState is "FROZEN" or "ERROR" or "STOPPED" or "IDLE" ||
-        string.Equals(
-            status.StreamState,
-            "STARTING",
-            StringComparison.OrdinalIgnoreCase) &&
-        status.StateDurationMs > 10_000 ||
-        string.Equals(
-            status.StreamState,
-            "RUNNING",
-            StringComparison.OrdinalIgnoreCase) &&
-        (
-            HasReportedField(status, "frameAgeMs") &&
-                status.FrameAgeMs is null or < 0 or > 8_000 ||
-            HasReportedField(status, "captureServiceAlive") &&
-                !status.CaptureServiceAlive
-        );
+    private static bool IsCaptureUnhealthy(QuestAgentInfo status)
+    {
+        bool failedState =
+            string.Equals(
+                status.StreamState,
+                "FROZEN",
+                StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(
+                status.StreamState,
+                "ERROR",
+                StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(
+                status.StreamState,
+                "FAIL",
+                StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(
+                status.StreamState,
+                "FAILED",
+                StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(
+                status.StreamState,
+                "STOPPED",
+                StringComparison.OrdinalIgnoreCase);
+        return failedState ||
+            string.Equals(
+                status.StreamState,
+                "STARTING",
+                StringComparison.OrdinalIgnoreCase) &&
+            status.StateDurationMs > 10_000 ||
+            string.Equals(
+                status.StreamState,
+                "RUNNING",
+                StringComparison.OrdinalIgnoreCase) &&
+            (
+                HasReportedField(status, "frameAgeMs") &&
+                    status.FrameAgeMs is null or < 0 or > 8_000 ||
+                HasReportedField(status, "captureServiceAlive") &&
+                    !status.CaptureServiceAlive
+            );
+    }
 
     private static bool IsCaptureRecoveryActive(
         QuestAgentInfo status) =>
@@ -674,7 +751,8 @@ public static class ConnectionDiagnosticPolicy
         bool automaticRecoveryAllowed,
         bool canReconnect,
         bool recovering = false,
-        string icon = "⚠")
+        string icon = "⚠",
+        ConnectionDiagnosticSeverity? severity = null)
     {
         QuestAgentInfo? status = input.Result.Status;
         string detail =
@@ -690,9 +768,10 @@ public static class ConnectionDiagnosticPolicy
                 ? "자동 연결 중"
                 : "다시 연결",
             Icon = icon,
-            Severity = automaticRecoveryAllowed
-                ? ConnectionDiagnosticSeverity.Warning
-                : ConnectionDiagnosticSeverity.Critical,
+            Severity = severity ??
+                (automaticRecoveryAllowed
+                    ? ConnectionDiagnosticSeverity.Warning
+                    : ConnectionDiagnosticSeverity.Critical),
             IsVisible = failures > 0 ||
                 recovering ||
                 code == "MQ-AGENT-002" ||

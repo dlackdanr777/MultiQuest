@@ -54,8 +54,37 @@ public sealed class AgentSimulationState
     public string ChargingStatus { get; set; } = "Discharging";
     public int Temperature { get; set; } = 330;
     public double BatteryTemperatureC { get; set; } = 33;
+    public bool BatterySampleValid { get; set; } = true;
+    public long BatterySampleAtElapsedMs { get; set; } = 1_000;
+    public long BatterySampleAgeMs { get; set; }
+    public object BatteryTrend { get; set; } = new
+    {
+        state = "INSUFFICIENT_DATA",
+        sampleCount = 1,
+        oldestSampleAtElapsedMs = 1_000L,
+        newestSampleAtElapsedMs = 1_000L,
+        durationMs = 0L,
+        levelChange = 0,
+        levelChangePerHour = (double?)null,
+        estimatedTimeToBoundaryMs = (long?)null
+    };
     public bool Interactive { get; set; } = true;
     public bool DeviceIdle { get; set; }
+    public bool PowerSampleValid { get; set; } = true;
+    public long PowerSampleAtElapsedMs { get; set; } = 1_000;
+    public long PowerSampleAgeMs { get; set; }
+    public string LastScreenEvent { get; set; } = string.Empty;
+    public long LastScreenEventAtElapsedMs { get; set; } = -1;
+    public long LastScreenEventAgeMs { get; set; } = -1;
+    public string LastDeviceIdleEvent { get; set; } = string.Empty;
+    public long LastDeviceIdleEventAtElapsedMs { get; set; } = -1;
+    public long LastDeviceIdleEventAgeMs { get; set; } = -1;
+    public string LastPowerEvent { get; set; } = string.Empty;
+    public long LastPowerEventAtElapsedMs { get; set; } = -1;
+    public long LastPowerEventAgeMs { get; set; } = -1;
+    public string LastScreenPowerEvent { get; set; } = string.Empty;
+    public long LastScreenPowerEventAtElapsedMs { get; set; } = -1;
+    public long LastScreenPowerEventAgeMs { get; set; } = -1;
     public long DeviceUptimeMs { get; set; } = 1_000;
     public int ThermalStatus { get; set; }
     public string ThermalStatusName { get; set; } = "NONE";
@@ -85,6 +114,9 @@ public sealed class AgentSimulationState
     public bool KeepAliveEnabled { get; set; } = true;
     public bool CpuWakeLockHeld { get; set; }
     public bool WifiLockHeld { get; set; }
+    public bool KeepAliveSampleValid { get; set; } = true;
+    public long KeepAliveSampleAtElapsedMs { get; set; } = 1_000;
+    public long KeepAliveSampleAgeMs { get; set; }
     public bool CommandTargetValidationSupported { get; set; } = true;
     public CaptureRecoveryStatus CaptureRecovery { get; set; } = new();
     public object AutoCapturePause { get; set; } = new { enabled = false };
