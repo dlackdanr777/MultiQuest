@@ -325,6 +325,44 @@ public static class ConnectionDiagnosticPolicy
                 icon: "■");
         }
 
+        if (device.AdaptiveMirroringPhase ==
+                RtspMirroringControlPhase.Limited)
+        {
+            return Create(
+                "MQ-STREAM-004",
+                "화면 공유를 잠시 멈춤",
+                "통신이 불안정해 화면 공유 수신을 잠시 멈췄습니다.\n관리 연결은 유지합니다.",
+                "네트워크가 회복되면 자동으로 영상 연결을 다시 확인합니다.",
+                input,
+                0,
+                lastSuccess,
+                null,
+                automaticRecoveryAllowed: true,
+                canReconnect: true,
+                recovering: true,
+                icon: "Ⅱ",
+                severity:
+                    ConnectionDiagnosticSeverity.Information);
+        }
+
+        if (device.AdaptiveMirroringPhase ==
+                RtspMirroringControlPhase.RecoveryProbe)
+        {
+            return Create(
+                "MQ-STREAM-005",
+                "화면 연결 다시 확인 중",
+                "네트워크 회복 후 영상 연결을 다시 확인하고 있습니다.",
+                "잠시 기다려 주세요.",
+                input,
+                0,
+                lastSuccess,
+                null,
+                automaticRecoveryAllowed: true,
+                canReconnect: true,
+                recovering: true,
+                icon: "↻");
+        }
+
         if (string.Equals(
                 status.StreamState,
                 "STARTING",
@@ -627,7 +665,7 @@ public static class ConnectionDiagnosticPolicy
             field,
             StringComparer.OrdinalIgnoreCase);
 
-    private static bool IsManualStop(QuestAgentInfo status)
+    public static bool IsManualStop(QuestAgentInfo status)
     {
         if (!string.Equals(
                 status.StreamState,

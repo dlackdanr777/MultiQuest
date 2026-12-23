@@ -66,7 +66,19 @@ internal static class Program
         ,
         ("RTSP 관측 다중 신호와 hysteresis", RtspQualityObservationHysteresis),
         ("RTSP 관측 validity age reason", RtspQualityObservationFreshness),
-        ("RTSP 생산 타이머 feed 정책", RtspQualityProductionFeedPolicyMapping)
+        ("RTSP 생산 타이머 feed 정책", RtspQualityProductionFeedPolicyMapping),
+        ("캡처 명령 intent session revision 연결", CaptureIntentContractAttachesCurrentRevision),
+        ("구버전 상태 캡처 intent 필드 생략", CaptureIntentContractAllowsLegacyStatus),
+        ("다른 명령 capture intent 필드 미주입", CaptureIntentContractIgnoresOtherCommands)
+        ,
+        ("LAN 품질 transient 관측 유지", LanQualityTransientDoesNotSuspend),
+        ("LAN 지속 저하 수신 제한", LanQualitySustainedSuspendsReceive),
+        ("PC 전체 품질 저하 일괄 제한 방지", LanQualityPcWidePressureDoesNotSuspend),
+        ("LAN 제한 최소 시간 후 probe", LanQualityLimitedProbeIsDeferred),
+        ("LAN probe 영상 확인 후 정상 복귀", LanQualityProbeResumesOnVideo),
+        ("LAN probe 실패 백오프", LanQualityProbeFailureBacksOff),
+        ("LAN 제한 수동 STOP 해제", LanQualityManualStopCancelsControl),
+        ("LAN 기기별 제어 상태 격리", LanQualityTrackerIsDeviceBound)
     ];
 
     private static async Task<int> Main()
@@ -98,6 +110,301 @@ internal static class Program
             AgentIdentity.IsValidDeviceId("ABCDEF0123456789"),
             "16자리 기존 해시 ID는 유효해야 합니다.");
         return Task.CompletedTask;
+    }
+
+    private static Task CaptureIntentContractAttachesCurrentRevision()
+    {
+        using JsonDocument pause = JsonDocument.Parse(
+            """{"captureIntentSessionId":"session-7","captureIntentRevision":12,"paused":true}""");
+        string json =
+            CaptureIntentContract.AttachExpectedIntent(
+                "/command/target/AAAAAAAAAAAAAAAA/restartCapture",
+                """{"allowManualStopResume":true}""",
+                pause.RootElement);
+        using JsonDocument result =
+            JsonDocument.Parse(json);
+
+        Require(
+            result.RootElement.GetProperty(
+                "expectedCaptureIntentSessionId")
+                .GetString() == "session-7",
+            "캡처 명령에 현재 session ID가 연결되지 않았습니다.");
+        Require(
+            result.RootElement.GetProperty(
+                "expectedCaptureIntentRevision")
+                .GetInt64() == 12,
+            "캡처 명령에 현재 revision이 연결되지 않았습니다.");
+        Require(
+            result.RootElement.GetProperty(
+                "allowManualStopResume")
+                .GetBoolean(),
+            "기존 명시적 재개 의도가 변경됐습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task CaptureIntentContractAllowsLegacyStatus()
+    {
+        using JsonDocument pause = JsonDocument.Parse(
+            """{"paused":true,"indefinite":true}""");
+        const string body =
+            """{"allowManualStopResume":true}""";
+        string json =
+            CaptureIntentContract.AttachExpectedIntent(
+                "/command/target/AAAAAAAAAAAAAAAA/restartCapture",
+                body,
+                pause.RootElement);
+
+        Require(
+            json == body,
+            "구버전 상태 필드에 임의 capture intent 값이 생성됐습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task CaptureIntentContractIgnoresOtherCommands()
+    {
+        using JsonDocument pause = JsonDocument.Parse(
+            """{"captureIntentSessionId":"session-7","captureIntentRevision":12}""");
+        const string body =
+            """{"packageName":"com.example"}""";
+        string json =
+            CaptureIntentContract.AttachExpectedIntent(
+                "/command/target/AAAAAAAAAAAAAAAA/stop",
+                body,
+                pause.RootElement);
+
+        Require(
+            json == body,
+            "capture 외부 명령에 intent contract가 주입됐습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task LanQualityTransientDoesNotSuspend()
+    {
+        RtspMirroringControlDecision decision =
+            RtspMirroringControlPolicy.Evaluate(
+                RtspMirroringControlState.Normal,
+                LanQualityInput(
+                    observation:
+                        RtspQualityObservationState.OBSERVING,
+                    valid: true));
+        Require(
+            decision.Action ==
+                RtspMirroringControlAction.None,
+            "일시 관측 상태에서 RTSP 수신이 제한됐습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task LanQualitySustainedSuspendsReceive()
+    {
+        RtspMirroringControlDecision decision =
+            RtspMirroringControlPolicy.Evaluate(
+                RtspMirroringControlState.Normal,
+                LanQualityInput(
+                    observation:
+                        RtspQualityObservationState.DEGRADED,
+                    valid: true));
+        Require(
+            decision.Action ==
+                RtspMirroringControlAction.SuspendReceive &&
+            decision.State.Phase ==
+                RtspMirroringControlPhase.Limited,
+            "지속 저하 기기의 RTSP 수신 제한이 시작되지 않았습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task LanQualityPcWidePressureDoesNotSuspend()
+    {
+        RtspMirroringControlDecision decision =
+            RtspMirroringControlPolicy.Evaluate(
+                RtspMirroringControlState.Normal,
+                LanQualityInput(
+                    observation:
+                        RtspQualityObservationState.DEGRADED,
+                    valid: true,
+                    pcWidePressure: true));
+        Require(
+            decision.Action ==
+                RtspMirroringControlAction.None,
+            "PC 전체 저하 상황에서 기기별 수신이 일괄 제한됐습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task LanQualityLimitedProbeIsDeferred()
+    {
+        DateTimeOffset now =
+            DateTimeOffset.Parse(
+                "2026-12-23T01:00:00Z");
+        var state = new RtspMirroringControlState(
+            RtspMirroringControlPhase.Limited,
+            now,
+            1,
+            "SustainedQualityDegradation");
+
+        RtspMirroringControlDecision early =
+            RtspMirroringControlPolicy.Evaluate(
+                state,
+                LanQualityInput(
+                    observation:
+                        RtspQualityObservationState.DEGRADED,
+                    valid: true,
+                    now: now.AddSeconds(29)));
+        RtspMirroringControlDecision ready =
+            RtspMirroringControlPolicy.Evaluate(
+                state,
+                LanQualityInput(
+                    observation:
+                        RtspQualityObservationState.DEGRADED,
+                    valid: true,
+                    now: now.AddSeconds(31)));
+
+        Require(
+            early.Action ==
+                RtspMirroringControlAction.KeepLimited,
+            "최소 제한 시간이 지났기 전에 probe가 시작됐습니다.");
+        Require(
+            ready.Action ==
+                RtspMirroringControlAction.StartProbe,
+            "최소 제한 후 제한적 probe가 시작되지 않았습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task LanQualityProbeResumesOnVideo()
+    {
+        DateTimeOffset now =
+            DateTimeOffset.Parse(
+                "2026-12-23T01:00:00Z");
+        var state = new RtspMirroringControlState(
+            RtspMirroringControlPhase.RecoveryProbe,
+            now,
+            1,
+            "RecoveryProbe");
+
+        RtspMirroringControlDecision decision =
+            RtspMirroringControlPolicy.Evaluate(
+                state,
+                LanQualityInput(
+                    observation:
+                        RtspQualityObservationState.RECOVERING,
+                    valid: true,
+                    now: now.AddSeconds(5),
+                    videoOutputReady: true));
+        Require(
+            decision.Action ==
+                RtspMirroringControlAction.ResumeNormal,
+            "실제 영상 출력 확인 후 정상 복귀하지 않았습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task LanQualityProbeFailureBacksOff()
+    {
+        DateTimeOffset now =
+            DateTimeOffset.Parse(
+                "2026-12-23T01:00:00Z");
+        var state = new RtspMirroringControlState(
+            RtspMirroringControlPhase.RecoveryProbe,
+            now,
+            1,
+            "RecoveryProbe");
+
+        RtspMirroringControlDecision decision =
+            RtspMirroringControlPolicy.Evaluate(
+                state,
+                LanQualityInput(
+                    observation:
+                        RtspQualityObservationState.DEGRADED,
+                    valid: true,
+                    now: now.AddSeconds(21)));
+        Require(
+            decision.Action ==
+                RtspMirroringControlAction.SuspendReceive &&
+            decision.State.LimitedCount == 2 &&
+            decision.NextProbeAfter ==
+                TimeSpan.FromSeconds(60),
+            "probe 실패 후 백오프가 적용되지 않았습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task LanQualityManualStopCancelsControl()
+    {
+        DateTimeOffset now =
+            DateTimeOffset.Parse(
+                "2026-12-23T01:00:00Z");
+        var state = new RtspMirroringControlState(
+            RtspMirroringControlPhase.Limited,
+            now,
+            2,
+            "SustainedQualityDegradation");
+
+        RtspMirroringControlDecision decision =
+            RtspMirroringControlPolicy.Evaluate(
+                state,
+                LanQualityInput(
+                    observation:
+                        RtspQualityObservationState.DEGRADED,
+                    valid: true,
+                    manualStop: true));
+        Require(
+            decision.Action ==
+                RtspMirroringControlAction.Cancel &&
+            decision.State.Phase ==
+                RtspMirroringControlPhase.Normal,
+            "수동 STOP 상태와 자동 품질 제한이 충돌했습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task LanQualityTrackerIsDeviceBound()
+    {
+        var tracker =
+            new RtspMirroringControlTracker();
+        RtspMirroringControlDecision a =
+            tracker.Evaluate(
+                LanQualityInput(
+                    deviceKey: "A",
+                    observation:
+                        RtspQualityObservationState.DEGRADED,
+                    valid: true));
+        tracker.Evaluate(
+            LanQualityInput(
+                deviceKey: "B",
+                observation:
+                    RtspQualityObservationState.HEALTHY,
+                valid: true));
+
+        Require(
+            tracker.IsReceivingSuppressed("A"),
+            "제한 기기 상태가 추적되지 않았습니다.");
+        Require(
+            !tracker.IsReceivingSuppressed("B"),
+            "다른 기기의 제한 상태가 전파됐습니다.");
+        Require(
+            a.Action ==
+                RtspMirroringControlAction.SuspendReceive,
+            "기기 A 제한 전환 결과가 잘못됐습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static RtspMirroringControlInput LanQualityInput(
+        string deviceKey = "A",
+        RtspQualityObservationState observation =
+            RtspQualityObservationState.DEGRADED,
+        bool valid = true,
+        bool manualStop = false,
+        bool agentRunning = true,
+        bool identityReady = true,
+        bool videoOutputReady = false,
+        bool pcWidePressure = false,
+        DateTimeOffset? now = null)
+    {
+        return new RtspMirroringControlInput(
+            deviceKey,
+            observation,
+            valid,
+            agentRunning,
+            manualStop,
+            identityReady,
+            videoOutputReady,
+            pcWidePressure,
+            now ?? DateTimeOffset.UtcNow);
     }
 
     private static Task PartialSearchPreservesMissingTiles()

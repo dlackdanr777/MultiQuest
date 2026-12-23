@@ -2024,6 +2024,12 @@ namespace MultiQuest_Management
                 expectedDeviceId);
 
             string json = JsonSerializer.Serialize(body ?? new { }, JsonOptions);
+            json =
+                CaptureIntentContract
+                    .AttachExpectedIntent(
+                        path,
+                        json,
+                        identity.Status.AutoCapturePause);
             request.Content = new StringContent(
                 json,
                 Encoding.UTF8,

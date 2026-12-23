@@ -113,6 +113,8 @@ namespace MultiQuest_Management
 
         private LibVLC _rtspLibVlc = null!;
         private RtspQualityManager _rtspQualityManager = null!;
+        private readonly RtspMirroringControlTracker
+            _rtspMirroringControl = new();
         private Task? _rtspInitializationTask;
         private readonly CancellationTokenSource _recoveryLifetimeCts = new();
         private bool _closeAfterRegistryFlush;
@@ -1606,6 +1608,9 @@ namespace MultiQuest_Management
                                 }
                                 else if (httpStopped)
                                 {
+                                    CancelAdaptiveMirroringControl(
+                                        d,
+                                        $"stream:{status.StreamState}");
                                     d.StreamState = status.StreamState;
                                     d.MirrorError = "화면공유 중지됨 - Android Agent 복구 대기";
                                     InvalidateRtspRecovery(
@@ -1747,6 +1752,9 @@ namespace MultiQuest_Management
 
                                 if (urlChanged && d.Rtsp != null)
                                 {
+                                    CancelAdaptiveMirroringControl(
+                                        d,
+                                        "rtsp-url-changed");
                                     InvalidateRtspRecovery(
                                         d,
                                         "network:rtsp-url-changed");
@@ -2659,6 +2667,10 @@ namespace MultiQuest_Management
             {
                 DateTimeOffset sampledAtUtc =
                     DateTimeOffset.UtcNow;
+                var observations =
+                    new List<(
+                        Device Device,
+                        RtspQualityObservation Observation)>();
                 foreach (var device in Devices)
                 {
                     RtspTileViewModel? tile =
@@ -2716,16 +2728,196 @@ namespace MultiQuest_Management
                                     sample!);
                         }
 
+                        observations.Add(
+                            (
+                                device,
+                                _rtspQualityManager
+                                    .GetQualityObservation(
+                                        tile.StreamKey,
+                                        sampledAtUtc)));
                         tile.UpdateQualityInfo();
                         EnsureRtspVideoViewAttachment(
                             device);
                     }
                 }
+
+                ProcessAdaptiveMirroringControl(
+                    observations,
+                    sampledAtUtc);
             }
             catch (Exception ex)
             {
                 Debug.WriteLine($"[QualityInfo] Error updating quality info: {ex.Message}");
             }
+        }
+
+        private void ProcessAdaptiveMirroringControl(
+            IReadOnlyList<(
+                Device Device,
+                RtspQualityObservation Observation)> observations,
+            DateTimeOffset nowUtc)
+        {
+            var eligible =
+                observations
+                    .Where(item =>
+                    {
+                        QuestAgentInfo? status =
+                            item.Device.LastAgentStatus;
+                        return item.Observation.IsValid &&
+                            status != null &&
+                            string.Equals(
+                                status.StreamState,
+                                "RUNNING",
+                                StringComparison.OrdinalIgnoreCase) &&
+                            !ConnectionDiagnosticPolicy
+                                .IsManualStop(status) &&
+                            !item.Device.HasIdentityNotice;
+                    })
+                    .ToArray();
+            bool pcWidePressure =
+                eligible.Length >= 2 &&
+                eligible.All(item =>
+                    item.Observation.State ==
+                    RtspQualityObservationState.DEGRADED);
+            int activeStreamCount =
+                Devices.Count(device =>
+                    device.Rtsp != null &&
+                    string.Equals(
+                        device.StreamState,
+                        "RUNNING",
+                        StringComparison.OrdinalIgnoreCase));
+
+            foreach ((
+                Device device,
+                RtspQualityObservation observation) in observations)
+            {
+                QuestAgentInfo? status =
+                    device.LastAgentStatus;
+                bool manualStop =
+                    status != null &&
+                    ConnectionDiagnosticPolicy
+                        .IsManualStop(status);
+                bool agentRunning =
+                    string.Equals(
+                        status?.StreamState,
+                        "RUNNING",
+                        StringComparison.OrdinalIgnoreCase);
+                bool identityReady =
+                    !device.HasIdentityNotice &&
+                    AgentIdentity.IsValidDeviceId(
+                        device.AgentDeviceId);
+                string deviceKey =
+                    GetDeviceOperationKey(device);
+                RtspMirroringControlDecision decision =
+                    _rtspMirroringControl.Evaluate(
+                        new RtspMirroringControlInput(
+                            deviceKey,
+                            observation.State,
+                            observation.IsValid,
+                            agentRunning,
+                            manualStop,
+                            identityReady,
+                            device.Rtsp?
+                                .HasVideoOutputEvidence ==
+                                true,
+                            pcWidePressure,
+                            nowUtc));
+
+                ApplyAdaptiveMirroringDecision(
+                    device,
+                    decision,
+                    activeStreamCount);
+            }
+        }
+
+        private void ApplyAdaptiveMirroringDecision(
+            Device device,
+            RtspMirroringControlDecision decision,
+            int activeStreamCount)
+        {
+            device.AdaptiveMirroringPhase =
+                decision.State.Phase;
+            string deviceKey =
+                GetDeviceOperationKey(device);
+
+            switch (decision.Action)
+            {
+                case RtspMirroringControlAction.SuspendReceive:
+                    InvalidateRtspRecovery(
+                        device,
+                        $"quality:{decision.Reason}");
+                    lock (_rtspHealthLock)
+                    {
+                        _rtspWasDown.Add(deviceKey);
+                    }
+                    try
+                    {
+                        device.Rtsp?.Stop();
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine(
+                            $"[LAN Quality] {device.Name} stop failed: {ex.Message}");
+                    }
+                    device.MirrorError =
+                        "통신이 불안정해 화면 공유 수신을 잠시 멈췄습니다.";
+                    Debug.WriteLine(
+                        $"[LAN Quality] {device.Name} limited. reason={decision.Reason} next={decision.NextProbeAfter}");
+                    break;
+
+                case RtspMirroringControlAction.StartProbe:
+                    device.MirrorError =
+                        "화면 연결을 다시 확인하고 있습니다.";
+                    try
+                    {
+                        device.Rtsp?.Start(
+                            Math.Max(
+                                1,
+                                activeStreamCount));
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine(
+                            $"[LAN Quality] {device.Name} probe start failed: {ex.Message}");
+                    }
+                    Debug.WriteLine(
+                        $"[LAN Quality] {device.Name} probe started. timeout={decision.NextProbeAfter}");
+                    break;
+
+                case RtspMirroringControlAction.ResumeNormal:
+                    lock (_rtspHealthLock)
+                    {
+                        _rtspWasDown.Remove(deviceKey);
+                    }
+                    device.MirrorError = null;
+                    Debug.WriteLine(
+                        $"[LAN Quality] {device.Name} normal video restored.");
+                    break;
+
+                case RtspMirroringControlAction.Cancel:
+                    device.MirrorError = null;
+                    Debug.WriteLine(
+                        $"[LAN Quality] {device.Name} control cancelled. reason={decision.Reason}");
+                    break;
+            }
+        }
+
+        private void CancelAdaptiveMirroringControl(
+            Device device,
+            string reason)
+        {
+            if (device == null)
+            {
+                return;
+            }
+
+            string deviceKey =
+                GetDeviceOperationKey(device);
+            _rtspMirroringControl.Cancel(deviceKey);
+            device.AdaptiveMirroringPhase =
+                RtspMirroringControlPhase.Normal;
+            Debug.WriteLine(
+                $"[LAN Quality] {device.Name} control reset. reason={reason}");
         }
 
         // ====================== 프로파일 자동 감지 ======================
@@ -6200,6 +6392,10 @@ namespace MultiQuest_Management
                                                             device)) &&
                                                 !device
                                                     .HasIdentityNotice &&
+                                                !_rtspMirroringControl
+                                                    .IsControlActive(
+                                                        GetDeviceOperationKey(
+                                                            device)) &&
                                                 ReferenceEquals(
                                                     device.Rtsp,
                                                     player) &&
@@ -7242,6 +7438,21 @@ namespace MultiQuest_Management
                 return null;
             }
 
+            bool manualRecovery =
+                reason?.StartsWith(
+                    "manual refresh:",
+                    StringComparison.OrdinalIgnoreCase) ==
+                true;
+            if (!manualRecovery &&
+                _rtspMirroringControl
+                    .IsControlActive(
+                        GetDeviceOperationKey(device)))
+            {
+                Debug.WriteLine(
+                    $"[LAN Quality] {device.Name} automatic RTSP recovery suppressed. reason={reason}");
+                return null;
+            }
+
             string host =
                 !string.IsNullOrWhiteSpace(device.AgentHost)
                     ? device.AgentHost
@@ -7262,10 +7473,7 @@ namespace MultiQuest_Management
             }
 
             bool allowDuringManualRecovery =
-                reason?.StartsWith(
-                    "manual refresh:",
-                    StringComparison.OrdinalIgnoreCase) ==
-                true;
+                manualRecovery;
             return new RtspRecoveryRequest
             {
                 Device = device,
@@ -8818,6 +9026,10 @@ namespace MultiQuest_Management
                     "복구 명령을 보내지 않습니다.");
                 return;
             }
+
+            CancelAdaptiveMirroringControl(
+                device,
+                "manual-reconnect");
 
             string host = !string.IsNullOrWhiteSpace(device.AgentHost)
                 ? device.AgentHost
@@ -10765,6 +10977,9 @@ namespace MultiQuest_Management
         private bool _manualReconnectInProgress;
         private string _lastManualRecoveryState = "NONE";
         private string _lastManualRecoveryMessage = string.Empty;
+        private RtspMirroringControlPhase
+            _adaptiveMirroringPhase =
+                RtspMirroringControlPhase.Normal;
         private readonly ConnectionDiagnosticState _connectionDiagnostic =
             new();
         internal long LastAgentStatusSequence;
@@ -10818,6 +11033,26 @@ namespace MultiQuest_Management
                 ConnectionDiagnosticSeverity.Critical => "#FF6B6B",
                 _ => "#3CE48C"
             };
+
+        public RtspMirroringControlPhase
+            AdaptiveMirroringPhase
+        {
+            get => _adaptiveMirroringPhase;
+            set
+            {
+                if (_adaptiveMirroringPhase == value)
+                {
+                    return;
+                }
+
+                _adaptiveMirroringPhase = value;
+                OnPropertyChanged();
+                OnPropertyChanged(
+                    nameof(ConnectionStatusText));
+                OnPropertyChanged(
+                    nameof(StatusIndicatorColor));
+            }
+        }
 
         public string DiagnosticShortText =>
             _connectionDiagnostic.IsVisible
