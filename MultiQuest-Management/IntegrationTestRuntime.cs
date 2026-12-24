@@ -31,6 +31,32 @@ public static class IntegrationTestRuntime
     public static int ExitAfterMilliseconds { get; private set; }
     internal static bool ReceiveIsolation { get; private set; }
     internal static bool LongReceiveIsolation { get; private set; }
+    private static IReadOnlyList<RegisteredAgentTarget>? _pinnedTargets;
+    private static readonly Guid InstanceId = Guid.NewGuid();
+
+    internal static void TraceIsolation(string detail)
+    {
+        if (ReceiveIsolation)
+            Console.Error.WriteLine($"{DateTime.UtcNow:O} run={Path.GetFileName(DataRoot)} " +
+                $"instance={InstanceId:N} pid={Environment.ProcessId} {detail}");
+    }
+
+    internal static bool MatchesTarget(string host, int port, string? id) =>
+        !ReceiveIsolation || LoadInjectedTargets().Any(t => t.Host == host && t.Port == port &&
+            string.Equals(t.DeviceId, id, StringComparison.OrdinalIgnoreCase));
+
+    internal static bool IsScenarioInterference(string path) =>
+        path is "/command/launch" or "/command/appCommand" or "/command/retryFailedLaunch"
+            or "/command/retryRejectedLesson";
+
+    internal static bool IsIsolatedPair(IReadOnlyList<RegisteredAgentTarget> targets) =>
+        targets.Count == 2 &&
+        targets.All(t => t.Host == "127.0.0.1" && t.RtspHost == t.Host &&
+            AgentIdentity.IsValidDeviceId(t.DeviceId) && t.DeviceId == t.DeviceId.Trim() &&
+            t.Source == "android-emulator" && t.Port is > 0 and <= 65535 &&
+            t.RtspPort is > 0 and <= 65535) &&
+        !string.Equals(targets[0].DeviceId, targets[1].DeviceId, StringComparison.OrdinalIgnoreCase) &&
+        targets.SelectMany(t => new[] { t.Port, t.RtspPort }).Distinct().Count() == 4;
     public static bool IsDiscoveryInjectionEnabled =>
         IsEnabled && !string.IsNullOrWhiteSpace(ManifestPath);
 
@@ -42,6 +68,7 @@ public static class IntegrationTestRuntime
         if (!enabled)
             return;
 
+        _pinnedTargets = null;
         string dataRoot = ArgumentValue(values, "--mq-test-data-root") ??
             Environment.GetEnvironmentVariable("MULTIQUEST_TEST_DATA_ROOT") ??
             Path.Combine(
@@ -89,6 +116,14 @@ public static class IntegrationTestRuntime
                 "diagnostic" => ProductTileStageDiagnostic,
                 _ => ProductTileStageVideo
             };
+        if (ReceiveIsolation)
+        {
+            var targets = LoadInjectedTargets();
+            if (!UsesProductTile || ProductTileStage != ProductTileStageVideo || !IsIsolatedPair(targets))
+                throw new InvalidDataException("Receive isolation requires two distinct loopback emulator video targets.");
+            _pinnedTargets = targets;
+            TraceIsolation("scenario=receive-isolation");
+        }
     }
 
     public static string SingleInstanceMutexName
@@ -105,6 +140,8 @@ public static class IntegrationTestRuntime
 
     public static IReadOnlyList<RegisteredAgentTarget> LoadInjectedTargets()
     {
+        if (_pinnedTargets != null)
+            return _pinnedTargets;
         if (!IsEnabled || string.IsNullOrWhiteSpace(ManifestPath))
             return Array.Empty<RegisteredAgentTarget>();
         if (!File.Exists(ManifestPath))

@@ -101,6 +101,11 @@ internal static class Program
         ("잘못된 capture intent revision 거절", CaptureIntentContractRejectsInvalidRevision),
         ("손상 캡처 명령 본문 안전 유지", CaptureIntentContractPreservesInvalidBody)
         ,
+        ("상시 수신 품질 저하 및 복구 제한 방지", ContinuousReceiveSurvivesDegradation),
+        ("상시 수신 STOP 및 상태 증거 보호", ContinuousReceivePreservesGuards),
+        ("신규 영상과 정지 화면 재전송 구분", SourceFrameEvidence),
+        ("격리 시험 기기와 포트 중복 차단", IsolationTargets),
+        ("수신 격리 중 앱 실행 차단과 명시적 STOP 허용", IsolationCommands),
         ("LAN 품질 transient 관측 유지", LanQualityTransientDoesNotSuspend),
         ("LAN 지속 저하 수신 제한", LanQualitySustainedSuspendsReceive),
         ("PC 전체 품질 저하 일괄 제한 방지", LanQualityPcWidePressureDoesNotSuspend),
@@ -1284,6 +1289,117 @@ internal static class Program
         Require(
             result == body,
             "손상된 명령 본문이 캡처 intent 연결 중 예외로 실패했습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task SourceFrameEvidence()
+    {
+        const string id = "A000000000000001";
+        var device = new Device { AgentDeviceId = id };
+        QuestAgentInfo Frame(long count, long generation = 1, string deviceId = id) => new()
+        {
+            DeviceId = deviceId, StreamState = "RUNNING", StreamGeneration = generation,
+            EncodedFrameCount = count, FrameAgeMs = 10, StaticFrameReplayAgeMs = 0,
+            Interactive = false, DeviceIdle = true
+        };
+        device.ObservePowerPoll(Frame(3));
+        device.ObservePowerPoll(Frame(3));
+        Require(!device.HasFreshSource, "정지 프레임 재전송 오판");
+        device.ObservePowerPoll(Frame(4));
+        Require(device.HasFreshSource, "절전 정보만으로 실제 신규 프레임을 거부");
+        var stale = Frame(4);
+        stale.FrameAgeMs = 9000;
+        device.ObservePowerPoll(stale);
+        Require(!device.HasFreshSource, "오래된 원본 프레임 오판");
+        device.ObservePowerPoll(Frame(9, 2));
+        Require(!device.HasFreshSource, "이전 세대와 비교");
+        device.ObservePowerPoll(Frame(10, 2, "B000000000000002"));
+        Require(!device.HasFreshSource, "다른 기기 프레임 혼입");
+        device.ObservePowerPoll(Frame(11, 2));
+        device.ObservePowerPoll(Frame(12, 2));
+        device.ObservePowerPoll(null);
+        Require(!device.HasFreshSource, "통신 단절 후 이전 화면 오판");
+        return Task.CompletedTask;
+    }
+
+    private static Task IsolationCommands()
+    {
+        Require(IntegrationTestRuntime.IsScenarioInterference("/command/launch") &&
+            IntegrationTestRuntime.IsScenarioInterference("/command/appCommand") &&
+            IntegrationTestRuntime.IsScenarioInterference("/command/retryFailedLaunch") &&
+            !IntegrationTestRuntime.IsScenarioInterference("/command/stopAllStoryWing") &&
+            !IntegrationTestRuntime.IsScenarioInterference("/command/stop"),
+            "수신 격리와 명시적 중지 구분 실패");
+        return Task.CompletedTask;
+    }
+
+    private static Task IsolationTargets()
+    {
+        RegisteredAgentTarget Target(string id, int port, int rtsp, string host = "127.0.0.1") => new()
+        {
+            DeviceId = id, Host = host, RtspHost = host, Port = port, RtspPort = rtsp, Source = "android-emulator"
+        };
+        const string a = "A000000000000001", b = "B000000000000002";
+        var first = Target(a, 19001, 20001);
+        Require(IntegrationTestRuntime.IsIsolatedPair([first, Target(b, 19002, 20002)]) &&
+            !IntegrationTestRuntime.IsIsolatedPair([first, Target(a.ToLowerInvariant(), 19002, 20002)]) &&
+            !IntegrationTestRuntime.IsIsolatedPair([first, Target(b, 20001, 20002)]) &&
+            !IntegrationTestRuntime.IsIsolatedPair([first, Target(b, 19002, 20002, "192.0.2.1")]),
+            "중복 ID, 포트 또는 외부 대상 허용");
+        return Task.CompletedTask;
+    }
+
+    private static Task ContinuousReceiveSurvivesDegradation()
+    {
+        var continuous = RtspMirroringControlTracker.CreateContinuous();
+        var adaptive = new RtspMirroringControlTracker();
+        DateTimeOffset start = DateTimeOffset.UtcNow;
+        var input = LanQualityInput(now: start);
+        Require(adaptive.Evaluate(input).Action == RtspMirroringControlAction.SuspendReceive,
+            "기존 적응형 정책의 비교 조건이 변경됐습니다.");
+
+        foreach (int seconds in new[] { 0, 1, 29, 30, 60, 300, 3600 })
+        {
+            foreach (string key in new[] { "A", "B" })
+            {
+                var result = continuous.Evaluate(input with
+                {
+                    DeviceKey = key,
+                    NowUtc = start.AddSeconds(seconds),
+                    VideoOutputReady = key == "A"
+                });
+                Require(result.Action == RtspMirroringControlAction.None &&
+                        result.State.Phase == RtspMirroringControlPhase.Normal &&
+                        !continuous.IsControlActive(key) &&
+                        !continuous.IsReceivingSuppressed(key) &&
+                        !continuous.TryGetState(key, out _) &&
+                        !continuous.TryStartReachabilityRecoveryProbe(key, start, "test"),
+                    "품질 저하가 상시 수신을 막거나 제한 상태를 남겼습니다.");
+            }
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private static Task ContinuousReceivePreservesGuards()
+    {
+        var continuous = RtspMirroringControlTracker.CreateContinuous();
+        foreach (var input in new[]
+        {
+            LanQualityInput(manualStop: true),
+            LanQualityInput(identityReady: false),
+            LanQualityInput(agentRunning: false),
+            LanQualityInput(statusCurrent: false),
+            LanQualityInput(pcWidePressure: true),
+            LanQualityInput(valid: false)
+        })
+        {
+            var expected = RtspMirroringControlPolicy.Evaluate(
+                RtspMirroringControlState.Normal, input);
+            Require(continuous.Evaluate(input) == expected,
+                "상시 수신이 중지 또는 상태 검증 결정을 변경했습니다.");
+        }
+
         return Task.CompletedTask;
     }
 
@@ -4502,8 +4618,8 @@ internal static class Program
             Host = "127.0.0.1",
             Port = 18910
         };
-        using var userCancel =
-            new CancellationTokenSource(TimeSpan.FromMilliseconds(1_500));
+        using var userCancel = new CancellationTokenSource();
+        bool deadlineReached = false;
         bool cancelled = false;
         try
         {
@@ -4514,7 +4630,17 @@ internal static class Program
                     userCancel.Token,
                     async (_, token) =>
                     {
-                        await Task.Delay(10_000, token);
+                        try
+                        {
+                            await Task.Delay(10_000, token);
+                        }
+                        catch (OperationCanceledException) when (token.IsCancellationRequested)
+                        {
+                            // 동일 만료 시각의 타이머 두 개는 실행 순서를 보장하지 않는다.
+                            deadlineReached = true;
+                            userCancel.Cancel();
+                            throw;
+                        }
                         return null;
                     });
         }
@@ -4523,7 +4649,7 @@ internal static class Program
         {
             cancelled = true;
         }
-        Require(cancelled,
+        Require(deadlineReached && cancelled,
             "전체 timeout과 사용자 취소 경합에서 취소가 우선되지 않았습니다.");
     }
 

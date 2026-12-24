@@ -255,6 +255,18 @@ public static class RtspMirroringControlPolicy
 
 public sealed class RtspMirroringControlTracker
 {
+    private readonly bool _continuousReceive;
+
+    public RtspMirroringControlTracker() { }
+
+    private RtspMirroringControlTracker(bool continuousReceive)
+    {
+        _continuousReceive = continuousReceive;
+    }
+
+    internal static RtspMirroringControlTracker CreateContinuous() =>
+        new(continuousReceive: true);
+
     private readonly Dictionary<string, RtspMirroringControlState>
         _states = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _lock = new();
@@ -275,6 +287,17 @@ public sealed class RtspMirroringControlTracker
                 RtspMirroringControlPolicy.Evaluate(
                     current,
                     input);
+            // 품질은 관측하되 수신을 자동 중지하거나 복구를 제한하지 않는다.
+            // 명시적 중지, 식별 충돌, 캡처 종료 처리는 기존 경로를 유지한다.
+            if (_continuousReceive &&
+                decision.Action == RtspMirroringControlAction.SuspendReceive)
+            {
+                decision = new RtspMirroringControlDecision(
+                    RtspMirroringControlAction.None,
+                    RtspMirroringControlState.Normal,
+                    "ContinuousReceive");
+            }
+
             if (decision.State.Phase ==
                 RtspMirroringControlPhase.Normal)
             {

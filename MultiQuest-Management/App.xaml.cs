@@ -19,6 +19,7 @@ namespace MultiQuest_Management
         private int _uiExceptionHandling;
         private static Mutex? _singleInstanceMutex;
         private static bool _ownsSingleInstanceMutex;
+        private readonly System.Collections.Generic.List<Mutex> _testLeases = new();
         private string MutexName =>
             IntegrationTestRuntime.SingleInstanceMutexName;
 
@@ -126,6 +127,12 @@ namespace MultiQuest_Management
 
             if (!_ownsSingleInstanceMutex)
             {
+                if (IntegrationTestRuntime.IsEnabled)
+                {
+                    Console.Error.WriteLine("Test data root already in use.");
+                    Shutdown(2);
+                    return;
+                }
                 const int waitMs = 5000;
 
                 StartupTimeline.Record("existing-instance-check-start");
@@ -169,6 +176,33 @@ namespace MultiQuest_Management
                 }
             }
 
+            if (IntegrationTestRuntime.UsesProductTile)
+            {
+                foreach (var target in IntegrationTestRuntime.LoadInjectedTargets())
+                {
+                    if (!string.Equals(target.Source, "android-emulator", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    if (!AgentIdentity.IsValidDeviceId(target.DeviceId))
+                    {
+                        Console.Error.WriteLine("Emulator target has no valid DeviceId.");
+                        Shutdown(2);
+                        return;
+                    }
+                    foreach (string key in new[] { target.DeviceId.Trim().ToUpperInvariant(),
+                        $"port-{target.Port}", $"port-{target.RtspPort}" })
+                    {
+                        if (string.IsNullOrWhiteSpace(key) || key == "port-0") continue;
+                        var mutex = new Mutex(false, $"MultiQuest_TestTarget_{key}", out bool created);
+                        _testLeases.Add(mutex);
+                        if (!created)
+                        {
+                            Console.Error.WriteLine($"Emulator target already leased: {key}");
+                            Shutdown(2);
+                            return;
+                        }
+                    }
+                }
+            }
             base.OnStartup(e);
             StartupTimeline.Record("app-initialization-complete");
 
@@ -257,6 +291,8 @@ namespace MultiQuest_Management
 
         protected override void OnExit(ExitEventArgs e)
         {
+            foreach (var lease in _testLeases)
+                lease.Dispose();
             try
             {
                 if (_singleInstanceMutex != null)

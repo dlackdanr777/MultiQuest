@@ -1960,7 +1960,8 @@ namespace MultiQuest_Management
             TimeSpan timeout,
             CancellationToken cancellationToken,
             string expectedDeviceId = null,
-            CaptureIntentCommandContext? captureIntentContext = null)
+            CaptureIntentCommandContext? captureIntentContext = null,
+            [System.Runtime.CompilerServices.CallerMemberName] string source = "")
         {
             if (!AgentIdentity.IsValidDeviceId(expectedDeviceId))
             {
@@ -1985,6 +1986,17 @@ namespace MultiQuest_Management
                     "Invalid state-changing command path");
             }
 
+            string? trace = null;
+            if (IntegrationTestRuntime.ReceiveIsolation)
+            {
+                trace = $"source={source} command={path} request={Guid.NewGuid():N} expected={expectedDeviceId} port={port}";
+                if (!IntegrationTestRuntime.MatchesTarget(host, port, expectedDeviceId) ||
+                    IntegrationTestRuntime.IsScenarioInterference(path))
+                {
+                    IntegrationTestRuntime.TraceIsolation($"blocked {trace}");
+                    return InvalidRequest("Command outside the isolated receive scenario.");
+                }
+            }
             path =
                 $"/command/target/" +
                 $"{Uri.EscapeDataString(expectedDeviceId)}" +
@@ -2113,6 +2125,8 @@ namespace MultiQuest_Management
                 Encoding.UTF8,
                 "application/json");
 
+            if (trace != null)
+                IntegrationTestRuntime.TraceIsolation($"send {trace} observed={identity.ObservedDeviceId}");
             try
             {
                 using HttpResponseMessage response = await Http.SendAsync(
@@ -2127,6 +2141,8 @@ namespace MultiQuest_Management
                 AgentCommandReply reply = ParseCommandReply(
                     responseText,
                     response.StatusCode);
+                if (trace != null)
+                    IntegrationTestRuntime.TraceIsolation($"reply {trace} status={(int)response.StatusCode} operation={reply.OperationId}");
 
                 System.Diagnostics.Debug.WriteLine(
                     $"[AgentApi] POST {host}:{NormalizePort(port)}{path} " +

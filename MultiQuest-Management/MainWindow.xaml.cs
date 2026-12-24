@@ -117,7 +117,7 @@ namespace MultiQuest_Management
         private LibVLC _rtspLibVlc = null!;
         private RtspQualityManager _rtspQualityManager = null!;
         private readonly RtspMirroringControlTracker
-            _rtspMirroringControl = new();
+            _rtspMirroringControl = RtspMirroringControlTracker.CreateContinuous();
         private Task? _rtspInitializationTask;
         private readonly CancellationTokenSource _recoveryLifetimeCts = new();
         private bool _closeAfterRegistryFlush;
@@ -711,7 +711,8 @@ namespace MultiQuest_Management
                             default;
                         bool currentEvidence =
                             device.Rtsp?.IsPlaying == true &&
-                            readiness.IsReady;
+                            readiness.IsReady &&
+                            (!IntegrationTestRuntime.ReceiveIsolation || device.HasFreshSource);
                         DateTime lastEvidence =
                             DateTime.MinValue;
                         if (!string.IsNullOrWhiteSpace(
@@ -761,6 +762,17 @@ namespace MultiQuest_Management
                             DeviceId = device.AgentDeviceId,
                             StreamState = device.StreamState,
                             CaptureGeneration = device.LastAgentStatus?.StreamGeneration,
+                            // 전원 표본과 신규 인코딩을 PC 표시 카운터와 분리해 기록한다.
+                            PowerSampleValid = device.LastAgentStatus?.PowerSampleValid,
+                            PowerSampleAgeMs = device.LastAgentStatus?.PowerSampleAgeMs,
+                            Interactive = device.LastAgentStatus?.Interactive,
+                            DeviceIdle = device.LastAgentStatus?.DeviceIdle,
+                            LastScreenEvent = device.LastAgentStatus?.LastScreenEvent,
+                            SourceEncodedFrames = device.LastAgentStatus?.EncodedFrameCount,
+                            SourceAdvanced = device.HasFreshSource,
+                            RecoveryActive = _rtspRecoveryPending.IsActive(GetDeviceOperationKey(device)),
+                            SourceFrameAgeMs = device.LastAgentStatus?.FrameAgeMs,
+                            StaticFrameReplayAgeMs = device.LastAgentStatus?.StaticFrameReplayAgeMs,
                             IntentRevision = CaptureIntentContract.TryRead(device.LastAgentStatus?.AutoCapturePause, out var intent)
                                 ? intent.Revision : (long?)null,
                             ManagerConnected = device.LastAgentStatus?.ManagerConnected,
@@ -806,8 +818,7 @@ namespace MultiQuest_Management
                             TimeChangedCount =
                                 device.Rtsp?.TimeChangedCount ?? 0,
                             HasVideoOutputEvidence =
-                                currentEvidence ||
-                                evidenceAgeMs <= 3_000,
+                                currentEvidence || (!IntegrationTestRuntime.ReceiveIsolation && evidenceAgeMs <= 3_000),
                             VideoEvidenceAgeMs =
                                 evidenceAgeMs,
                             VideoReadinessEvidence =
@@ -923,6 +934,7 @@ namespace MultiQuest_Management
                 CapturedAtUtc = snapshotNow,
                 ManagerPid = Environment.ProcessId,
                 IsolationSeconds = _receiveTestClock.Elapsed.TotalSeconds,
+                PendingRecoveries = _rtspRecoveryPending.PendingCount,
                 Mode =
                     IntegrationTestRuntime.VideoMode,
                 ProductTileStage =
@@ -1010,9 +1022,13 @@ namespace MultiQuest_Management
                 throw new InvalidDataException("Receive isolation requires two manifest targets.");
             if (!_receiveTestClock.IsRunning)
             {
-                if (Devices.Count != 2 || Devices.Any(d => d.Rtsp?.HasVideoOutputEvidence != true))
+                if (Devices.Count != 2 || Devices.Select(d => d.AgentDeviceId).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 2 ||
+                    Devices.Any(d => d.Rtsp?.HasVideoOutputEvidence != true ||
+                    !d.HasFreshSource || !IntegrationTestRuntime.MatchesTarget(
+                        d.AgentHost, d.AgentStatusPort, d.AgentDeviceId)))
                     return;
                 _receiveTestClock.Start();
+                IntegrationTestRuntime.TraceIsolation("baseline=two-advancing-sources");
             }
             if (_receiveTestClock.Elapsed.TotalSeconds < seconds[_integrationActionStep])
                 return;
@@ -1036,6 +1052,7 @@ namespace MultiQuest_Management
             try
             {
                 var request = BeginAgentStatusResultRequest(true, token);
+                IntegrationTestRuntime.TraceIsolation($"search=scheduled step={step} sequence={request.StatusSequence}");
                 var agents = await AgentMdnsDiscovery.DiscoverAsync(cancellationToken: token);
                 int active = ApplyRtspAgentsToDeviceTiles(agents, request);
                 Console.Error.WriteLine($"{DateTime.UtcNow:O} isolation search-end step={step} active={active}");
@@ -4745,6 +4762,11 @@ namespace MultiQuest_Management
             object sender,
             RoutedEventArgs e)
         {
+            if (IntegrationTestRuntime.ReceiveIsolation)
+            {
+                IntegrationTestRuntime.TraceIsolation("source=AllDeviceStartAppBtn_Click blocked=unscheduled-launch");
+                return;
+            }
             PlayClickSound();
 
             if (!TryGetPkgIndex(sender, out int index))
@@ -5897,6 +5919,7 @@ namespace MultiQuest_Management
             object sender,
             RoutedEventArgs e)
         {
+            IntegrationTestRuntime.TraceIsolation("source=AllDeviceStopAppBtn_Click action=stopAll");
             PlayClickSound();
             _fleetReport?.Close();
             this.IsEnabled = false;
@@ -6067,6 +6090,11 @@ namespace MultiQuest_Management
 
         private async void AgentSearchButton_Click(object sender, RoutedEventArgs e)
         {
+            if (IntegrationTestRuntime.ReceiveIsolation)
+            {
+                IntegrationTestRuntime.TraceIsolation("source=AgentSearchButton_Click blocked=unscheduled-search");
+                return;
+            }
             PlayClickSound();
 
             // 기존 검색 취소
@@ -6301,6 +6329,8 @@ namespace MultiQuest_Management
                 return 0;
 
             bool isManualSearch = !request.NetworkGeneration.HasValue;
+            if (IntegrationTestRuntime.ReceiveIsolation)
+                IntegrationTestRuntime.TraceIsolation($"apply sequence={request.StatusSequence} manual={isManualSearch} network={request.NetworkGeneration}");
             var activeAgentHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var newRtspAgents =
                 new List<RtspStaggeredStartRequest>();
@@ -6328,6 +6358,11 @@ namespace MultiQuest_Management
                     if (string.IsNullOrWhiteSpace(host))
                         continue;
 
+                    if (!IntegrationTestRuntime.MatchesTarget(host, agent.StatusPort, agent.DeviceId))
+                    {
+                        IntegrationTestRuntime.TraceIsolation($"rejected=target-mismatch port={agent.StatusPort} sequence={request.StatusSequence}");
+                        continue;
+                    }
                     bool conflict = conflictingDeviceIds.Contains(agent.DeviceId?.Trim() ?? string.Empty);
                     if (!_receiveGuard.CanDiscover(agent.DeviceId, request.StatusSequence, isManualSearch, conflict))
                         continue;
@@ -6409,9 +6444,12 @@ namespace MultiQuest_Management
                         continue;
                     }
 
+                    bool wasBlocked = _receiveGuard.IsBlocked(device.AgentDeviceId);
                     if (!IsAgentStatusResultRequestCurrent(request) ||
                         !_receiveGuard.AcceptIdentity(device.AgentDeviceId, agent.DeviceId, request.StatusSequence, isManualSearch))
                         continue;
+                    if (wasBlocked)
+                        IntegrationTestRuntime.TraceIsolation($"unblock=validated-search device={device.AgentDeviceId} sequence={request.StatusSequence}");
 
                     if (isNewDevice)
                         Devices.Add(device);
@@ -7605,6 +7643,7 @@ namespace MultiQuest_Management
             string deviceId =
                 device.AgentDeviceId?.Trim() ?? string.Empty;
             _receiveGuard.Block(deviceId, Interlocked.Read(ref _agentStatusRequestSequence), removed: false);
+            IntegrationTestRuntime.TraceIsolation($"block=receive-pause device={deviceId} sequence={_agentStatusRequestSequence}");
             InvalidateRtspRecovery(
                 device,
                 "integration:receive-paused");
@@ -9261,6 +9300,11 @@ namespace MultiQuest_Management
                 cancellationToken);
             try
             {
+                // During injected outages UpdateStatus still polls both pinned agents.
+                if (IntegrationTestRuntime.ReceiveIsolation &&
+                    _receiveGuard.IsBlocked(IntegrationTestRuntime.LoadInjectedTargets()[1].DeviceId))
+                    return;
+
                 if (cancellationToken.IsCancellationRequested ||
                     networkGeneration !=
                         Volatile.Read(
@@ -12279,6 +12323,8 @@ namespace MultiQuest_Management
                     _rtsp = value;
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(HasRtsp));
+                    OnPropertyChanged(nameof(ShowSourceWarning));
+                    OnPropertyChanged(nameof(ConnectionStatusText));
                 }
             }
         }
@@ -12445,9 +12491,33 @@ namespace MultiQuest_Management
             string.Equals(Status, "Checking", StringComparison.OrdinalIgnoreCase) ||
             (string.Equals(Status, "AgentOnly", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(AgentHost));
 
+        private long _lastSourceAdvance;
+        internal bool HasFreshSource =>
+            _lastSourceAdvance != 0 && !_lastPowerPollMissing &&
+            Stopwatch.GetElapsedTime(_lastSourceAdvance).TotalMilliseconds <= 8_000 &&
+            _lastPowerPollStatus?.FrameAgeMs is >= 0 and <= 8_000 &&
+            string.Equals(AgentDeviceId, _lastPowerPollStatus.DeviceId, StringComparison.OrdinalIgnoreCase);
+
+        public bool ShowSourceWarning =>
+            HasRtsp && _lastPowerPollStatus?.StreamState == "RUNNING" &&
+            _lastPowerPollStatus.EncodedFrameCount.HasValue && !HasFreshSource;
+
         public void ObservePowerPoll(
             QuestAgentInfo? status)
         {
+            // A replay can advance VLC counters without a new frame from the headset.
+            if (status?.StreamState != "RUNNING" || status.StreamGeneration is null or <= 0 ||
+                status.EncodedFrameCount is null or <= 0 || !AgentIdentity.IsValidDeviceId(AgentDeviceId) ||
+                status.FrameAgeMs is null or < 0 or > 8_000 ||
+                !string.Equals(status.DeviceId, AgentDeviceId, StringComparison.OrdinalIgnoreCase) ||
+                _lastPowerPollMissing || _lastPowerPollStatus?.StreamState != "RUNNING" ||
+                _lastPowerPollStatus.StreamGeneration != status.StreamGeneration ||
+                !string.Equals(status.DeviceId, _lastPowerPollStatus.DeviceId, StringComparison.OrdinalIgnoreCase) ||
+                status.EncodedFrameCount < _lastPowerPollStatus.EncodedFrameCount)
+                _lastSourceAdvance = 0;
+            else if (status.EncodedFrameCount > _lastPowerPollStatus.EncodedFrameCount)
+                _lastSourceAdvance = Stopwatch.GetTimestamp();
+
             _lastPowerPollMissing =
                 status == null;
             if (status != null)
@@ -12464,18 +12534,16 @@ namespace MultiQuest_Management
                         : 18080;
             }
 
-            OnPropertyChanged(
-                nameof(ConnectionStatusText));
-            OnPropertyChanged(
-                nameof(HasIdleHint));
-            OnPropertyChanged(
-                nameof(PowerGuidance));
-            OnPropertyChanged(
-                nameof(StatusIndicatorColor));
+            OnPropertyChanged(nameof(ShowSourceWarning));
+            OnPropertyChanged(nameof(ConnectionStatusText));
+            OnPropertyChanged(nameof(HasIdleHint));
+            OnPropertyChanged(nameof(PowerGuidance));
+            OnPropertyChanged(nameof(StatusIndicatorColor));
         }
 
         private void ResetPowerPoll()
         {
+            _lastSourceAdvance = 0;
             _lastPowerPollStatus =
                 null;
             _lastPowerPollTimestamp =
@@ -12602,6 +12670,9 @@ namespace MultiQuest_Management
                         ? "연결됨 · 절전 추정"
                         : DiagnosticTitle;
                 }
+
+                if (ShowSourceWarning)
+                    return "신규 영상 미확인";
 
                 if (TryGetBatteryWarning(out string warning))
                 {

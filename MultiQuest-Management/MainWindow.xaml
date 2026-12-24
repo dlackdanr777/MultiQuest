@@ -1438,6 +1438,9 @@ ResizeMode="CanResize">
                                                                         <DataTrigger Binding="{Binding HasIdleHint}" Value="True">
                                                                             <Setter Property="Visibility" Value="Visible"/>
                                                                         </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding ShowSourceWarning}" Value="True">
+                                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                                        </DataTrigger>
                                                                         <DataTrigger Binding="{Binding Status}" Value="Unstable">
                                                                             <Setter Property="Visibility" Value="Visible"/>
                                                                         </DataTrigger>
