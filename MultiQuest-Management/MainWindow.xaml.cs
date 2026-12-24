@@ -6026,6 +6026,22 @@ namespace MultiQuest_Management
                     BeginAgentStatusResultRequest(
                         startsDiscovery: true,
                         scanCancelSource.Token);
+                RegisteredAgentTarget[] registeredTargets =
+                    _agentNameRecoveryStore
+                        .ExportDocument()
+                        .Registrations
+                        .Where(record =>
+                            AgentIdentity.IsValidDeviceId(
+                                record.DeviceId) &&
+                            !string.IsNullOrWhiteSpace(
+                                record.LastKnownIp))
+                        .Select(record => new RegisteredAgentTarget
+                        {
+                            DeviceId = record.DeviceId,
+                            Host = record.LastKnownIp!,
+                            Port = 18080
+                        })
+                        .ToArray();
                 SearchStatusText.Text = "MultiQuest Agent 검색 중...";
                 var agents = await AgentMdnsDiscovery.DiscoverWithProgressAsync(
                     mdnsTimeoutMs: 3000,
@@ -6039,7 +6055,18 @@ namespace MultiQuest_Management
                             SearchPercentText.Text = $"{percent}%";
                         }
                     },
-                    cancellationToken: scanCancelSource.Token);
+                    reportRegisteredProbeStarted: () =>
+                    {
+                        if (ReferenceEquals(_scanCancelSource, scanCancelSource) &&
+                            IsAgentStatusResultRequestCurrent(request))
+                        {
+                            SearchStatusText.Text =
+                                "남은 등록 기기를 확인하고 있습니다...";
+                            SearchPercentText.Text = "확인 중";
+                        }
+                    },
+                    cancellationToken: scanCancelSource.Token,
+                    registeredTargets: registeredTargets);
 
                 if (!ReferenceEquals(
                         _scanCancelSource,
@@ -6055,12 +6082,10 @@ namespace MultiQuest_Management
                     HideSearchOverlay();
 
                     MessageBox.Show(
-                        "MultiQuest Agent를 찾지 못했습니다.\n\n" +
-                        "확인 순서:\n" +
-                        "1. Quest와 PC가 같은 공유기/LAN인지 확인\n" +
-                        "2. PC에서 curl http://QuestIP:18080/status 테스트\n" +
-                        "3. 공유기 AP Isolation / Client Isolation 꺼져 있는지 확인\n" +
-                        "4. Android 로그에서 MQ-HTTP: HTTP server started on port=18080 확인",
+                        "연결된 기기를 찾지 못했습니다.\n\n" +
+                        "1. 헤드셋이 켜져 있는지 확인해 주세요.\n" +
+                        "2. PC와 헤드셋의 Wi-Fi 연결을 확인해 주세요.\n" +
+                        "3. 잠시 후 다시 검색해 주세요.",
                         "Agent 검색 실패",
                         MessageBoxButton.OK,
                         MessageBoxImage.Warning);
@@ -6120,9 +6145,9 @@ namespace MultiQuest_Management
                     HideSearchOverlay();
 
                     MessageBox.Show(
-                        "Agent 관리 연결은 등록했지만 RTSP URL이 있는 기기가 없습니다.\n\n" +
-                        string.Join("\n\n", agents.Select(a => a.ToString())),
-                        $"MultiQuest Agent 발견: {agents.Count}개",
+                        "기기가 연결되었습니다.\n" +
+                        "화면 공유 상태를 확인해 주세요.",
+                        $"연결 기기: {agents.Count}개",
                         MessageBoxButton.OK,
                         MessageBoxImage.Warning);
                     return;
@@ -6141,9 +6166,9 @@ namespace MultiQuest_Management
 
                 // 연결 성공 메시지만 표시
                 MessageBox.Show(
-                    $"관리 기기 등록: {agents.Count}개\n" +
-                    $"RTSP 미러링 타일 적용: {activeStreamCount}개",
-                    "RTSP 미러링",
+                    $"연결된 기기: {agents.Count}개\n" +
+                    $"화면 표시 준비: {activeStreamCount}개",
+                    "기기 검색 완료",
                     MessageBoxButton.OK,
                     MessageBoxImage.Information);
             }
@@ -6153,13 +6178,17 @@ namespace MultiQuest_Management
             }
             catch (Exception ex)
             {
+                Debug.WriteLine(
+                    $"[Discovery] Manual search failed: " +
+                    $"{ex.GetType().Name}: {ex.Message}");
                 if (ReferenceEquals(
                         _scanCancelSource,
                         scanCancelSource))
                 {
                     HideSearchOverlay();
                     MessageBox.Show(
-                        $"Agent 검색 중 오류가 발생했습니다:\n{ex.Message}",
+                        "검색 중 문제가 발생했습니다.\n" +
+                        "잠시 후 다시 검색해 주세요.",
                         "오류",
                         MessageBoxButton.OK,
                         MessageBoxImage.Error);
@@ -11091,15 +11120,23 @@ namespace MultiQuest_Management
         public static Task<List<QuestAgentInfo>> DiscoverAsync(
             int mdnsTimeoutMs = 3000,
             int directScanTimeoutMs = 2500,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            IReadOnlyList<RegisteredAgentTarget>? registeredTargets = null)
             => DiscoverWithProgressAsync(
-                mdnsTimeoutMs, directScanTimeoutMs, null, cancellationToken);
+                mdnsTimeoutMs,
+                directScanTimeoutMs,
+                null,
+                null,
+                cancellationToken,
+                registeredTargets);
 
         internal static async Task<List<QuestAgentInfo>> DiscoverWithProgressAsync(
             int mdnsTimeoutMs,
             int directScanTimeoutMs,
             Action<int>? reportProgress,
-            CancellationToken cancellationToken)
+            Action? reportRegisteredProbeStarted,
+            CancellationToken cancellationToken,
+            IReadOnlyList<RegisteredAgentTarget>? registeredTargets = null)
         {
             var found = new Dictionary<string, QuestAgentInfo>(
                 StringComparer.OrdinalIgnoreCase);
@@ -11121,6 +11158,13 @@ namespace MultiQuest_Management
                         cancellationToken,
                         connectTimeoutMs: ManualConnectTimeoutMs);
                 AddDiscovered(found, injected, null);
+                await AddMissingRegisteredAgentsAsync(
+                    found,
+                    registeredTargets,
+                    reportRegisteredProbeStarted,
+                    metrics,
+                    cancellationToken,
+                    allowLoopback: true);
                 metrics.Log("test-manifest");
                 return Sort(found.Values);
             }
@@ -11147,9 +11191,164 @@ namespace MultiQuest_Management
                     reportProgress,
                     cancellationToken);
             AddDiscovered(found, direct, null);
+            await AddMissingRegisteredAgentsAsync(
+                found,
+                registeredTargets,
+                reportRegisteredProbeStarted,
+                metrics,
+                cancellationToken,
+                allowLoopback: false);
 
             metrics.Log("manual");
             return Sort(found.Values);
+        }
+
+        private static async Task AddMissingRegisteredAgentsAsync(
+            Dictionary<string, QuestAgentInfo> found,
+            IReadOnlyList<RegisteredAgentTarget>? registeredTargets,
+            Action? reportRegisteredProbeStarted,
+            AgentDiscoveryMetrics metrics,
+            CancellationToken cancellationToken,
+            bool allowLoopback)
+        {
+            HashSet<string> foundIds = found.Values
+                .Where(agent =>
+                    AgentIdentity.IsValidDeviceId(agent.DeviceId))
+                .Select(agent => agent.DeviceId.Trim())
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            RegisteredAgentTarget[] missingTargets =
+                SelectMissingRegisteredTargets(
+                    registeredTargets ?? Array.Empty<RegisteredAgentTarget>(),
+                    foundIds,
+                    AgentNetworkCandidateBuilder.SnapshotActiveAdapters(),
+                    allowLoopback);
+            if (missingTargets.Length == 0)
+                return;
+
+            reportRegisteredProbeStarted?.Invoke();
+            IReadOnlyList<QuestAgentInfo> recovered =
+                await ProbeMissingRegisteredTargetsAsync(
+                    missingTargets,
+                    metrics,
+                    cancellationToken);
+            AddDiscovered(found, recovered, null);
+        }
+
+        internal static RegisteredAgentTarget[]
+            SelectMissingRegisteredTargets(
+                IReadOnlyList<RegisteredAgentTarget> registeredTargets,
+                IReadOnlySet<string> discoveredDeviceIds,
+                IReadOnlyList<AgentNetworkAdapterSnapshot> adapters,
+                bool allowLoopback = false)
+        {
+            IReadOnlyList<string> currentNetwork =
+                AgentNetworkCandidateBuilder.Build(adapters);
+            return (registeredTargets ?? Array.Empty<RegisteredAgentTarget>())
+                .Where(target =>
+                    target != null &&
+                    AgentIdentity.IsValidDeviceId(target.DeviceId) &&
+                    !discoveredDeviceIds.Contains(target.DeviceId.Trim()) &&
+                    !string.IsNullOrWhiteSpace(target.Host) &&
+                    (currentNetwork.Contains(
+                         target.Host.Trim(),
+                         StringComparer.OrdinalIgnoreCase) ||
+                     allowLoopback &&
+                     IPAddress.TryParse(
+                         target.Host.Trim(),
+                         out IPAddress? address) &&
+                     IPAddress.IsLoopback(address)))
+                .GroupBy(
+                    target => target.DeviceId.Trim(),
+                    StringComparer.OrdinalIgnoreCase)
+                .Select(group => group.First())
+                .ToArray();
+        }
+
+        internal static async Task<IReadOnlyList<QuestAgentInfo>>
+            ProbeMissingRegisteredTargetsAsync(
+                IReadOnlyList<RegisteredAgentTarget> targets,
+                AgentDiscoveryMetrics metrics,
+                CancellationToken cancellationToken,
+                Func<RegisteredAgentTarget, CancellationToken,
+                    Task<QuestAgentInfo?>>? probe = null)
+        {
+            if (targets.Count == 0)
+                return Array.Empty<QuestAgentInfo>();
+
+            using var stageTimeout =
+                new CancellationTokenSource(TimeSpan.FromMilliseconds(1_500));
+            using var linked =
+                CancellationTokenSource.CreateLinkedTokenSource(
+                    cancellationToken,
+                    stageTimeout.Token);
+            try
+            {
+                IReadOnlyList<QuestAgentInfo> responses;
+                if (probe == null)
+                {
+                    responses = await ProbeTargetsAsync(
+                        targets
+                            .Select(target => (target.Host, target.Port))
+                            .ToArray(),
+                        1_200,
+                        8,
+                        "ManualRegistered",
+                        metrics,
+                        linked.Token,
+                        connectTimeoutMs: 1_200);
+                }
+                else
+                {
+                    using var throttler = new SemaphoreSlim(8, 8);
+                    var results = new ConcurrentBag<QuestAgentInfo>();
+                    Task[] tasks = targets.Select(async target =>
+                    {
+                        await throttler.WaitAsync(linked.Token);
+                        try
+                        {
+                            QuestAgentInfo? response =
+                                await probe(target, linked.Token);
+                            if (response != null)
+                                results.Add(response);
+                        }
+                        finally
+                        {
+                            throttler.Release();
+                        }
+                    }).ToArray();
+                    await Task.WhenAll(tasks);
+                    responses = results.ToArray();
+                }
+
+                Dictionary<string, HashSet<string>> expectedIdsByEndpoint =
+                    targets
+                        .GroupBy(
+                            target =>
+                                $"{target.Host.Trim()}:{target.Port}",
+                            StringComparer.OrdinalIgnoreCase)
+                        .ToDictionary(
+                            group => group.Key,
+                            group => group
+                                .Select(target => target.DeviceId.Trim())
+                                .ToHashSet(StringComparer.OrdinalIgnoreCase),
+                            StringComparer.OrdinalIgnoreCase);
+                return responses
+                    .Where(agent =>
+                        expectedIdsByEndpoint.TryGetValue(
+                            $"{agent.Host}:{agent.StatusPort}",
+                            out HashSet<string>? expectedIds) &&
+                        AgentIdentity.IsValidDeviceId(agent.DeviceId) &&
+                        expectedIds.Contains(agent.DeviceId.Trim()))
+                    .ToArray();
+            }
+            catch (OperationCanceledException)
+                when (stageTimeout.IsCancellationRequested &&
+                      !cancellationToken.IsCancellationRequested)
+            {
+                Debug.WriteLine(
+                    "[Discovery] Manual registered retry reached its deadline.");
+                return Array.Empty<QuestAgentInfo>();
+            }
         }
 
         private static async Task<IReadOnlyList<QuestAgentInfo>>

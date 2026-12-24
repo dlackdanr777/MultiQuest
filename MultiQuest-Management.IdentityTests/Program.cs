@@ -100,6 +100,11 @@ internal static class Program
         ("LAN 제한 수동 STOP 해제", LanQualityManualStopCancelsControl),
         ("RUNNING 경합 수동 STOP 증거 우선", LanQualityManualStopEvidenceWinsDuringRunning),
         ("LAN 기기별 제어 상태 격리", LanQualityTrackerIsDeviceBound),
+        ("등록 재확인 후보 최소화", RegisteredRetrySelectionIsMinimal),
+        ("등록 재확인 지연 연결 복구", RegisteredRetryRecoversSlowConnection),
+        ("등록 재확인 IP 재사용 격리", RegisteredRetryRejectsIpReuse),
+        ("등록 재확인 취소와 시간 제한", RegisteredRetryCancellationAndDeadline),
+        ("등록 수동 재확인 관리자 헤더 미전송", ManualRegisteredRetryHasNoManagerEvidence),
         // 테스트 매니페스트 설정은 프로세스 종료까지 유지되므로 마지막에 실행한다.
         ("수동 검색 16대 응답 지연", ManualDiscoveryWithSlowTargets)
     ];
@@ -4053,11 +4058,249 @@ internal static class Program
             "등록 Agent가 전체 검색 종료 전에 전달되지 않았습니다.");
     }
 
+    private static async Task RegisteredRetrySelectionIsMinimal()
+    {
+        var adapters = new[]
+        {
+            new AgentNetworkAdapterSnapshot
+            {
+                Name = "Ethernet",
+                IsUp = true,
+                Type = NetworkInterfaceType.Ethernet,
+                IPv4Address = "192.168.10.2"
+            }
+        };
+        string alreadyFoundId = Id(11);
+        string missingId = Id(12);
+        var targets = new[]
+        {
+            new RegisteredAgentTarget { DeviceId = alreadyFoundId, Host = "192.168.10.20", Port = 18080 },
+            new RegisteredAgentTarget { DeviceId = missingId, Host = "192.168.10.21", Port = 18080 },
+            new RegisteredAgentTarget { DeviceId = Id(13), Host = "192.168.11.21", Port = 18080 },
+            new RegisteredAgentTarget { DeviceId = "invalid", Host = "192.168.10.22", Port = 18080 }
+        };
+
+        RegisteredAgentTarget[] selected =
+            AgentMdnsDiscovery.SelectMissingRegisteredTargets(
+                targets,
+                new HashSet<string>([alreadyFoundId],
+                    StringComparer.OrdinalIgnoreCase),
+                adapters);
+        Require(selected.Length == 1 &&
+                selected[0].DeviceId == missingId,
+            "현재 네트워크의 누락 등록 기기만 선택되지 않았습니다.");
+
+        int probes = 0;
+        var none = await AgentMdnsDiscovery
+            .ProbeMissingRegisteredTargetsAsync(
+                selected.Where(target => target.DeviceId == alreadyFoundId)
+                    .ToArray(),
+                new AgentDiscoveryMetrics(),
+                CancellationToken.None,
+                (_, token) =>
+                {
+                    Interlocked.Increment(ref probes);
+                    return Task.FromResult<QuestAgentInfo?>(null);
+                });
+        Require(none.Count == 0 && probes == 0,
+            "모든 등록 기기가 발견됐는데 추가 요청이 발생했습니다.");
+    }
+
+    private static async Task RegisteredRetryRecoversSlowConnection()
+    {
+        var target = new RegisteredAgentTarget
+        {
+            DeviceId = Id(21),
+            Host = "127.0.0.1",
+            Port = 18080
+        };
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        IReadOnlyList<QuestAgentInfo> found =
+            await AgentMdnsDiscovery
+                .ProbeMissingRegisteredTargetsAsync(
+                    new[] { target },
+                    new AgentDiscoveryMetrics(),
+                    CancellationToken.None,
+                    async (candidate, token) =>
+                    {
+                        await Task.Delay(900, token);
+                        return new QuestAgentInfo
+                        {
+                            DeviceId = candidate.DeviceId,
+                            Host = candidate.Host,
+                            StatusPort = candidate.Port
+                        };
+                    });
+        timer.Stop();
+        Console.WriteLine($"RegisteredRetrySlowMs={timer.ElapsedMilliseconds}");
+        Require(found.Count == 1 &&
+                found[0].DeviceId == target.DeviceId,
+            "600ms 직접 검색 연결 제한을 넘는 등록 기기를 복구하지 못했습니다.");
+        Require(timer.ElapsedMilliseconds >= 800 &&
+                timer.ElapsedMilliseconds < 1_500,
+            "선택 재확인 시간 예산이 의도와 다릅니다.");
+    }
+
+    private static async Task RegisteredRetryRejectsIpReuse()
+    {
+        var expected = new RegisteredAgentTarget
+        {
+            DeviceId = Id(31),
+            Host = "127.0.0.1",
+            Port = 18080
+        };
+        IReadOnlyList<QuestAgentInfo> found =
+            await AgentMdnsDiscovery
+                .ProbeMissingRegisteredTargetsAsync(
+                    new[] { expected },
+                    new AgentDiscoveryMetrics(),
+                    CancellationToken.None,
+                    (candidate, token) =>
+                        Task.FromResult<QuestAgentInfo?>(new QuestAgentInfo
+                        {
+                            DeviceId = Id(32),
+                            Host = candidate.Host,
+                            StatusPort = candidate.Port
+                        }));
+        Require(found.Count == 0,
+            "다른 DeviceId가 기존 IP를 사용한 응답을 병합했습니다.");
+    }
+
+    private static async Task RegisteredRetryCancellationAndDeadline()
+    {
+        var target = new RegisteredAgentTarget
+        {
+            DeviceId = Id(41),
+            Host = "127.0.0.1",
+            Port = 18080
+        };
+        using var cancelled = new CancellationTokenSource(40);
+        try
+        {
+            await AgentMdnsDiscovery
+                .ProbeMissingRegisteredTargetsAsync(
+                    new[] { target },
+                    new AgentDiscoveryMetrics(),
+                    cancelled.Token,
+                    async (_, token) =>
+                    {
+                        await Task.Delay(10_000, token);
+                        return null;
+                    });
+            throw new InvalidOperationException(
+                "사용자 취소가 재확인 결과로 처리됐습니다.");
+        }
+        catch (OperationCanceledException)
+            when (cancelled.IsCancellationRequested)
+        {
+        }
+
+        RegisteredAgentTarget[] targets = Enumerable.Range(42, 16)
+            .Select(value => new RegisteredAgentTarget
+            {
+                DeviceId = Id(value),
+                Host = "127.0.0.1",
+                Port = 18080
+            })
+            .ToArray();
+        int active = 0;
+        int maximumActive = 0;
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        IReadOnlyList<QuestAgentInfo> found =
+            await AgentMdnsDiscovery
+                .ProbeMissingRegisteredTargetsAsync(
+                    targets,
+                    new AgentDiscoveryMetrics(),
+                    CancellationToken.None,
+                    async (_, token) =>
+                    {
+                        int current = Interlocked.Increment(ref active);
+                        int previous = Volatile.Read(ref maximumActive);
+                        while (current > previous)
+                        {
+                            int updated = Interlocked.CompareExchange(
+                                ref maximumActive, current, previous);
+                            if (updated == previous)
+                                break;
+                            previous = updated;
+                        }
+                        try
+                        {
+                            await Task.Delay(10_000, token);
+                            return null;
+                        }
+                        finally
+                        {
+                            Interlocked.Decrement(ref active);
+                        }
+                    });
+        timer.Stop();
+        Console.WriteLine(
+            $"RegisteredRetryDeadlineMs={timer.ElapsedMilliseconds} " +
+            $"MaxConcurrent={maximumActive}");
+        Require(found.Count == 0,
+            "취소된 재확인에서 늦은 결과가 반영됐습니다.");
+        Require(timer.ElapsedMilliseconds < 1_900,
+            "전체 선택 재확인 시간 제한을 초과했습니다.");
+        Require(maximumActive <= 8,
+            $"재확인 동시 요청 상한을 넘었습니다: {maximumActive}");
+    }
+
+    private static async Task ManualRegisteredRetryHasNoManagerEvidence()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var target = new RegisteredAgentTarget
+        {
+            DeviceId = Id(61),
+            Host = "127.0.0.1",
+            Port = ((IPEndPoint)listener.LocalEndpoint).Port
+        };
+        Task<string> server = Task.Run(async () =>
+        {
+            using TcpClient client = await listener.AcceptTcpClientAsync();
+            await using NetworkStream stream = client.GetStream();
+            var buffer = new byte[4096];
+            int read = await stream.ReadAsync(buffer);
+            string requestText =
+                Encoding.ASCII.GetString(buffer, 0, read);
+            string body =
+                "{\"deviceId\":\"" + target.DeviceId +
+                "\",\"model\":\"Quest-Test\",\"agentVersion\":\"test\"}";
+            byte[] bodyBytes = Encoding.UTF8.GetBytes(body);
+            byte[] headers = Encoding.ASCII.GetBytes(
+                "HTTP/1.1 200 OK\r\n" +
+                "Content-Type: application/json\r\n" +
+                $"Content-Length: {bodyBytes.Length}\r\n" +
+                "Connection: close\r\n\r\n");
+            await stream.WriteAsync(headers);
+            await stream.WriteAsync(bodyBytes);
+            return requestText;
+        });
+
+        IReadOnlyList<QuestAgentInfo> found =
+            await AgentMdnsDiscovery
+                .ProbeMissingRegisteredTargetsAsync(
+                    new[] { target },
+                    new AgentDiscoveryMetrics(),
+                    CancellationToken.None);
+        string request = await server.WaitAsync(
+            TimeSpan.FromSeconds(2));
+        Require(found.Count == 1,
+            "수동 등록 재확인 응답이 누락됐습니다.");
+        Require(!request.Contains(
+                "X-MultiQuest-Manager",
+                StringComparison.OrdinalIgnoreCase),
+            "수동 검색이 관리자 연결 증거 헤더를 전송했습니다.");
+    }
+
     private static async Task ManualDiscoveryWithSlowTargets()
     {
         string directory = TempDirectory();
         string manifest = Path.Combine(directory, "agents.json");
         var listeners = new List<TcpListener>();
+        using var registeredListener = new TcpListener(IPAddress.Loopback, 0);
+        registeredListener.Start();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(8));
         try
         {
@@ -4077,8 +4320,35 @@ internal static class Program
                 "--mq-test-mode", "--mq-test-data-root", directory, "--mq-test-manifest", manifest
             });
 
+            var registeredTarget = new RegisteredAgentTarget
+            {
+                DeviceId = "A000000000000002",
+                Host = "127.0.0.1",
+                Port = ((IPEndPoint)registeredListener.LocalEndpoint).Port
+            };
+            Task registeredServer = Task.Run(async () =>
+            {
+                using TcpClient registeredClient =
+                    await registeredListener.AcceptTcpClientAsync(deadline.Token);
+                await using NetworkStream registeredStream =
+                    registeredClient.GetStream();
+                await registeredStream.ReadAsync(
+                    new byte[4096],
+                    deadline.Token);
+                string registeredBody =
+                    "{\"deviceId\":\"" + registeredTarget.DeviceId + "\"}";
+                await registeredStream.WriteAsync(
+                    Encoding.ASCII.GetBytes(
+                        "HTTP/1.1 200 OK\r\n" +
+                        $"Content-Length: {Encoding.UTF8.GetByteCount(registeredBody)}\r\n" +
+                        "\r\n" +
+                        registeredBody),
+                    deadline.Token);
+            });
             var timer = System.Diagnostics.Stopwatch.StartNew();
-            var search = AgentMdnsDiscovery.DiscoverAsync(cancellationToken: deadline.Token);
+            var search = AgentMdnsDiscovery.DiscoverAsync(
+                cancellationToken: deadline.Token,
+                registeredTargets: new[] { registeredTarget });
             using TcpClient client = await listeners[^1].AcceptTcpClientAsync(deadline.Token);
             using NetworkStream stream = client.GetStream();
             await stream.ReadAsync(new byte[4096], deadline.Token);
@@ -4087,10 +4357,13 @@ internal static class Program
             await stream.WriteAsync(Encoding.ASCII.GetBytes(
                 $"HTTP/1.1 200 OK\r\nContent-Length: {body.Length}\r\n\r\n{body}"), deadline.Token);
             var found = await search;
+            await registeredServer;
             timer.Stop();
             Console.WriteLine($"ManualDiscoveryMs={timer.ElapsedMilliseconds}");
-            Require(found.Count == 1 && found[0].DeviceId == "A000000000000001",
-                "뒤쪽의 지연 응답 Agent가 누락됐습니다.");
+            Require(found.Count == 2 &&
+                    found.Any(agent => agent.DeviceId == "A000000000000001") &&
+                    found.Any(agent => agent.DeviceId == registeredTarget.DeviceId),
+                "뒤쪽의 지연 응답 또는 등록 기기 재확인 결과가 누락됐습니다.");
             Require(timer.ElapsedMilliseconds < 4000, "16대 검색이 4초 이상 걸렸습니다.");
         }
         finally
