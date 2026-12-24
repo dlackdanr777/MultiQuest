@@ -108,6 +108,12 @@ namespace MultiQuest_Management
         private readonly ConcurrentDictionary<string, byte>
             _agentNameRestoreInProgress =
                 new(StringComparer.OrdinalIgnoreCase);
+        private readonly ConcurrentDictionary<string, byte>
+            _removedAgentIds =
+                new(StringComparer.OrdinalIgnoreCase);
+        private readonly ConcurrentDictionary<string, byte>
+            _pausedAgentReceiveIds =
+                new(StringComparer.OrdinalIgnoreCase);
 
         private const int AgentNameRestoreCooldownSeconds = 30;
 
@@ -6231,11 +6237,36 @@ namespace MultiQuest_Management
                     request))
                 return 0;
 
+            bool isManualSearch = !request.NetworkGeneration.HasValue;
+            QuestAgentInfo[] applicableAgents = agents
+                .Where(agent =>
+                {
+                    string deviceId = agent?.DeviceId?.Trim() ?? string.Empty;
+                    if (!AgentIdentity.IsValidDeviceId(deviceId))
+                        return true;
+                    if (isManualSearch)
+                    {
+                        _removedAgentIds.TryRemove(
+                            deviceId,
+                            out _);
+                        _pausedAgentReceiveIds.TryRemove(
+                            deviceId,
+                            out _);
+                        return true;
+                    }
+
+                    return !_removedAgentIds.ContainsKey(
+                        deviceId);
+                })
+                .ToArray();
+            if (applicableAgents.Length == 0)
+                return 0;
+
             var activeAgentHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var newRtspAgents =
                 new List<RtspStaggeredStartRequest>();
             int activeStreamCount = 0;
-            var conflictingDeviceIds = agents
+            var conflictingDeviceIds = applicableAgents
                 .Where(x =>
                     AgentIdentity.IsValidDeviceId(
                         x?.DeviceId))
@@ -6250,7 +6281,7 @@ namespace MultiQuest_Management
                 .Select(group => group.Key)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-            foreach (var agent in agents)
+            foreach (var agent in applicableAgents)
             {
                 lock (_rtspHealthLock)
                 {
@@ -6339,6 +6370,16 @@ namespace MultiQuest_Management
                         InvalidateRtspRecovery(
                             device,
                             "identity:discovery-rejected");
+                        continue;
+                    }
+
+                    if (AgentIdentity.IsValidDeviceId(
+                            agent.DeviceId) &&
+                        _pausedAgentReceiveIds.ContainsKey(
+                            agent.DeviceId))
+                    {
+                        device.Rtsp?.Dispose();
+                        device.Rtsp = null;
                         continue;
                     }
 
@@ -7515,10 +7556,54 @@ namespace MultiQuest_Management
         {
             if (sender is Button btn && btn.CommandParameter is Device device)
             {
-                // ADB disconnect removed - HTTP Agent only
+                if (IntegrationTestRuntime.UsesProductTile)
+                {
+                    PauseDeviceRtspReceive(device);
+                    return;
+                }
 
                 // 컨렉션에서 제거 (→ UnhookDevice 자동 호출)
                 Devices.Remove(device);
+            }
+        }
+
+        private void PauseDeviceRtspReceive(Device device)
+        {
+            if (device == null)
+                return;
+
+            string deviceId =
+                device.AgentDeviceId?.Trim() ?? string.Empty;
+            if (deviceId.Length > 0)
+                _pausedAgentReceiveIds.TryAdd(deviceId, 0);
+            InvalidateRtspRecovery(
+                device,
+                "integration:receive-paused");
+            try
+            {
+                device.Rtsp?.Dispose();
+                device.Rtsp = null;
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine(
+                    $"[Integration] Pause receive failed: " +
+                    $"{ex.GetType().Name}");
+            }
+
+            if (deviceId.Length > 0 &&
+                _integrationVideoProbes.Remove(
+                    deviceId,
+                    out IntegrationVideoProbeWindow? probe) &&
+                probe != null)
+            {
+                try { probe.Close(); }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine(
+                        $"[Integration] Pause probe close failed: " +
+                        $"{ex.GetType().Name}");
+                }
             }
         }
 
@@ -8987,7 +9072,63 @@ namespace MultiQuest_Management
 
         private void HookDevice(Device d) { }
 
-        private void UnhookDevice(Device d) { }
+        private void UnhookDevice(Device d)
+        {
+            if (d == null)
+                return;
+
+            InvalidateRtspRecovery(
+                d,
+                "device:removed");
+            try
+            {
+                d.Rtsp?.Dispose();
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine(
+                    $"[Device] RTSP dispose after removal failed: " +
+                    $"{ex.GetType().Name}");
+            }
+
+            string deviceId = d.AgentDeviceId?.Trim() ?? string.Empty;
+            if (deviceId.Length > 0)
+                _removedAgentIds.TryAdd(deviceId, 0);
+            if (deviceId.Length > 0 &&
+                _integrationVideoProbes.Remove(
+                    deviceId,
+                    out IntegrationVideoProbeWindow? probe) &&
+                probe != null)
+            {
+                try
+                {
+                    probe.Close();
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine(
+                        $"[Device] Integration probe close failed: " +
+                        $"{ex.GetType().Name}");
+                }
+            }
+
+            if (_deviceWindow != null &&
+                ReferenceEquals(
+                    _deviceWindow.CurrentDevice,
+                    d))
+            {
+                try
+                {
+                    _deviceWindow.Close();
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine(
+                        $"[Device] Device window close failed: " +
+                        $"{ex.GetType().Name}");
+                }
+            }
+        }
 
         private void Window_SourceInitialized(object sender, EventArgs e)
         {
@@ -11407,20 +11548,42 @@ namespace MultiQuest_Management
                 AgentDiscoveryEnvironment environment)
         {
             IReadOnlyList<AgentMdnsEndpoint> responses;
+                var resolverTimer = Stopwatch.StartNew();
 
             try
             {
                 responses = await environment.MdnsResolver(
                     TimeSpan.FromMilliseconds(timeoutMs),
                     cancellationToken);
+                    ObserveMdns(
+                        environment,
+                        new AgentMdnsObservation(
+                            false,
+                            responses.Count,
+                            resolverTimer.ElapsedMilliseconds,
+                            null));
             }
             catch (OperationCanceledException)
                 when (cancellationToken.IsCancellationRequested)
             {
+                    ObserveMdns(
+                        environment,
+                        new AgentMdnsObservation(
+                            true,
+                            0,
+                            resolverTimer.ElapsedMilliseconds,
+                            nameof(OperationCanceledException)));
                 throw;
             }
             catch (Exception ex)
             {
+                    ObserveMdns(
+                        environment,
+                        new AgentMdnsObservation(
+                            false,
+                            0,
+                            resolverTimer.ElapsedMilliseconds,
+                            ex.GetType().Name));
                 Debug.WriteLine(
                     $"[Discovery] mDNS resolve failed: " +
                     $"{ex.GetType().Name}: {ex.Message}");
@@ -11450,6 +11613,22 @@ namespace MultiQuest_Management
                 metrics,
                 cancellationToken,
                 environment: environment);
+        }
+
+        private static void ObserveMdns(
+            AgentDiscoveryEnvironment environment,
+            AgentMdnsObservation observation)
+        {
+            try
+            {
+                environment.MdnsObserver?.Invoke(observation);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine(
+                    $"[Discovery] mDNS observer failed: " +
+                    $"{ex.GetType().Name}");
+            }
         }
 
         private static async Task<IReadOnlyList<QuestAgentInfo>>

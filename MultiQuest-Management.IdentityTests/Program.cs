@@ -4373,6 +4373,11 @@ internal static class Program
             new RegisteredAgentTarget { DeviceId = Id(130), Host = "127.0.0.1", Port = 18920 },
             new RegisteredAgentTarget { DeviceId = Id(131), Host = "127.0.0.1", Port = 18921 }
         };
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        long normalResponseMs = -1;
+        long cancellationRequestMs = -1;
+        long lateResponseMs = -1;
+        int active = 0;
         IReadOnlyList<QuestAgentInfo> found =
             await AgentMdnsDiscovery
                 .ProbeMissingRegisteredTargetsAsync(
@@ -4381,26 +4386,57 @@ internal static class Program
                     CancellationToken.None,
                     async (candidate, token) =>
                     {
-                        if (candidate == targets[0])
+                        Interlocked.Increment(ref active);
+                        try
                         {
-                            await Task.Delay(50, token);
+                            if (candidate == targets[0])
+                            {
+                                await Task.Delay(100, token);
+                                normalResponseMs =
+                                    timer.ElapsedMilliseconds;
+                            }
+                            else
+                            {
+                                using var registered =
+                                    token.Register(() =>
+                                        cancellationRequestMs =
+                                            timer.ElapsedMilliseconds);
+                                await Task.Delay(
+                                    1_800,
+                                    CancellationToken.None);
+                                lateResponseMs =
+                                    timer.ElapsedMilliseconds;
+                            }
+                            return new QuestAgentInfo
+                            {
+                                DeviceId = candidate.DeviceId,
+                                Host = candidate.Host,
+                                StatusPort = candidate.Port
+                            };
                         }
-                        else
+                        finally
                         {
-                            await Task.Delay(
-                                1_800,
-                                CancellationToken.None);
+                            Interlocked.Decrement(ref active);
                         }
-                        return new QuestAgentInfo
-                        {
-                            DeviceId = candidate.DeviceId,
-                            Host = candidate.Host,
-                            StatusPort = candidate.Port
-                        };
                     });
+        long returnMs = timer.ElapsedMilliseconds;
+        Console.WriteLine(
+            $"RegisteredRetryTiming " +
+            $"stageStartMs=0 stageDeadlineMs=1500 " +
+            $"lastValidMs={normalResponseMs} " +
+            $"cancelRequestedMs={cancellationRequestMs} " +
+            $"lateResponseMs={lateResponseMs} " +
+            $"callerReturnMs={returnMs} " +
+            $"remainingActive={active}");
         Require(found.Count == 1 &&
                 found[0].DeviceId == targets[0].DeviceId,
             "deadline 이후 늦은 응답이 검색 결과에 추가됐습니다.");
+        Require(normalResponseMs is >= 0 and < 1_500 &&
+                cancellationRequestMs is >= 1_400 and < 1_800 &&
+                lateResponseMs >= 1_800 &&
+                returnMs >= lateResponseMs &&
+                active == 0,
+            "재확인 deadline과 자원 정리 시각이 예상과 다릅니다.");
     }
 
     private static async Task MockMdnsFailureAndCancellation()
@@ -4772,6 +4808,8 @@ internal static class Program
 
     private static async Task RealRegisteredDiscoveryMergesDuplicateTargets()
     {
+        using var timeout =
+            new CancellationTokenSource(TimeSpan.FromSeconds(10));
         using TcpListener listener = StartRealTcpListener();
         int port = ((IPEndPoint)listener.LocalEndpoint).Port;
         var target = new RegisteredAgentTarget
@@ -4782,30 +4820,44 @@ internal static class Program
         };
         Task<int> server = Task.Run(async () =>
         {
-            using TcpClient client = await listener.AcceptTcpClientAsync();
+            using TcpClient client =
+                await listener.AcceptTcpClientAsync(timeout.Token);
             await using NetworkStream stream = client.GetStream();
-            await ReadHttpRequestAsync(stream);
-            await WriteJsonResponseAsync(stream, target.DeviceId);
+            await ReadHttpRequestAsync(stream, timeout.Token);
+            await WriteJsonResponseAsync(
+                stream,
+                target.DeviceId,
+                timeout.Token);
             return 1;
         });
-        var delivered = new ConcurrentBag<QuestAgentInfo>();
-        IReadOnlyList<QuestAgentInfo> found =
-            await AgentMdnsDiscovery
-                .DiscoverAutomaticallyWithEnvironmentAsync(
-                    new[] { target, target },
-                    mdnsTimeoutMs: 0,
-                    registeredProbeTimeoutMs: 1_000,
-                    delivered.Add,
-                    CancellationToken.None,
-                    LoopbackEnvironment());
-        Require(await server == 1 &&
-                found.Count == 1 &&
-                delivered.Count == 1,
-            "실통신 등록 중복 요청 결과가 예상과 다릅니다.");
+        try
+        {
+            var delivered = new ConcurrentBag<QuestAgentInfo>();
+            IReadOnlyList<QuestAgentInfo> found =
+                await AgentMdnsDiscovery
+                    .DiscoverAutomaticallyWithEnvironmentAsync(
+                        new[] { target, target },
+                        mdnsTimeoutMs: 0,
+                        registeredProbeTimeoutMs: 1_000,
+                        delivered.Add,
+                        timeout.Token,
+                        LoopbackEnvironment());
+            Require(await server.WaitAsync(timeout.Token) == 1 &&
+                    found.Count == 1 &&
+                    delivered.Count == 1,
+                "실통신 등록 중복 요청 결과가 예상과 다릅니다.");
+        }
+        finally
+        {
+            timeout.Cancel();
+            await DrainExpectedCancellationAsync(server);
+        }
     }
 
     private static async Task RealManagerEvidenceHeaderPolicy()
     {
+        using var timeout =
+            new CancellationTokenSource(TimeSpan.FromSeconds(10));
         using TcpListener listener = StartRealTcpListener();
         int port = ((IPEndPoint)listener.LocalEndpoint).Port;
         var target = new RegisteredAgentTarget
@@ -4820,48 +4872,62 @@ internal static class Program
             for (int index = 0; index < 2; index++)
             {
                 using TcpClient client =
-                    await listener.AcceptTcpClientAsync();
+                    await listener.AcceptTcpClientAsync(timeout.Token);
                 await using NetworkStream stream = client.GetStream();
-                requests.Add(await ReadHttpRequestAsync(stream));
-                await WriteJsonResponseAsync(stream, target.DeviceId);
+                requests.Add(
+                    await ReadHttpRequestAsync(
+                        stream,
+                        timeout.Token));
+                await WriteJsonResponseAsync(
+                    stream,
+                    target.DeviceId,
+                    timeout.Token);
             }
         });
-        await AgentMdnsDiscovery
-            .DiscoverAutomaticallyWithEnvironmentAsync(
-                new[] { target },
-                mdnsTimeoutMs: 0,
-                registeredProbeTimeoutMs: 1_000,
-                onDiscovered: null,
-                CancellationToken.None,
-                LoopbackEnvironment());
-        await AgentMdnsDiscovery
-            .ProbeMissingRegisteredTargetsAsync(
-                new[] { target },
-                new AgentDiscoveryMetrics(),
-                CancellationToken.None,
-                environment: LoopbackEnvironment());
-        await server.WaitAsync(TimeSpan.FromSeconds(3));
-        Require(requests.Count == 2 &&
-                requests[0].Contains(
-                    "X-MultiQuest-Manager",
-                    StringComparison.OrdinalIgnoreCase) &&
-                !requests[1].Contains(
-                    "X-MultiQuest-Manager",
-                    StringComparison.OrdinalIgnoreCase),
-            "실통신 자동/수동 관리자 증거 헤더 정책이 다릅니다.");
+        try
+        {
+            await AgentMdnsDiscovery
+                .DiscoverAutomaticallyWithEnvironmentAsync(
+                    new[] { target },
+                    mdnsTimeoutMs: 0,
+                    registeredProbeTimeoutMs: 1_000,
+                    onDiscovered: null,
+                    timeout.Token,
+                    LoopbackEnvironment());
+            await AgentMdnsDiscovery
+                .ProbeMissingRegisteredTargetsAsync(
+                    new[] { target },
+                    new AgentDiscoveryMetrics(),
+                    timeout.Token,
+                    environment: LoopbackEnvironment());
+            await server.WaitAsync(timeout.Token);
+            Require(requests.Count == 2 &&
+                    requests[0].Contains(
+                        "X-MultiQuest-Manager",
+                        StringComparison.OrdinalIgnoreCase) &&
+                    !requests[1].Contains(
+                        "X-MultiQuest-Manager",
+                        StringComparison.OrdinalIgnoreCase),
+                "실통신 자동/수동 관리자 증거 헤더 정책이 다릅니다.");
+        }
+        finally
+        {
+            timeout.Cancel();
+            await DrainExpectedCancellationAsync(server);
+        }
     }
 
     private static async Task RealManualDiscoveryWithSlowTargets()
     {
         const int deviceCount = 16;
-        var listeners = Enumerable.Range(0, deviceCount + 1)
-            .Select(_ =>
-            {
-                return StartRealTcpListener();
-            })
-            .ToArray();
+        var listeners = new List<TcpListener>();
+        Task[] servers = Array.Empty<Task>();
+        using var timeout =
+            new CancellationTokenSource(TimeSpan.FromSeconds(15));
         try
         {
+            for (int index = 0; index <= deviceCount; index++)
+                listeners.Add(StartRealTcpListener());
             RegisteredAgentTarget[] initial = listeners.Take(deviceCount)
                 .Select((listener, index) => new RegisteredAgentTarget
                 {
@@ -4876,14 +4942,15 @@ internal static class Program
                 Host = "127.0.0.1",
                 Port = ((IPEndPoint)listeners[^1].LocalEndpoint).Port
             };
-            Task[] servers = listeners.Select((listener, index) =>
+            servers = listeners.Select((listener, index) =>
                 ServeRealAgentAsync(
                     listener,
                     DelayedRealResponseAsync(
                         index,
                         deviceCount,
-                        registered.DeviceId),
-                    CancellationToken.None)).ToArray();
+                        registered.DeviceId,
+                        timeout.Token),
+                    timeout.Token)).ToArray();
             var timer = System.Diagnostics.Stopwatch.StartNew();
             List<QuestAgentInfo> found =
                 await AgentMdnsDiscovery.DiscoverWithProgressAsync(
@@ -4891,7 +4958,7 @@ internal static class Program
                     directScanTimeoutMs: 2_500,
                     reportProgress: null,
                     reportRegisteredProbeStarted: null,
-                    CancellationToken.None,
+                    timeout.Token,
                     new[] { registered },
                     LoopbackEnvironment(initial));
             timer.Stop();
@@ -4903,17 +4970,22 @@ internal static class Program
                 "실통신 지연 검색 또는 등록 재확인이 누락됐습니다.");
             Require(timer.ElapsedMilliseconds < 4_000,
                 "실통신 16대 검색이 4초 이상 걸렸습니다.");
-            await Task.WhenAll(servers);
+            await Task.WhenAll(servers)
+                .WaitAsync(timeout.Token);
         }
         finally
         {
+            timeout.Cancel();
             foreach (TcpListener listener in listeners)
                 listener.Stop();
+            await DrainExpectedCancellationAsync(servers);
         }
     }
 
     private static async Task RealDiscoveryTimesOutOnStalledBody()
     {
+        using var timeout =
+            new CancellationTokenSource(TimeSpan.FromSeconds(10));
         using TcpListener listener = StartRealTcpListener();
         int port = ((IPEndPoint)listener.LocalEndpoint).Port;
         var target = new RegisteredAgentTarget
@@ -4927,40 +4999,49 @@ internal static class Program
             for (int index = 0; index < 2; index++)
             {
                 using TcpClient client =
-                    await listener.AcceptTcpClientAsync();
+                    await listener.AcceptTcpClientAsync(timeout.Token);
                 await using NetworkStream stream = client.GetStream();
-                await ReadHttpRequestAsync(stream);
+                await ReadHttpRequestAsync(stream, timeout.Token);
                 await stream.WriteAsync(Encoding.ASCII.GetBytes(
-                    "HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{"));
-                await Task.Delay(700);
+                    "HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{"),
+                    timeout.Token);
+                await Task.Delay(700, timeout.Token);
             }
         });
-        IReadOnlyList<QuestAgentInfo> found =
-            await AgentMdnsDiscovery
-                .DiscoverAutomaticallyWithEnvironmentAsync(
-                    new[] { target },
-                    mdnsTimeoutMs: 0,
-                    registeredProbeTimeoutMs: 500,
-                    onDiscovered: null,
-                    CancellationToken.None,
-                    LoopbackEnvironment());
-        await server.WaitAsync(TimeSpan.FromSeconds(3));
-        Require(found.Count == 0,
-            "실통신 정지 본문이 유효 결과로 처리됐습니다.");
+        try
+        {
+            IReadOnlyList<QuestAgentInfo> found =
+                await AgentMdnsDiscovery
+                    .DiscoverAutomaticallyWithEnvironmentAsync(
+                        new[] { target },
+                        mdnsTimeoutMs: 0,
+                        registeredProbeTimeoutMs: 500,
+                        onDiscovered: null,
+                        timeout.Token,
+                        LoopbackEnvironment());
+            await server.WaitAsync(timeout.Token);
+            Require(found.Count == 0,
+                "실통신 정지 본문이 유효 결과로 처리됐습니다.");
+        }
+        finally
+        {
+            timeout.Cancel();
+            await DrainExpectedCancellationAsync(server);
+        }
     }
 
     private static async Task RealSixteenRegisteredAgentsStayBounded()
     {
-        var listeners = Enumerable.Range(0, 16)
-            .Select(_ =>
-            {
-                return StartRealTcpListener();
-            })
-            .ToArray();
+        var listeners = new List<TcpListener>();
+        Task[] servers = Array.Empty<Task>();
+        using var timeout =
+            new CancellationTokenSource(TimeSpan.FromSeconds(15));
         int active = 0;
         int maximum = 0;
         try
         {
+            for (int index = 0; index < 16; index++)
+                listeners.Add(StartRealTcpListener());
             RegisteredAgentTarget[] targets = listeners
                 .Select((listener, index) => new RegisteredAgentTarget
                 {
@@ -4969,14 +5050,17 @@ internal static class Program
                     Port = ((IPEndPoint)listener.LocalEndpoint).Port
                 })
                 .ToArray();
-            Task[] servers = listeners.Select((listener, index) =>
+            servers = listeners.Select((listener, index) =>
                 Task.Run(async () =>
                 {
                     using TcpClient client =
-                        await listener.AcceptTcpClientAsync();
+                        await listener.AcceptTcpClientAsync(
+                            timeout.Token);
                     await using NetworkStream stream =
                         client.GetStream();
-                    await ReadHttpRequestAsync(stream);
+                    await ReadHttpRequestAsync(
+                        stream,
+                        timeout.Token);
                     int current = Interlocked.Increment(ref active);
                     int observed = Volatile.Read(ref maximum);
                     while (current > observed)
@@ -4989,10 +5073,11 @@ internal static class Program
                     }
                     try
                     {
-                        await Task.Delay(50);
+                        await Task.Delay(50, timeout.Token);
                         await WriteJsonResponseAsync(
                             stream,
-                            targets[index].DeviceId);
+                            targets[index].DeviceId,
+                            timeout.Token);
                     }
                     finally
                     {
@@ -5006,10 +5091,10 @@ internal static class Program
                         mdnsTimeoutMs: 0,
                         registeredProbeTimeoutMs: 2_000,
                         onDiscovered: null,
-                        CancellationToken.None,
+                        timeout.Token,
                         LoopbackEnvironment());
             await Task.WhenAll(servers)
-                .WaitAsync(TimeSpan.FromSeconds(5));
+                .WaitAsync(timeout.Token);
             Require(found.Count == 16 &&
                     maximum > 1 &&
                     maximum <= 8,
@@ -5017,16 +5102,69 @@ internal static class Program
         }
         finally
         {
+            timeout.Cancel();
             foreach (TcpListener listener in listeners)
                 listener.Stop();
+            await DrainExpectedCancellationAsync(servers);
         }
     }
 
-    private static Task RealMdnsIntegrationProbeAsync() =>
-        AgentMdnsDiscovery.DiscoverAutomaticallyAsync(
-            Array.Empty<RegisteredAgentTarget>(),
-            mdnsTimeoutMs: 500,
-            registeredProbeTimeoutMs: 500);
+    private static async Task RealMdnsIntegrationProbeAsync()
+    {
+        AgentMdnsObservation? observed = null;
+        var environment = new AgentDiscoveryEnvironment(
+            AgentDiscoveryEnvironment.Default.HttpHandlerFactory,
+            AgentDiscoveryEnvironment.Default.MdnsResolver,
+            AgentDiscoveryEnvironment.Default.AdapterSnapshot,
+            mdnsObserver: observation => observed = observation);
+        using var timeout =
+            new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        try
+        {
+            IReadOnlyList<QuestAgentInfo> found =
+                await AgentMdnsDiscovery
+                    .DiscoverAutomaticallyWithEnvironmentAsync(
+                        Array.Empty<RegisteredAgentTarget>(),
+                        mdnsTimeoutMs: 3_000,
+                        registeredProbeTimeoutMs: 1_000,
+                        onDiscovered: null,
+                        timeout.Token,
+                        environment);
+            AgentMdnsObservation result = observed ??
+                throw new InvalidOperationException(
+                    "mDNS resolver 관찰 결과가 생성되지 않았습니다.");
+            string state = result.Failure != null
+                ? "FAILURE:" + result.Failure
+                : result.Cancelled
+                    ? "CANCELLED"
+                    : result.EndpointCount == 0
+                        ? "RESOLVED_NO_TARGET"
+                        : found.Count == 0
+                            ? "TARGETS_RESOLVED_AGENT_HTTP_FAILED"
+                            : "DISCOVERED";
+            Console.WriteLine(
+                $"MDNS_RESULT state={state} " +
+                $"endpoints={result.EndpointCount} " +
+                $"agents={found.Count} " +
+                $"elapsedMs={result.ElapsedMilliseconds}");
+            Require(result.Failure == null && !result.Cancelled,
+                $"mDNS resolver가 정상 종료하지 않았습니다: state={state}");
+            if (result.EndpointCount == 0)
+            {
+                Console.WriteLine(
+                    "MDNS_DISCOVERY discovered=false " +
+                    "reason=no_target");
+            }
+        }
+        catch (OperationCanceledException)
+            when (timeout.IsCancellationRequested)
+        {
+            Console.WriteLine(
+                "MDNS_RESULT state=TIMEOUT elapsedLimitMs=10000");
+            throw new TimeoutException(
+                "mDNS resolver가 10초 제한 안에 종료하지 않았습니다.");
+        }
+    }
 
     private static async Task ServeRealAgentAsync(
         TcpListener listener,
@@ -5051,27 +5189,58 @@ internal static class Program
     {
         Interlocked.Increment(ref _realTcpListenerCreations);
         var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return listener;
+        try
+        {
+            listener.Start();
+            return listener;
+        }
+        catch
+        {
+            listener.Stop();
+            throw;
+        }
     }
 
     private static async Task<string?> DelayedRealResponseAsync(
         int index,
         int deviceCount,
-        string registeredDeviceId)
+        string registeredDeviceId,
+        CancellationToken cancellationToken)
     {
         if (index < deviceCount - 1)
         {
-            await Task.Delay(3_000);
+            await Task.Delay(3_000, cancellationToken);
             return null;
         }
         if (index == deviceCount - 1)
         {
-            await Task.Delay(900);
+            await Task.Delay(900, cancellationToken);
             return "A000000000000251";
         }
 
         return registeredDeviceId;
+    }
+
+    private static async Task DrainExpectedCancellationAsync(
+        params Task[] tasks)
+    {
+        if (tasks.Length == 0)
+            return;
+
+        try
+        {
+            await Task.WhenAll(tasks)
+                .WaitAsync(TimeSpan.FromSeconds(2));
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (TimeoutException ex)
+        {
+            throw new InvalidOperationException(
+                "실통신 server task 정리 제한을 초과했습니다.",
+                ex);
+        }
     }
 
     private static async Task<string> ReadHttpRequestAsync(

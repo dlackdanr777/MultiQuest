@@ -12,6 +12,12 @@ internal readonly record struct AgentMdnsEndpoint(
     string Host,
     int Port);
 
+internal readonly record struct AgentMdnsObservation(
+    bool Cancelled,
+    int EndpointCount,
+    long ElapsedMilliseconds,
+    string? Failure);
+
 internal sealed class AgentDiscoveryEnvironment
 {
     private const string Service = "_multiquest-agent._tcp.local.";
@@ -30,7 +36,8 @@ internal sealed class AgentDiscoveryEnvironment
         Func<TimeSpan, CancellationToken,
             Task<IReadOnlyList<AgentMdnsEndpoint>>> mdnsResolver,
         Func<IReadOnlyList<AgentNetworkAdapterSnapshot>> adapterSnapshot,
-        IReadOnlyList<RegisteredAgentTarget>? initialManualTargets = null)
+        IReadOnlyList<RegisteredAgentTarget>? initialManualTargets = null,
+        Action<AgentMdnsObservation>? mdnsObserver = null)
     {
         ArgumentNullException.ThrowIfNull(httpHandlerFactory);
         ArgumentNullException.ThrowIfNull(mdnsResolver);
@@ -51,6 +58,7 @@ internal sealed class AgentDiscoveryEnvironment
             return adapterSnapshot();
         };
         InitialManualTargets = initialManualTargets;
+        MdnsObserver = mdnsObserver;
     }
 
     internal Func<int?, HttpMessageHandler> HttpHandlerFactory { get; }
@@ -60,6 +68,7 @@ internal sealed class AgentDiscoveryEnvironment
         AdapterSnapshot { get; }
     internal IReadOnlyList<RegisteredAgentTarget>?
         InitialManualTargets { get; }
+    internal Action<AgentMdnsObservation>? MdnsObserver { get; }
     internal int HttpHandlerCreations =>
         Volatile.Read(ref _httpHandlerCreations);
     internal int MdnsResolverCalls =>
