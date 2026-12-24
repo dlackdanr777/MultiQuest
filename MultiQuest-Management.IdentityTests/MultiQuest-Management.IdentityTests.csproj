@@ -7,6 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\MultiQuest-EmulatorTools\CaptureProbe.cs" Link="CaptureProbe.cs" />
     <ProjectReference Include="..\MultiQuest-Management\MultiQuest-Management.csproj" />
   </ItemGroup>
 </Project>

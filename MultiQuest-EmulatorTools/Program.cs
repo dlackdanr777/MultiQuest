@@ -485,6 +485,33 @@ static async Task<int> RunIntegrationAsync(string[] args)
             instance.DeviceId = target.DeviceId;
         }
     }
+    if (HasOption(args, "--capture-stress"))
+    {
+        if (state.Instances.Count != 2 || !HasOption(args, "--existing-manifest") ||
+            state.Instances.Select(i => i.DeviceId).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 2)
+            throw new InvalidOperationException("Two owned, distinct manifest targets required.");
+        for (int i = 0; i < 30; i++)
+        {
+            int index = i < 20 ? i / 10 : i % 2;
+            var peer = state.Instances[1 - index];
+            var baseline = await ReadCaptureStatusAsync(peer, CancellationToken.None);
+            if (baseline?.StreamGeneration == null ||
+                !await VerifyCaptureCycleAsync(state.Instances[index], report, i + 1, CancellationToken.None))
+            {
+                if (baseline?.StreamGeneration == null)
+                    AddScenario(report, peer.AvdName, "FAIL", "Peer baseline unavailable");
+                break;
+            }
+            var after = await ReadCaptureStatusAsync(peer, CancellationToken.None);
+            Console.WriteLine($"peer={peer.DeviceId} generation={baseline.StreamGeneration}->{after?.StreamGeneration}");
+            if (after?.StreamGeneration != baseline.StreamGeneration)
+            {
+                AddScenario(report, peer.AvdName, "FAIL", "Peer generation changed or unavailable");
+                break;
+            }
+        }
+        return WriteAndReturn(report, output, stopwatch);
+    }
     bool ok = await VerifyProductConnectionsAsync(
         state,
         report,
@@ -1999,153 +2026,10 @@ static async Task VerifyRtspAsync(
     EmulatorTestReport report,
     CancellationToken cancellationToken)
 {
-    QuestAgentInfo? before =
-        await AgentApi.GetStatusAsync(
-            "127.0.0.1",
-            instance.HttpHostPort,
-            cancellationToken);
-    AgentCommandReply restart =
-        await AgentApi.RestartCaptureDetailedAsync(
-            "127.0.0.1",
-            instance.HttpHostPort,
-            cancellationToken,
-            instance.DeviceId);
-    AddScenario(
-        report,
-        $"{instance.AvdName} 미러링 재시작 명령",
-        restart.IsAcceptedSuccess ? "PASS" : "FAIL",
-        restart.Message);
-    if (!restart.IsAcceptedSuccess)
-        return;
-
-    QuestAgentInfo? running =
-        await WaitForRunningCaptureAsync(
-            instance,
-            TimeSpan.FromMinutes(1),
-            cancellationToken);
-    bool started =
-        running != null &&
-        string.Equals(
-            running.StreamState,
-            "RUNNING",
-            StringComparison.OrdinalIgnoreCase) &&
-        !string.IsNullOrWhiteSpace(running.RtspUrl);
-    AddScenario(
-        report,
-        $"{instance.AvdName} MediaProjection 시작",
-        started ? "PASS" : "FAIL",
-        started
-            ? $"state={running!.StreamState}, generation={running.StreamGeneration}, frames={running.EncodedFrameCount}"
-            : $"state={running?.StreamState ?? "Unknown"}, generation={running?.StreamGeneration?.ToString() ?? "-"}");
-    if (!started)
-        return;
-    QuestAgentInfo runningCapture = running!;
-
-    bool generationRestarted =
-        before?.StreamGeneration.HasValue == true &&
-        runningCapture.StreamGeneration.HasValue &&
-        runningCapture.StreamGeneration.Value ==
-            before.StreamGeneration.Value + 1;
-    AddScenario(
-        report,
-        $"{instance.AvdName} 미러링 중지/재시작",
-        generationRestarted ? "PASS" : "FAIL",
-        $"generation={before?.StreamGeneration?.ToString() ?? "-"}->{runningCapture.StreamGeneration?.ToString() ?? "-"}");
-    if (!generationRestarted)
-        return;
-
-    (
-        int rtspPacketBytes,
-        QuestAgentInfo? advanced
-    ) =
-        await ReadRtspH264PacketAsync(
-            instance,
-            runningCapture.EncodedFrameCount ?? 0,
-            TimeSpan.FromSeconds(20),
-            cancellationToken);
-    bool framesAdvanced =
-        advanced?.EncodedFrameCount >
-            (runningCapture.EncodedFrameCount ?? 0);
-    AddScenario(
-        report,
-        $"{instance.AvdName} MediaCodec 프레임 증가",
-        framesAdvanced ? "PASS" : "FAIL",
-        $"frames={runningCapture.EncodedFrameCount}->{advanced?.EncodedFrameCount}, ageMs={advanced?.FrameAgeMs}");
-    if (!framesAdvanced)
-        return;
-
-    AddScenario(
-        report,
-        $"{instance.AvdName} RTSP H264 데이터",
-        rtspPacketBytes > 0 ? "PASS" : "FAIL",
-        rtspPacketBytes > 0
-            ? $"RTP packet={rtspPacketBytes} bytes, port={instance.RtspHostPort}"
-            : "RTSP PLAY 이후 H264 RTP 패킷을 수신하지 못했습니다.");
-    if (rtspPacketBytes > 0)
-        instance.RtspConnected = true;
-    else
-        return;
-
-    AddScenario(
-        report,
-        $"{instance.AvdName} E 실제 APK RTSP",
-        "PASS",
-        $"frame={runningCapture.EncodedFrameCount}->{advanced?.EncodedFrameCount}, rtspPacketBytes={rtspPacketBytes}");
-
-    long? previousGeneration = runningCapture.StreamGeneration;
-    for (int cycle = 2; cycle <= 5; cycle++)
+    for (int cycle = 1; cycle <= 5; cycle++)
     {
-        AgentCommandReply cycleRestart =
-            await AgentApi.RestartCaptureDetailedAsync(
-                "127.0.0.1",
-                instance.HttpHostPort,
-                cancellationToken,
-                instance.DeviceId);
-        if (!cycleRestart.IsAcceptedSuccess)
-        {
-            AddScenario(
-                report,
-                $"{instance.AvdName} 미러링 5회 재시작",
-                "FAIL",
-                $"cycle={cycle}, command={cycleRestart.Message}");
+        if (!await VerifyCaptureCycleAsync(instance, report, cycle, cancellationToken))
             return;
-        }
-        await Task.Delay(
-            2_000,
-            cancellationToken);
-
-        QuestAgentInfo? cycleStatus =
-            await WaitForRunningCaptureAsync(
-                instance,
-                TimeSpan.FromMinutes(1),
-                cancellationToken);
-        (
-            int cycleRtspPacketBytes,
-            QuestAgentInfo? cycleFrame
-        ) =
-            cycleStatus == null
-                ? (0, null)
-                : await ReadRtspH264PacketAsync(
-                    instance,
-                    cycleStatus.EncodedFrameCount ?? 0,
-                    TimeSpan.FromSeconds(20),
-                    cancellationToken);
-        if (cycleStatus == null ||
-            cycleStatus.StreamGeneration != previousGeneration + 1 ||
-            cycleFrame == null ||
-            cycleFrame.StreamGeneration != cycleStatus.StreamGeneration ||
-            cycleRtspPacketBytes <= 0)
-        {
-            AddScenario(
-                report,
-                $"{instance.AvdName} 미러링 5회 재시작",
-                "FAIL",
-                $"cycle={cycle}, state={cycleStatus?.StreamState ?? "Unknown"}, " +
-                $"generation={previousGeneration}->{cycleStatus?.StreamGeneration}->{cycleFrame?.StreamGeneration}, " +
-                $"ready={cycleStatus != null}, frameAdvanced={cycleFrame != null}, packetBytes={cycleRtspPacketBytes}");
-            return;
-        }
-        previousGeneration = cycleStatus.StreamGeneration;
     }
 
     AddScenario(
@@ -2153,6 +2037,83 @@ static async Task VerifyRtspAsync(
         $"{instance.AvdName} 미러링 5회 재시작",
         "PASS",
         "Agent MediaProjection과 인코딩 프레임을 5회 재시작 확인했습니다.");
+}
+
+static async Task<QuestAgentInfo?> ReadCaptureStatusAsync(EmulatorInstanceState instance, CancellationToken token)
+{
+    var result = await AgentApi.GetStatusDetailedAsync("127.0.0.1", instance.HttpHostPort,
+        expectedDeviceId: instance.DeviceId, cancellationToken: token);
+    if (!result.IsSuccess)
+        Console.WriteLine($"{DateTime.UtcNow:O} {instance.AvdName} status={result.FailureKind}");
+    return result.IsSuccess ? result.Status : null;
+}
+
+static async Task<bool> VerifyCaptureCycleAsync(
+    EmulatorInstanceState instance, EmulatorTestReport report, int cycle, CancellationToken token)
+{
+    string name = $"{instance.AvdName} capture {cycle}";
+    string evidence = $"device={instance.DeviceId}";
+    bool Fail(string reason)
+    {
+        AddScenario(report, name, "FAIL", $"{reason} {evidence}");
+        return false;
+    }
+    var before = await ReadCaptureStatusAsync(instance, token);
+    if (before == null) return Fail("HTTP_UNAVAILABLE");
+    if (before.StreamGeneration is not long previous || previous < 0)
+        return Fail("MISSING_GENERATION");
+    if (ConnectionDiagnosticPolicy.IsManualStop(before)) return Fail("MANUAL_STOP");
+    long expected = checked(previous + 1);
+    var timer = Stopwatch.StartNew();
+    var reply = await AgentApi.RestartCaptureDetailedAsync("127.0.0.1", instance.HttpHostPort,
+        token, instance.DeviceId, captureIntentContext: CaptureIntentCommandContext.Create(before.AutoCapturePause, true));
+    evidence += $" acceptedUtc={DateTime.UtcNow:O} previous={previous} expected={expected} op={reply.OperationId}";
+    if (!reply.IsAcceptedSuccess || string.IsNullOrWhiteSpace(reply.OperationId))
+        return Fail($"COMMAND_REJECTED {reply.StatusCode} {reply.Error} {reply.Message}");
+
+    var op = await AgentApi.WaitForOperationAsync("127.0.0.1", instance.HttpHostPort,
+        reply.OperationId, TimeSpan.FromSeconds(60), token);
+    evidence += $" operation={op.State} message={op.Message}";
+    if (op.Failed && op.Message == "capture_first_frame_timeout")
+        return Fail("FIRST_FRAME_TIMEOUT");
+    if (!op.Completed || op.Failed || op.Cancelled || op.OperationId != reply.OperationId ||
+        op.Details.ValueKind != JsonValueKind.Object ||
+        !op.Details.TryGetProperty("firstFrame", out var first) || first.ValueKind != JsonValueKind.True ||
+        !op.Details.TryGetProperty("streamGeneration", out var gen) || gen.ValueKind != JsonValueKind.Number ||
+        !gen.TryGetInt64(out long actual) || actual != expected)
+        return Fail(op.Cancelled ? "CANCELLED" : "OPERATION_NOT_CONFIRMED");
+
+    QuestAgentInfo? running;
+    do
+    {
+        running = await ReadCaptureStatusAsync(instance, token);
+        if (running != null && ConnectionDiagnosticPolicy.IsManualStop(running)) return Fail("MANUAL_STOP");
+        if (running?.StreamGeneration > expected)
+            return Fail($"STALE_GENERATION actual={running.StreamGeneration}");
+        if (running?.StreamGeneration == expected && running.EncodedFrameCount > 0 &&
+            MirroringReadinessPolicy.IsCaptureHealthy(running)) break;
+        if (timer.Elapsed >= TimeSpan.FromSeconds(60))
+            return Fail(running == null ? "HTTP_UNAVAILABLE" :
+                $"CAPTURE_NOT_READY state={running.StreamState} generation={running.StreamGeneration}");
+        await Task.Delay(250, token);
+    } while (true);
+    if (!Uri.TryCreate(running.RtspUrl, UriKind.Absolute, out var url) || url.Scheme != "rtsp")
+        return Fail("INVALID_RTSP_URL");
+    if (!op.Details.TryGetProperty("rtspUrl", out var reportedUrl) ||
+        reportedUrl.ValueKind != JsonValueKind.String ||
+        !CaptureProbe.IsSession(url, reportedUrl.GetString(), expected, instance.RtspHostPort,
+            IntegrationTestRuntime.IsDiscoveryInjectionEnabled))
+        return Fail("RTSP_SESSION_MISMATCH");
+    evidence += $" runningMs={timer.ElapsedMilliseconds}";
+    var (bytes, advanced) = await ReadRtspH264PacketAsync(
+        instance, running, url.PathAndQuery, TimeSpan.FromSeconds(20), token);
+    evidence += $" frames={running.EncodedFrameCount}->{advanced?.EncodedFrameCount} generation={advanced?.StreamGeneration} videoBytes={bytes} totalMs={timer.ElapsedMilliseconds}";
+    if (bytes <= 0) return Fail("RTSP_NO_VIDEO");
+    if (!CaptureProbe.IsFrameAdvance(instance.DeviceId, expected, running, advanced))
+        return Fail("FRAME_OR_GENERATION_MISMATCH");
+    instance.RtspConnected = true;
+    AddScenario(report, name, "PASS", evidence);
+    return true;
 }
 
 static async Task<QuestAgentInfo?> WaitForRunningCaptureAsync(
@@ -2191,7 +2152,7 @@ static async Task<QuestAgentInfo?> WaitForRunningCaptureAsync(
 
 static async Task<QuestAgentInfo?> WaitForFrameAdvanceAsync(
     EmulatorInstanceState instance,
-    long baseline,
+    QuestAgentInfo baseline,
     TimeSpan timeout,
     CancellationToken cancellationToken)
 {
@@ -2199,12 +2160,10 @@ static async Task<QuestAgentInfo?> WaitForFrameAdvanceAsync(
     while (stopwatch.Elapsed < timeout)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        QuestAgentInfo? status =
-            await AgentApi.GetStatusAsync(
-                "127.0.0.1",
-                instance.HttpHostPort,
-                cancellationToken);
-        if (status?.EncodedFrameCount > baseline)
+        var status = await ReadCaptureStatusAsync(instance, cancellationToken);
+        if (status?.StreamGeneration > baseline.StreamGeneration ||
+            (status?.StreamGeneration == baseline.StreamGeneration &&
+             status?.EncodedFrameCount > baseline.EncodedFrameCount))
             return status;
         await Task.Delay(
             500,
@@ -2217,7 +2176,8 @@ static async Task<(
     int PacketBytes,
     QuestAgentInfo? Advanced)> ReadRtspH264PacketAsync(
     EmulatorInstanceState instance,
-    long frameBaseline,
+    QuestAgentInfo frameBaseline,
+    string path,
     TimeSpan timeout,
     CancellationToken cancellationToken)
 {
@@ -2234,7 +2194,7 @@ static async Task<(
             timeoutCancellation.Token);
         NetworkStream stream = tcp.GetStream();
         string uri =
-            $"rtsp://127.0.0.1:{instance.RtspHostPort}/stream";
+            $"rtsp://127.0.0.1:{instance.RtspHostPort}{path}";
         string session =
             await SendRtspSequenceAsync(
                 stream,
@@ -2250,42 +2210,19 @@ static async Task<(
             stream,
             timeoutCancellation.Token);
 
-        int marker =
-            await ReadNetworkByteAsync(
-                stream,
-                timeoutCancellation.Token);
-        if (marker != 0x24)
-            return (0, null);
-        int channel =
-            await ReadNetworkByteAsync(
-                stream,
-                timeoutCancellation.Token);
-        int lengthHigh =
-            await ReadNetworkByteAsync(
-                stream,
-                timeoutCancellation.Token);
-        int lengthLow =
-            await ReadNetworkByteAsync(
-                stream,
-                timeoutCancellation.Token);
-        if (channel < 0 ||
-            lengthHigh < 0 ||
-            lengthLow < 0)
-            return (0, null);
-        int length =
-            (lengthHigh << 8) | lengthLow;
-        int read = 0;
-        var payload = new byte[length];
-        while (read < length)
+        var header = new byte[4];
+        int length;
+        while (true)
         {
-            int count =
-                await stream.ReadAsync(
-                    payload.AsMemory(read),
-                    timeoutCancellation.Token);
-            if (count <= 0)
-                return (0, null);
-            read += count;
+            await stream.ReadExactlyAsync(header, timeoutCancellation.Token);
+            if (header[0] != '$') return (0, null);
+            length = (header[2] << 8) | header[3];
+            var payload = new byte[length];
+            await stream.ReadExactlyAsync(payload, timeoutCancellation.Token);
+            if (header[1] == 0 && CaptureProbe.IsVideo(payload))
+                break;
         }
+        Console.WriteLine($"{DateTime.UtcNow:O} {instance.AvdName} video generation={frameBaseline.StreamGeneration} bytes={length}");
         QuestAgentInfo? advanced =
             await WaitForFrameAdvanceAsync(
             instance,
@@ -2294,15 +2231,16 @@ static async Task<(
                 TimeSpan.FromMilliseconds(
                     1),
             timeoutCancellation.Token);
-        return (read, advanced);
+        return (length, advanced);
     }
     catch (OperationCanceledException)
         when (!cancellationToken.IsCancellationRequested)
     {
         return (0, null);
     }
-    catch (SocketException)
+    catch (Exception ex) when (ex is IOException or SocketException or InvalidDataException)
     {
+        Console.WriteLine($"RTSP {instance.AvdName}: {ex.Message}");
         return (0, null);
     }
 }
@@ -2335,7 +2273,7 @@ static async Task<string> SendRtspSequenceAsync(
             @"(?im)^Session:\s*([^;\r\n]+)");
     return session.Success
         ? session.Groups[1].Value.Trim()
-        : string.Empty;
+        : throw new InvalidDataException("Missing RTSP session");
 }
 
 static async Task<string> ReadRtspResponseAsync(
@@ -2374,7 +2312,10 @@ static async Task<string> ReadRtspResponseAsync(
                 cancellationToken) < 0)
             break;
     }
-    return builder.ToString();
+    string headers = builder.ToString();
+    if (!headers.StartsWith("RTSP/1.0 200 ", StringComparison.Ordinal))
+        throw new InvalidDataException("RTSP response not successful");
+    return headers;
 }
 
 static async Task<string> ReadAsciiLineAsync(

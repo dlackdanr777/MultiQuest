@@ -922,6 +922,7 @@ namespace MultiQuest_Management
             {
                 CapturedAtUtc = snapshotNow,
                 ManagerPid = Environment.ProcessId,
+                IsolationSeconds = _receiveTestClock.Elapsed.TotalSeconds,
                 Mode =
                     IntegrationTestRuntime.VideoMode,
                 ProductTileStage =
@@ -998,7 +999,10 @@ namespace MultiQuest_Management
 
         private async Task RunReceiveIsolationStepAsync()
         {
-            int[] seconds = [60, 120, 270, 390, 510, 690, 750, 765, 795, 810, 900];
+            bool longRun = IntegrationTestRuntime.LongReceiveIsolation;
+            int[] seconds = longRun
+                ? [900, 2400, 5400, 9000, 9180, 9360, 9540]
+                : [60, 120, 270, 390, 510, 690, 750, 765, 795, 810, 900];
             if (_integrationActionStep >= seconds.Length)
                 return;
             var targets = IntegrationTestRuntime.LoadInjectedTargets();
@@ -1016,12 +1020,12 @@ namespace MultiQuest_Management
             int step = _integrationActionStep++;
             Device? target = Devices.SingleOrDefault(d => d.AgentDeviceId == targets[1].DeviceId);
             Console.Error.WriteLine($"{DateTime.UtcNow:O} isolation step={step} target={targets[1].DeviceId}");
-            if (step is 0 or 2 or 4)
+            if (step is 0 or 2 || (!longRun && step == 4))
             {
                 PauseDeviceRtspReceive(target ?? throw new InvalidOperationException("Missing pause target."));
                 return;
             }
-            if (step is 6 or 8)
+            if (!longRun && step is 6 or 8)
             {
                 Devices.Remove(target ?? throw new InvalidOperationException("Missing removal target."));
                 return;

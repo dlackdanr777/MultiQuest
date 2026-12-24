@@ -7,6 +7,7 @@ using System.IO;
 using System.Text;
 using System.Collections.Concurrent;
 using MultiQuest_Management;
+using MultiQuest.EmulatorTools;
 
 internal static class Program
 {
@@ -25,6 +26,9 @@ internal static class Program
         ("MQ03F RTSP client0 복귀 정책", MissingRtspClientRecoveryPolicy),
         ("MQ06C 삭제 뒤 지연 검색과 같은 IP 격리", RemovedReceiverRejectsDelayedSearch),
         ("MQ06C 동일 ID의 서로 다른 포트 충돌 보존", DiscoveryRetainsConflictingPorts),
+        ("MQ06C RTP 설정 전용 패킷 차단", CapturePayload),
+        ("MQ06C 원본 및 포워딩 RTSP 세션 대조", CaptureSessionUrl),
+        ("MQ06C 후속 세대 및 타 기기 프레임 차단", CaptureFrameIdentity),
         ("MQ06C 수신 정지 중 자동 검색·충돌·STOP 보호", PausedReceiverRequiresValidatedSearch),
         ("MQ06C 이전 타일 이벤트와 최신 영상 보호", LatePlayerEventsAndRecentVideo),
         ("MQ06C 짧은 복귀와 endpoint 전환 재시작 예산", RestartWindowSurvivesBriefRecovery),
@@ -793,6 +797,57 @@ internal static class Program
         Require(guard.CanDiscover(b.AgentDeviceId, 14, true, false) &&
             guard.AcceptIdentity(b.AgentDeviceId, b.AgentDeviceId, 14, true) &&
             !guard.IsBlocked(b.AgentDeviceId), "새 수동 검색으로 복귀하지 못했습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task CaptureSessionUrl()
+    {
+        const string source = "rtsp://10.0.2.16:8554/live/5";
+        var forwarded = new Uri("rtsp://127.0.0.1:20001/live/5");
+        Require(CaptureProbe.IsSession(new Uri(source), source, 5, 20001, false) &&
+            CaptureProbe.IsSession(forwarded, source, 5, 20001, true) &&
+            !CaptureProbe.IsSession(forwarded, source, 6, 20001, true) &&
+            !CaptureProbe.IsSession(forwarded, source, 5, 20002, true) &&
+            !CaptureProbe.IsSession(forwarded, source, 5, 20001, false),
+            "원본 또는 포워딩 주소의 세션 격리 실패");
+        return Task.CompletedTask;
+    }
+
+    private static Task CapturePayload()
+    {
+        byte[] packet = new byte[18];
+        packet[0] = 128;
+        packet[1] = 224;
+        foreach (byte nal in new byte[] { 6, 7, 8, 9, 24, 28 })
+        {
+            packet[12] = nal;
+            Require(!CaptureProbe.IsVideo(packet), "비영상 또는 불완전한 조각이 영상으로 판정됐습니다.");
+        }
+        packet[13] = 0x85;
+        Require(CaptureProbe.IsVideo(packet), "FU-A IDR 시작이 거부됐습니다.");
+        packet[13] = 0x87;
+        Require(!CaptureProbe.IsVideo(packet), "분할 SPS가 통과했습니다.");
+        packet[12] = 0x65;
+        Require(CaptureProbe.IsVideo(packet) && !CaptureProbe.IsVideo(packet.AsSpan(0, 13)),
+            "단일 IDR 크기 검증에 실패했습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task CaptureFrameIdentity()
+    {
+        const string id = "A000000000000001";
+        QuestAgentInfo Sample(long? generation, long frames, string device = id) => new()
+        {
+            DeviceId = device, StreamGeneration = generation, EncodedFrameCount = frames,
+            StreamState = "RUNNING", RtspUrl = "rtsp://127.0.0.1:8554/live/5"
+        };
+        var first = Sample(5, 1);
+        Require(CaptureProbe.IsFrameAdvance(id, 5, first, Sample(5, 2)) &&
+            !CaptureProbe.IsFrameAdvance(id, 5, first, Sample(6, 2)) &&
+            !CaptureProbe.IsFrameAdvance(id, 5, first, Sample(null, 2)) &&
+            !CaptureProbe.IsFrameAdvance(id, 5, first, Sample(5, 2, "B000000000000002")) &&
+            !CaptureProbe.IsFrameAdvance(id, 5, first, Sample(5, 1)),
+            "generation, DeviceId 또는 영상 프레임 증가 판정이 잘못됐습니다.");
         return Task.CompletedTask;
     }
 
