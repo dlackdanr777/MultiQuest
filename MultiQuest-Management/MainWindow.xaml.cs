@@ -20,6 +20,7 @@ using System.Text.Json.Serialization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Shell;
 using System.Windows.Threading;
 using LibVLCSharp.Shared;
@@ -45,6 +46,8 @@ namespace MultiQuest_Management
         private int _integrationActionStep;
         private bool _integrationActionRunning;
         private bool _integrationSnapshotRunning;
+        private bool _integrationDiagnosticScreenshotPending;
+        private bool _integrationDiagnosticScreenshotSaved;
         private DateTime _lastIntegrationActionUtc;
         private readonly Dictionary<
             string,
@@ -9623,23 +9626,135 @@ namespace MultiQuest_Management
 
         private void ApplyIntegrationDiagnosticOverlay()
         {
+            ConnectionDiagnosticSnapshot[] samples =
+            [
+                LayoutDiagnostic("화면 연결 복구 중", "↻", ConnectionDiagnosticSeverity.Warning),
+                LayoutDiagnostic("신규 영상 미확인", "◔", ConnectionDiagnosticSeverity.Warning),
+                LayoutDiagnostic("화면 공유가 중지됨", "■", ConnectionDiagnosticSeverity.Critical),
+                LayoutDiagnostic("화면 공유 확인 필요", "◇", ConnectionDiagnosticSeverity.Warning),
+                LayoutDiagnostic("연결 끊김", "⌁", ConnectionDiagnosticSeverity.Critical),
+                LayoutDiagnostic("기기 등록 확인 필요", "⚠", ConnectionDiagnosticSeverity.Critical),
+                LayoutDiagnostic("기기 정보 확인 중", "…", ConnectionDiagnosticSeverity.Information),
+                LayoutDiagnostic("절전 추정", "◐", ConnectionDiagnosticSeverity.Information),
+                LayoutDiagnostic("화면 연결 준비 중", "◌", ConnectionDiagnosticSeverity.Information),
+                LayoutDiagnostic("화면 공유를 잠시 멈춤", "Ⅱ", ConnectionDiagnosticSeverity.Information),
+                LayoutDiagnostic("Agent에서 화면 공유 확인 필요", "◇", ConnectionDiagnosticSeverity.Warning)
+            ];
+            int sampleIndex = 0;
             foreach (Device device in Devices)
             {
                 device.ApplyConnectionDiagnostic(
-                    new ConnectionDiagnosticSnapshot
-                    {
-                        Code = "MQ-TEST-LAYOUT",
-                        Title = "레이아웃 진단 테스트",
-                        Guidance =
-                            "한글과 긴 문장을 포함한 제품 타일 진단 오버레이입니다. " +
-                            "영상 경로와 레이아웃 반복 전환을 검증합니다.",
-                        ActionText = "다시 연결",
-                        Icon = "!",
-                        Severity =
-                            ConnectionDiagnosticSeverity.Warning,
-                        IsVisible = true,
-                        CanRequestReconnect = true
-                    });
+                    samples[sampleIndex % samples.Length]);
+                sampleIndex++;
+            }
+
+            QueueIntegrationDiagnosticScreenshot();
+        }
+
+        private static ConnectionDiagnosticSnapshot LayoutDiagnostic(
+            string title,
+            string icon,
+            ConnectionDiagnosticSeverity severity) =>
+            new()
+            {
+                Code = "MQ-TEST-LAYOUT",
+                Title = title,
+                Guidance =
+                    "한글과 긴 문장을 포함한 제품 타일 진단 오버레이입니다. " +
+                    "영상 경로와 레이아웃 반복 전환을 검증합니다.",
+                ActionText = "다시 연결",
+                Icon = icon,
+                Severity = severity,
+                IsVisible = true,
+                IsRecovering = title.Contains("중", StringComparison.Ordinal),
+                CanRequestReconnect = true
+            };
+
+        private void QueueIntegrationDiagnosticScreenshot()
+        {
+            int expectedDeviceCount =
+                IntegrationTestRuntime.LoadInjectedTargets().Count;
+            if (!IntegrationTestRuntime.IsEnabled ||
+                Devices.Count == 0 ||
+                (expectedDeviceCount > 0 &&
+                    Devices.Count != expectedDeviceCount) ||
+                _integrationDiagnosticScreenshotPending ||
+                _integrationDiagnosticScreenshotSaved)
+            {
+                return;
+            }
+
+            _integrationDiagnosticScreenshotPending = true;
+            _ = Dispatcher.BeginInvoke(
+                DispatcherPriority.ApplicationIdle,
+                new Action(SaveIntegrationDiagnosticScreenshot));
+        }
+
+        private void SaveIntegrationDiagnosticScreenshot()
+        {
+            _integrationDiagnosticScreenshotPending = false;
+            if (_integrationDiagnosticScreenshotSaved)
+            {
+                return;
+            }
+
+            try
+            {
+                UpdateLayout();
+                DpiScale dpi = VisualTreeHelper.GetDpi(this);
+                int pixelWidth = (int)Math.Ceiling(ActualWidth * dpi.DpiScaleX);
+                int pixelHeight = (int)Math.Ceiling(ActualHeight * dpi.DpiScaleY);
+                if (pixelWidth <= 0 || pixelHeight <= 0)
+                {
+                    Console.Error.WriteLine(
+                        "Integration diagnostic screenshot skipped: window has no renderable area.");
+                    return;
+                }
+
+                var bitmap = new RenderTargetBitmap(
+                    pixelWidth,
+                    pixelHeight,
+                    96 * dpi.DpiScaleX,
+                    96 * dpi.DpiScaleY,
+                    PixelFormats.Pbgra32);
+                bitmap.Render(this);
+
+                string directory =
+                    Path.Combine(
+                        IntegrationTestRuntime.DataRoot,
+                        "Screenshots");
+                Directory.CreateDirectory(directory);
+                string path =
+                    Path.Combine(
+                        directory,
+                        "diagnostic-layout.png");
+                var encoder = new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                using var stream = File.Create(path);
+                encoder.Save(stream);
+                _integrationDiagnosticScreenshotSaved = true;
+                Console.Error.WriteLine(
+                    $"Integration diagnostic screenshot saved. pixels={pixelWidth}x{pixelHeight}");
+            }
+            catch (IOException ex)
+            {
+                Console.Error.WriteLine(
+                    $"Integration diagnostic screenshot failed: {ex.Message}");
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                Console.Error.WriteLine(
+                    $"Integration diagnostic screenshot failed: {ex.Message}");
+            }
+            catch (InvalidOperationException ex)
+            {
+                Console.Error.WriteLine(
+                    $"Integration diagnostic screenshot failed: {ex.Message}");
+            }
+            catch (ArgumentException ex)
+            {
+                Console.Error.WriteLine(
+                    $"Integration diagnostic screenshot failed: {ex.Message}");
             }
         }
 
@@ -12325,6 +12440,7 @@ namespace MultiQuest_Management
                     OnPropertyChanged(nameof(HasRtsp));
                     OnPropertyChanged(nameof(ShowSourceWarning));
                     OnPropertyChanged(nameof(ConnectionStatusText));
+                    OnPropertyChanged(nameof(StatusIndicatorColor));
                 }
             }
         }
@@ -12722,6 +12838,9 @@ namespace MultiQuest_Management
 
                 if (HasDiagnostic)
                     return DiagnosticColor;
+
+                if (ShowSourceWarning)
+                    return "#FFD166";
 
                 if (TryGetBatteryWarning(out _))
                     return "#FFD166";

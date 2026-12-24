@@ -23,6 +23,9 @@
   50분 실제 B 송출 중지 버튼과 80분 stale/fresh 시작은 별도 시험자가 수행합니다.
   예상 밖 STOP은 재개하지 말고 로그와 `Video/receive.jsonl`을 보존합니다.
   명령 추적은 시험 Manager의 표준 오류를 실행별로 리디렉션합니다.
+- `--mq-test-product-tile-stage Diagnostic`은 실제 진단 기호와 제목을 여러 타일에
+  순환 적용하고 첫 완전 렌더를 `<test-data-root>\Screenshots\diagnostic-layout.png`에
+  한 번 저장합니다. 제품 실행에는 이 시험 훅을 적용하지 않습니다.
 
 ### 실물 Quest 미착용 확인 (승인된 시험 기기만)
 
