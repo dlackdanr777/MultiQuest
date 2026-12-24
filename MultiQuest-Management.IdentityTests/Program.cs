@@ -99,7 +99,9 @@ internal static class Program
         ("LAN probe 실패 백오프", LanQualityProbeFailureBacksOff),
         ("LAN 제한 수동 STOP 해제", LanQualityManualStopCancelsControl),
         ("RUNNING 경합 수동 STOP 증거 우선", LanQualityManualStopEvidenceWinsDuringRunning),
-        ("LAN 기기별 제어 상태 격리", LanQualityTrackerIsDeviceBound)
+        ("LAN 기기별 제어 상태 격리", LanQualityTrackerIsDeviceBound),
+        // 테스트 매니페스트 설정은 프로세스 종료까지 유지되므로 마지막에 실행한다.
+        ("수동 검색 16대 응답 지연", ManualDiscoveryWithSlowTargets)
     ];
 
     private static async Task<int> Main()
@@ -4049,6 +4051,55 @@ internal static class Program
             delivered.Count == 1 &&
             delivered[0].DeviceId == deviceId,
             "등록 Agent가 전체 검색 종료 전에 전달되지 않았습니다.");
+    }
+
+    private static async Task ManualDiscoveryWithSlowTargets()
+    {
+        string directory = TempDirectory();
+        string manifest = Path.Combine(directory, "agents.json");
+        var listeners = new List<TcpListener>();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        try
+        {
+            for (int i = 0; i < 16; i++)
+            {
+                var listener = new TcpListener(IPAddress.Loopback, 0);
+                listeners.Add(listener);
+                listener.Start();
+            }
+            File.WriteAllText(manifest, JsonSerializer.Serialize(listeners.Select(listener => new
+            {
+                host = "127.0.0.1",
+                port = ((IPEndPoint)listener.LocalEndpoint).Port
+            })));
+            IntegrationTestRuntime.Configure(new[]
+            {
+                "--mq-test-mode", "--mq-test-data-root", directory, "--mq-test-manifest", manifest
+            });
+
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            var search = AgentMdnsDiscovery.DiscoverAsync(cancellationToken: deadline.Token);
+            using TcpClient client = await listeners[^1].AcceptTcpClientAsync(deadline.Token);
+            using NetworkStream stream = client.GetStream();
+            await stream.ReadAsync(new byte[4096], deadline.Token);
+            await Task.Delay(900, deadline.Token);
+            const string body = "{\"deviceId\":\"A000000000000001\"}";
+            await stream.WriteAsync(Encoding.ASCII.GetBytes(
+                $"HTTP/1.1 200 OK\r\nContent-Length: {body.Length}\r\n\r\n{body}"), deadline.Token);
+            var found = await search;
+            timer.Stop();
+            Console.WriteLine($"ManualDiscoveryMs={timer.ElapsedMilliseconds}");
+            Require(found.Count == 1 && found[0].DeviceId == "A000000000000001",
+                "뒤쪽의 지연 응답 Agent가 누락됐습니다.");
+            Require(timer.ElapsedMilliseconds < 4000, "16대 검색이 4초 이상 걸렸습니다.");
+        }
+        finally
+        {
+            foreach (TcpListener listener in listeners)
+                listener.Stop();
+            File.Delete(manifest);
+            Directory.Delete(directory);
+        }
     }
 
     private static async Task DiscoveryTimesOutOnStalledBody()

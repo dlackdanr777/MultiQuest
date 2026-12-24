@@ -11003,7 +11003,8 @@ namespace MultiQuest_Management
         private const string Service = "_multiquest-agent._tcp.local.";
         private const int FixedStatusPort = 18080;
         private const int AutomaticMaxConcurrentRequests = 8;
-        private const int ManualMaxConcurrentRequests = 8;
+        private const int ManualMaxConcurrentRequests = 16;
+        private const int ManualConnectTimeoutMs = 600;
 
         public static async Task<List<QuestAgentInfo>>
             DiscoverAutomaticallyAsync(
@@ -11117,7 +11118,8 @@ namespace MultiQuest_Management
                         ManualMaxConcurrentRequests,
                         "TestManifest",
                         metrics,
-                        cancellationToken);
+                        cancellationToken,
+                        connectTimeoutMs: ManualConnectTimeoutMs);
                 AddDiscovered(found, injected, null);
                 metrics.Log("test-manifest");
                 return Sort(found.Values);
@@ -11271,6 +11273,7 @@ namespace MultiQuest_Management
                 "DirectScan:18080",
                 metrics,
                 cancellationToken,
+                connectTimeoutMs: ManualConnectTimeoutMs,
                 reportProgress: reportProgress);
         }
 
@@ -11283,6 +11286,7 @@ namespace MultiQuest_Management
                 AgentDiscoveryMetrics metrics,
                 CancellationToken cancellationToken,
                 bool managerConnectionEvidence = false,
+                int? connectTimeoutMs = null,
                 Action<int>? reportProgress = null)
         {
             var distinctTargets = targets
@@ -11302,7 +11306,11 @@ namespace MultiQuest_Management
             if (distinctTargets.Length == 0)
                 return Array.Empty<QuestAgentInfo>();
 
-            using var http = new HttpClient
+            // 연결이 안 되는 주소만 일찍 넘기고, 연결된 Agent의 본문 응답 시간은 유지한다.
+            using var handler = new SocketsHttpHandler();
+            if (connectTimeoutMs.HasValue)
+                handler.ConnectTimeout = TimeSpan.FromMilliseconds(connectTimeoutMs.Value);
+            using var http = new HttpClient(handler, disposeHandler: false)
             {
                 Timeout = TimeSpan.FromMilliseconds(timeoutMs)
             };
