@@ -22,7 +22,6 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shell;
 using System.Windows.Threading;
-using Zeroconf;
 using LibVLCSharp.Shared;
 using Button = System.Windows.Controls.Button;
 using MessageBox = System.Windows.MessageBox;
@@ -11029,27 +11028,49 @@ namespace MultiQuest_Management
     // ====================== Agent mDNS Discovery ======================
     public static class AgentMdnsDiscovery
     {
-        private const string Service = "_multiquest-agent._tcp.local.";
         private const int FixedStatusPort = 18080;
         private const int AutomaticMaxConcurrentRequests = 8;
         private const int ManualMaxConcurrentRequests = 16;
         private const int ManualConnectTimeoutMs = 600;
 
-        public static async Task<List<QuestAgentInfo>>
+        public static Task<List<QuestAgentInfo>>
             DiscoverAutomaticallyAsync(
                 IReadOnlyList<RegisteredAgentTarget> registeredTargets,
                 int mdnsTimeoutMs = 3_000,
                 int registeredProbeTimeoutMs = 1_000,
                 Action<QuestAgentInfo>? onDiscovered = null,
                 CancellationToken cancellationToken = default)
+            => DiscoverAutomaticallyWithEnvironmentAsync(
+                registeredTargets,
+                mdnsTimeoutMs,
+                registeredProbeTimeoutMs,
+                onDiscovered,
+                cancellationToken,
+                AgentDiscoveryEnvironment.Default);
+
+        internal static async Task<List<QuestAgentInfo>>
+            DiscoverAutomaticallyWithEnvironmentAsync(
+                IReadOnlyList<RegisteredAgentTarget> registeredTargets,
+                int mdnsTimeoutMs,
+                int registeredProbeTimeoutMs,
+                Action<QuestAgentInfo>? onDiscovered,
+                CancellationToken cancellationToken,
+                AgentDiscoveryEnvironment environment)
         {
             var found = new Dictionary<string, QuestAgentInfo>(
                 StringComparer.OrdinalIgnoreCase);
             var metrics = new AgentDiscoveryMetrics();
             IReadOnlyList<RegisteredAgentTarget> injectedTargets =
-                IntegrationTestRuntime.LoadInjectedTargets();
+                ReferenceEquals(
+                    environment,
+                    AgentDiscoveryEnvironment.Default)
+                    ? IntegrationTestRuntime.LoadInjectedTargets()
+                    : Array.Empty<RegisteredAgentTarget>();
 
-            if (IntegrationTestRuntime.IsDiscoveryInjectionEnabled)
+            if (ReferenceEquals(
+                    environment,
+                    AgentDiscoveryEnvironment.Default) &&
+                IntegrationTestRuntime.IsDiscoveryInjectionEnabled)
             {
                 IReadOnlyList<QuestAgentInfo> injected =
                     await ProbeTargetsAsync(
@@ -11060,7 +11081,8 @@ namespace MultiQuest_Management
                         AutomaticMaxConcurrentRequests,
                         "TestManifest",
                         metrics,
-                        cancellationToken);
+                        cancellationToken,
+                        environment: environment);
                 AddDiscovered(found, injected, onDiscovered);
                 metrics.Log("test-manifest");
                 return Sort(found.Values);
@@ -11072,7 +11094,8 @@ namespace MultiQuest_Management
                     registeredProbeTimeoutMs,
                     AutomaticMaxConcurrentRequests,
                     metrics,
-                    cancellationToken);
+                    cancellationToken,
+                    environment);
             AddDiscovered(found, registered, onDiscovered);
 
             HashSet<string> knownHosts = found.Values
@@ -11085,7 +11108,8 @@ namespace MultiQuest_Management
                     knownHosts,
                     AutomaticMaxConcurrentRequests,
                     metrics,
-                    cancellationToken);
+                    cancellationToken,
+                    environment);
             AddDiscovered(found, mdns, onDiscovered);
 
             HashSet<string> foundIds = found.Values
@@ -11109,7 +11133,8 @@ namespace MultiQuest_Management
                         registeredProbeTimeoutMs,
                         AutomaticMaxConcurrentRequests,
                         metrics,
-                        cancellationToken);
+                        cancellationToken,
+                        environment);
                 AddDiscovered(found, retried, onDiscovered);
             }
 
@@ -11128,7 +11153,8 @@ namespace MultiQuest_Management
                 null,
                 null,
                 cancellationToken,
-                registeredTargets);
+                registeredTargets,
+                AgentDiscoveryEnvironment.Default);
 
         internal static async Task<List<QuestAgentInfo>> DiscoverWithProgressAsync(
             int mdnsTimeoutMs,
@@ -11136,15 +11162,26 @@ namespace MultiQuest_Management
             Action<int>? reportProgress,
             Action? reportRegisteredProbeStarted,
             CancellationToken cancellationToken,
-            IReadOnlyList<RegisteredAgentTarget>? registeredTargets = null)
+            IReadOnlyList<RegisteredAgentTarget>? registeredTargets = null,
+            AgentDiscoveryEnvironment? environment = null)
         {
+            environment ??= AgentDiscoveryEnvironment.Default;
             var found = new Dictionary<string, QuestAgentInfo>(
                 StringComparer.OrdinalIgnoreCase);
             var metrics = new AgentDiscoveryMetrics();
             IReadOnlyList<RegisteredAgentTarget> injectedTargets =
-                IntegrationTestRuntime.LoadInjectedTargets();
+                environment.InitialManualTargets ??
+                (ReferenceEquals(
+                    environment,
+                    AgentDiscoveryEnvironment.Default)
+                    ? IntegrationTestRuntime.LoadInjectedTargets()
+                    : Array.Empty<RegisteredAgentTarget>());
 
-            if (IntegrationTestRuntime.IsDiscoveryInjectionEnabled)
+            if (environment.InitialManualTargets != null ||
+                ReferenceEquals(
+                    environment,
+                    AgentDiscoveryEnvironment.Default) &&
+                IntegrationTestRuntime.IsDiscoveryInjectionEnabled)
             {
                 IReadOnlyList<QuestAgentInfo> injected =
                     await ProbeTargetsAsync(
@@ -11156,6 +11193,7 @@ namespace MultiQuest_Management
                         "TestManifest",
                         metrics,
                         cancellationToken,
+                        environment: environment,
                         connectTimeoutMs: ManualConnectTimeoutMs);
                 AddDiscovered(found, injected, null);
                 await AddMissingRegisteredAgentsAsync(
@@ -11164,7 +11202,8 @@ namespace MultiQuest_Management
                     reportRegisteredProbeStarted,
                     metrics,
                     cancellationToken,
-                    allowLoopback: true);
+                    allowLoopback: true,
+                    environment);
                 metrics.Log("test-manifest");
                 return Sort(found.Values);
             }
@@ -11176,7 +11215,8 @@ namespace MultiQuest_Management
                         StringComparer.OrdinalIgnoreCase),
                     ManualMaxConcurrentRequests,
                     metrics,
-                    cancellationToken);
+                    cancellationToken,
+                    environment);
             AddDiscovered(found, mdns, null);
 
             HashSet<string> foundHosts = found.Values
@@ -11189,7 +11229,8 @@ namespace MultiQuest_Management
                     foundHosts,
                     metrics,
                     reportProgress,
-                    cancellationToken);
+                    cancellationToken,
+                    environment);
             AddDiscovered(found, direct, null);
             await AddMissingRegisteredAgentsAsync(
                 found,
@@ -11197,7 +11238,8 @@ namespace MultiQuest_Management
                 reportRegisteredProbeStarted,
                 metrics,
                 cancellationToken,
-                allowLoopback: false);
+                allowLoopback: false,
+                environment);
 
             metrics.Log("manual");
             return Sort(found.Values);
@@ -11209,7 +11251,8 @@ namespace MultiQuest_Management
             Action? reportRegisteredProbeStarted,
             AgentDiscoveryMetrics metrics,
             CancellationToken cancellationToken,
-            bool allowLoopback)
+            bool allowLoopback,
+            AgentDiscoveryEnvironment environment)
         {
             HashSet<string> foundIds = found.Values
                 .Where(agent =>
@@ -11220,7 +11263,7 @@ namespace MultiQuest_Management
                 SelectMissingRegisteredTargets(
                     registeredTargets ?? Array.Empty<RegisteredAgentTarget>(),
                     foundIds,
-                    AgentNetworkCandidateBuilder.SnapshotActiveAdapters(),
+                    environment.AdapterSnapshot(),
                     allowLoopback);
             if (missingTargets.Length == 0)
                 return;
@@ -11230,7 +11273,8 @@ namespace MultiQuest_Management
                 await ProbeMissingRegisteredTargetsAsync(
                     missingTargets,
                     metrics,
-                    cancellationToken);
+                    cancellationToken,
+                    environment: environment);
             AddDiscovered(found, recovered, null);
         }
 
@@ -11270,7 +11314,8 @@ namespace MultiQuest_Management
                 AgentDiscoveryMetrics metrics,
                 CancellationToken cancellationToken,
                 Func<RegisteredAgentTarget, CancellationToken,
-                    Task<QuestAgentInfo?>>? probe = null)
+                    Task<QuestAgentInfo?>>? probe = null,
+                AgentDiscoveryEnvironment? environment = null)
         {
             if (targets.Count == 0)
                 return Array.Empty<QuestAgentInfo>();
@@ -11281,46 +11326,14 @@ namespace MultiQuest_Management
                 CancellationTokenSource.CreateLinkedTokenSource(
                     cancellationToken,
                     stageTimeout.Token);
-            try
+            long stageDeadline =
+                Stopwatch.GetTimestamp() +
+                Stopwatch.Frequency * 3 / 2;
+            Func<(string Host, int Port), CancellationToken,
+                Task<QuestAgentInfo?>>? endpointProbe = null;
+            if (probe != null)
             {
-                IReadOnlyList<QuestAgentInfo> responses;
-                if (probe == null)
-                {
-                    responses = await ProbeTargetsAsync(
-                        targets
-                            .Select(target => (target.Host, target.Port))
-                            .ToArray(),
-                        1_200,
-                        8,
-                        "ManualRegistered",
-                        metrics,
-                        linked.Token,
-                        connectTimeoutMs: 1_200);
-                }
-                else
-                {
-                    using var throttler = new SemaphoreSlim(8, 8);
-                    var results = new ConcurrentBag<QuestAgentInfo>();
-                    Task[] tasks = targets.Select(async target =>
-                    {
-                        await throttler.WaitAsync(linked.Token);
-                        try
-                        {
-                            QuestAgentInfo? response =
-                                await probe(target, linked.Token);
-                            if (response != null)
-                                results.Add(response);
-                        }
-                        finally
-                        {
-                            throttler.Release();
-                        }
-                    }).ToArray();
-                    await Task.WhenAll(tasks);
-                    responses = results.ToArray();
-                }
-
-                Dictionary<string, HashSet<string>> expectedIdsByEndpoint =
+                Dictionary<string, RegisteredAgentTarget> targetsByEndpoint =
                     targets
                         .GroupBy(
                             target =>
@@ -11328,27 +11341,60 @@ namespace MultiQuest_Management
                             StringComparer.OrdinalIgnoreCase)
                         .ToDictionary(
                             group => group.Key,
-                            group => group
-                                .Select(target => target.DeviceId.Trim())
-                                .ToHashSet(StringComparer.OrdinalIgnoreCase),
+                            group => group.First(),
                             StringComparer.OrdinalIgnoreCase);
-                return responses
-                    .Where(agent =>
-                        expectedIdsByEndpoint.TryGetValue(
-                            $"{agent.Host}:{agent.StatusPort}",
-                            out HashSet<string>? expectedIds) &&
-                        AgentIdentity.IsValidDeviceId(agent.DeviceId) &&
-                        expectedIds.Contains(agent.DeviceId.Trim()))
-                    .ToArray();
+                endpointProbe = (endpoint, token) =>
+                {
+                    RegisteredAgentTarget target =
+                        targetsByEndpoint[
+                            $"{endpoint.Host.Trim()}:{endpoint.Port}"];
+                    return probe(target, token);
+                };
             }
-            catch (OperationCanceledException)
-                when (stageTimeout.IsCancellationRequested &&
-                      !cancellationToken.IsCancellationRequested)
+
+            IReadOnlyList<QuestAgentInfo> responses =
+                await ProbeTargetsAsync(
+                    targets
+                        .Select(target => (target.Host, target.Port))
+                        .ToArray(),
+                    1_200,
+                    8,
+                    "ManualRegistered",
+                    metrics,
+                    linked.Token,
+                    connectTimeoutMs: 1_200,
+                    environment: environment,
+                    probe: endpointProbe,
+                    preserveCompletedOnCancellation: true,
+                    userCancellationToken: cancellationToken,
+                    resultDeadlineTimestamp: stageDeadline);
+            if (stageTimeout.IsCancellationRequested &&
+                !cancellationToken.IsCancellationRequested)
             {
                 Debug.WriteLine(
                     "[Discovery] Manual registered retry reached its deadline.");
-                return Array.Empty<QuestAgentInfo>();
             }
+
+            Dictionary<string, HashSet<string>> expectedIdsByEndpoint =
+                targets
+                    .GroupBy(
+                        target =>
+                            $"{target.Host.Trim()}:{target.Port}",
+                        StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(
+                        group => group.Key,
+                        group => group
+                            .Select(target => target.DeviceId.Trim())
+                            .ToHashSet(StringComparer.OrdinalIgnoreCase),
+                        StringComparer.OrdinalIgnoreCase);
+            return responses
+                .Where(agent =>
+                    expectedIdsByEndpoint.TryGetValue(
+                        $"{agent.Host}:{agent.StatusPort}",
+                        out HashSet<string>? expectedIds) &&
+                    AgentIdentity.IsValidDeviceId(agent.DeviceId) &&
+                    expectedIds.Contains(agent.DeviceId.Trim()))
+                .ToArray();
         }
 
         private static async Task<IReadOnlyList<QuestAgentInfo>>
@@ -11357,16 +11403,16 @@ namespace MultiQuest_Management
                 IReadOnlySet<string> skippedHosts,
                 int maxConcurrency,
                 AgentDiscoveryMetrics metrics,
-                CancellationToken cancellationToken)
+                CancellationToken cancellationToken,
+                AgentDiscoveryEnvironment environment)
         {
-            IReadOnlyList<IZeroconfHost> responses;
+            IReadOnlyList<AgentMdnsEndpoint> responses;
 
             try
             {
-                responses = await ZeroconfResolver.ResolveAsync(
-                    Service,
-                    scanTime: TimeSpan.FromMilliseconds(timeoutMs),
-                    cancellationToken: cancellationToken);
+                responses = await environment.MdnsResolver(
+                    TimeSpan.FromMilliseconds(timeoutMs),
+                    cancellationToken);
             }
             catch (OperationCanceledException)
                 when (cancellationToken.IsCancellationRequested)
@@ -11384,25 +11430,16 @@ namespace MultiQuest_Management
             cancellationToken.ThrowIfCancellationRequested();
 
             var targets = new List<(string Host, int Port)>();
-            foreach (IZeroconfHost response in responses)
+            foreach (AgentMdnsEndpoint endpoint in responses)
             {
-                var record = response.Services.Values
-                    .FirstOrDefault(service => service.Port > 0);
-                if (record == null)
-                    continue;
-
-                string? host = response.IPAddresses?
-                    .FirstOrDefault(ip =>
-                        IPAddress.TryParse(ip, out IPAddress? parsed) &&
-                        parsed != null &&
-                        parsed.AddressFamily == AddressFamily.InterNetwork);
-                if (string.IsNullOrWhiteSpace(host) ||
-                    skippedHosts.Contains(host))
+                if (string.IsNullOrWhiteSpace(endpoint.Host) ||
+                    endpoint.Port is <= 0 or > 65535 ||
+                    skippedHosts.Contains(endpoint.Host))
                 {
                     continue;
                 }
 
-                targets.Add((host, record.Port));
+                targets.Add((endpoint.Host, endpoint.Port));
             }
 
             return await ProbeTargetsAsync(
@@ -11411,7 +11448,8 @@ namespace MultiQuest_Management
                 maxConcurrency,
                 "mDNS",
                 metrics,
-                cancellationToken);
+                cancellationToken,
+                environment: environment);
         }
 
         private static async Task<IReadOnlyList<QuestAgentInfo>>
@@ -11420,7 +11458,8 @@ namespace MultiQuest_Management
                 int timeoutMs,
                 int maxConcurrency,
                 AgentDiscoveryMetrics metrics,
-                CancellationToken cancellationToken)
+                CancellationToken cancellationToken,
+                AgentDiscoveryEnvironment environment)
         {
             var endpoints = targets
                 .Where(target =>
@@ -11444,6 +11483,7 @@ namespace MultiQuest_Management
                 "Registered",
                 metrics,
                 cancellationToken,
+                environment: environment,
                 managerConnectionEvidence: true);
         }
 
@@ -11453,10 +11493,11 @@ namespace MultiQuest_Management
                 IReadOnlySet<string> skippedHosts,
                 AgentDiscoveryMetrics metrics,
                 Action<int>? reportProgress,
-                CancellationToken cancellationToken)
+                CancellationToken cancellationToken,
+                AgentDiscoveryEnvironment environment)
         {
             string[] targets = AgentNetworkCandidateBuilder.Build(
-                    AgentNetworkCandidateBuilder.SnapshotActiveAdapters())
+                        environment.AdapterSnapshot())
                 .Where(host => !skippedHosts.Contains(host))
                 .ToArray();
 
@@ -11472,6 +11513,7 @@ namespace MultiQuest_Management
                 "DirectScan:18080",
                 metrics,
                 cancellationToken,
+                environment: environment,
                 connectTimeoutMs: ManualConnectTimeoutMs,
                 reportProgress: reportProgress);
         }
@@ -11486,8 +11528,15 @@ namespace MultiQuest_Management
                 CancellationToken cancellationToken,
                 bool managerConnectionEvidence = false,
                 int? connectTimeoutMs = null,
-                Action<int>? reportProgress = null)
+                Action<int>? reportProgress = null,
+                AgentDiscoveryEnvironment? environment = null,
+                Func<(string Host, int Port), CancellationToken,
+                    Task<QuestAgentInfo?>>? probe = null,
+                bool preserveCompletedOnCancellation = false,
+                CancellationToken? userCancellationToken = null,
+                long? resultDeadlineTimestamp = null)
         {
+            environment ??= AgentDiscoveryEnvironment.Default;
             var distinctTargets = targets
                 .Where(target =>
                     !string.IsNullOrWhiteSpace(target.Host) &&
@@ -11505,20 +11554,22 @@ namespace MultiQuest_Management
             if (distinctTargets.Length == 0)
                 return Array.Empty<QuestAgentInfo>();
 
-            // 연결이 안 되는 주소만 일찍 넘기고, 연결된 Agent의 본문 응답 시간은 유지한다.
-            using var handler = new SocketsHttpHandler();
-            if (connectTimeoutMs.HasValue)
-                handler.ConnectTimeout = TimeSpan.FromMilliseconds(connectTimeoutMs.Value);
-            using var http = new HttpClient(handler, disposeHandler: false)
-            {
-                Timeout = TimeSpan.FromMilliseconds(timeoutMs)
-            };
+            using HttpMessageHandler? handler = probe == null
+                ? environment.HttpHandlerFactory(connectTimeoutMs)
+                : null;
+            using HttpClient? http = handler == null
+                ? null
+                : new HttpClient(handler, disposeHandler: false)
+                {
+                    Timeout = TimeSpan.FromMilliseconds(timeoutMs)
+                };
             using var throttler = new SemaphoreSlim(
                 Math.Max(1, maxConcurrency),
                 Math.Max(1, maxConcurrency));
             var results = new ConcurrentBag<QuestAgentInfo>();
             int completed = 0;
             int lastPercent = -1;
+            var progressLock = new object();
 
             Task[] tasks = distinctTargets
                 .Select(async target =>
@@ -11530,14 +11581,22 @@ namespace MultiQuest_Management
                         using IDisposable request =
                             metrics.RequestScope();
                         QuestAgentInfo? agent =
-                            await ProbeAgentAsync(
-                                http,
-                                target.Host,
-                                target.Port,
-                                source,
-                                cancellationToken,
-                                managerConnectionEvidence);
-                        if (agent != null)
+                            probe != null
+                                ? await probe(
+                                    target,
+                                    cancellationToken)
+                                : await ProbeAgentAsync(
+                                    http!,
+                                    target.Host,
+                                    target.Port,
+                                    source,
+                                    cancellationToken,
+                                    managerConnectionEvidence);
+                        if (agent != null &&
+                            !cancellationToken.IsCancellationRequested &&
+                            (!resultDeadlineTimestamp.HasValue ||
+                             Stopwatch.GetTimestamp() <
+                                resultDeadlineTimestamp.Value))
                             results.Add(agent);
                     }
                     catch (OperationCanceledException)
@@ -11557,18 +11616,45 @@ namespace MultiQuest_Management
                         throttler.Release();
                         if (reportProgress != null && !cancellationToken.IsCancellationRequested)
                         {
-                            int percent = ++completed * 100 / distinctTargets.Length;
-                            if (percent != lastPercent)
+                            int percent =
+                                Interlocked.Increment(ref completed) *
+                                100 / distinctTargets.Length;
+                            lock (progressLock)
                             {
-                                lastPercent = percent;
-                                reportProgress(percent);
+                                if (percent > lastPercent)
+                                {
+                                    lastPercent = percent;
+                                    reportProgress(percent);
+                                }
                             }
                         }
                     }
                 })
                 .ToArray();
 
-            await Task.WhenAll(tasks);
+            try
+            {
+                await Task.WhenAll(tasks);
+            }
+            catch (OperationCanceledException)
+                when (preserveCompletedOnCancellation &&
+                      cancellationToken.IsCancellationRequested &&
+                      !(userCancellationToken?.IsCancellationRequested ?? false))
+            {
+                return results.ToArray();
+            }
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                if (preserveCompletedOnCancellation &&
+                    !(userCancellationToken?.IsCancellationRequested ?? false))
+                {
+                    return results.ToArray();
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             return results.ToArray();
         }
 
