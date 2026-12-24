@@ -29,6 +29,7 @@ public static class IntegrationTestRuntime
             VideoModeProductTile,
             StringComparison.OrdinalIgnoreCase);
     public static int ExitAfterMilliseconds { get; private set; }
+    internal static bool ReceiveIsolation { get; private set; }
     public static bool IsDiscoveryInjectionEnabled =>
         IsEnabled && !string.IsNullOrWhiteSpace(ManifestPath);
 
@@ -63,6 +64,7 @@ public static class IntegrationTestRuntime
             ? string.Empty
             : Path.GetFullPath(manifestPath);
         ExitAfterMilliseconds = Math.Max(0, exitAfterMilliseconds);
+        ReceiveIsolation = HasArgument(values, "--mq-test-receive-isolation");
         string? requestedVideoMode =
             ArgumentValue(
                 values,

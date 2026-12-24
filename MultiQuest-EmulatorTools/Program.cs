@@ -470,6 +470,21 @@ static async Task<int> RunIntegrationAsync(string[] args)
     report.ApkConnections =
         state.Instances.Count(
             instance => instance.HttpConnected);
+    if (Option(args, "--existing-manifest") is string manifest)
+    {
+        IntegrationTestRuntime.Configure(
+            ["--mq-test-mode", "--mq-test-manifest", manifest, "--mq-test-data-root", output]);
+        var targets = IntegrationTestRuntime.LoadInjectedTargets();
+        foreach (var instance in state.Instances)
+        {
+            var target = targets.Single(t => t.Host == "127.0.0.1" &&
+                t.Port == instance.HttpHostPort && t.RtspPort == instance.RtspHostPort);
+            if (!ProcessAliveAndOwned(instance) || !AgentIdentity.IsValidDeviceId(target.DeviceId) ||
+                (!string.IsNullOrEmpty(instance.DeviceId) && instance.DeviceId != target.DeviceId))
+                throw new InvalidOperationException($"Invalid existing target: {instance.AvdName}");
+            instance.DeviceId = target.DeviceId;
+        }
+    }
     bool ok = await VerifyProductConnectionsAsync(
         state,
         report,
@@ -2029,8 +2044,8 @@ static async Task VerifyRtspAsync(
     bool generationRestarted =
         before?.StreamGeneration.HasValue == true &&
         runningCapture.StreamGeneration.HasValue &&
-        runningCapture.StreamGeneration.Value >
-            before.StreamGeneration.Value;
+        runningCapture.StreamGeneration.Value ==
+            before.StreamGeneration.Value + 1;
     AddScenario(
         report,
         $"{instance.AvdName} 미러링 중지/재시작",
@@ -2077,6 +2092,7 @@ static async Task VerifyRtspAsync(
         "PASS",
         $"frame={runningCapture.EncodedFrameCount}->{advanced?.EncodedFrameCount}, rtspPacketBytes={rtspPacketBytes}");
 
+    long? previousGeneration = runningCapture.StreamGeneration;
     for (int cycle = 2; cycle <= 5; cycle++)
     {
         AgentCommandReply cycleRestart =
@@ -2115,16 +2131,21 @@ static async Task VerifyRtspAsync(
                     TimeSpan.FromSeconds(20),
                     cancellationToken);
         if (cycleStatus == null ||
+            cycleStatus.StreamGeneration != previousGeneration + 1 ||
             cycleFrame == null ||
+            cycleFrame.StreamGeneration != cycleStatus.StreamGeneration ||
             cycleRtspPacketBytes <= 0)
         {
             AddScenario(
                 report,
                 $"{instance.AvdName} 미러링 5회 재시작",
                 "FAIL",
-                $"cycle={cycle}, state={cycleStatus?.StreamState ?? "Unknown"}");
+                $"cycle={cycle}, state={cycleStatus?.StreamState ?? "Unknown"}, " +
+                $"generation={previousGeneration}->{cycleStatus?.StreamGeneration}->{cycleFrame?.StreamGeneration}, " +
+                $"ready={cycleStatus != null}, frameAdvanced={cycleFrame != null}, packetBytes={cycleRtspPacketBytes}");
             return;
         }
+        previousGeneration = cycleStatus.StreamGeneration;
     }
 
     AddScenario(
@@ -2143,11 +2164,14 @@ static async Task<QuestAgentInfo?> WaitForRunningCaptureAsync(
     while (stopwatch.Elapsed < timeout)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        QuestAgentInfo? status =
-            await AgentApi.GetStatusAsync(
-                "127.0.0.1",
-                instance.HttpHostPort,
-                cancellationToken);
+        AgentStatusResult result = await AgentApi.GetStatusDetailedAsync(
+            "127.0.0.1", instance.HttpHostPort, expectedDeviceId: instance.DeviceId,
+            cancellationToken: cancellationToken);
+        QuestAgentInfo? status = result.IsSuccess ? result.Status : null;
+        Console.WriteLine($"{DateTime.UtcNow:O} capture-wait {instance.AvdName} " +
+            $"http={result.StatusCode} failure={result.FailureKind} state={status?.StreamState} " +
+            $"generation={status?.StreamGeneration} frames={status?.EncodedFrameCount} " +
+            $"clients={status?.RtspClientCount} url={!string.IsNullOrWhiteSpace(status?.RtspUrl)}");
         if (status != null &&
             string.Equals(
                 status.StreamState,

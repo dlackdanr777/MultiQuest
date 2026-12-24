@@ -154,8 +154,12 @@ public static class AgentFleetStopPolicy
 public sealed class RtspRecoveryEpochTracker
 {
     private readonly object _lock = new();
-    private readonly Dictionary<Device, long> _epochs =
-        new(ReferenceEqualityComparer.Instance);
+    private sealed class Epoch
+    {
+        public long Value;
+    }
+
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Device, Epoch> _epochs = new();
     private readonly Dictionary<Device, CancellationTokenSource>
         _activeManualRecoveries =
             new(ReferenceEqualityComparer.Instance);
@@ -171,8 +175,8 @@ public sealed class RtspRecoveryEpochTracker
 
         lock (_lock)
         {
-            return _epochs.TryGetValue(device, out long epoch)
-                ? epoch
+            return _epochs.TryGetValue(device, out var epoch)
+                ? epoch.Value
                 : 0;
         }
     }
@@ -197,11 +201,7 @@ public sealed class RtspRecoveryEpochTracker
         long next;
         lock (_lock)
         {
-            next =
-                _epochs.TryGetValue(device, out long epoch)
-                    ? epoch + 1
-                    : 1;
-            _epochs[device] = next;
+            next = ++_epochs.GetOrCreateValue(device).Value;
             _activeManualRecoveries.Remove(
                 device,
                 out activeRecovery);
@@ -237,14 +237,7 @@ public sealed class RtspRecoveryEpochTracker
 
         lock (_lock)
         {
-            if (!_epochs.TryGetValue(
-                    device,
-                    out long currentEpoch))
-            {
-                return expectedEpoch == 0;
-            }
-
-            return currentEpoch == expectedEpoch;
+            return Capture(device) == expectedEpoch;
         }
     }
 
@@ -264,10 +257,7 @@ public sealed class RtspRecoveryEpochTracker
                 return false;
             }
 
-            epoch =
-                _epochs.TryGetValue(device, out long currentEpoch)
-                    ? currentEpoch
-                    : 0;
+            epoch = Capture(device);
             _activeManualRecoveries[device] = cancellation;
             return true;
         }
@@ -283,12 +273,7 @@ public sealed class RtspRecoveryEpochTracker
 
         lock (_lock)
         {
-            long currentEpoch =
-                _epochs.TryGetValue(
-                    device,
-                    out long epoch)
-                    ? epoch
-                    : 0;
+            long currentEpoch = Capture(device);
             if (cancellation.IsCancellationRequested ||
                 currentEpoch != expectedEpoch)
             {
@@ -320,12 +305,7 @@ public sealed class RtspRecoveryEpochTracker
 
         lock (_lock)
         {
-            long currentEpoch =
-                _epochs.TryGetValue(
-                    device,
-                    out long epoch)
-                    ? epoch
-                    : 0;
+            long currentEpoch = Capture(device);
             return currentEpoch == expectedEpoch &&
                 AgentStatusSequencePolicy.TryAdvance(
                     ref device.LastAgentStatusSequence,
@@ -394,12 +374,7 @@ public sealed class RtspRecoveryEpochTracker
             if (cancellation.IsCancellationRequested)
                 return false;
 
-            long currentEpoch =
-                _epochs.TryGetValue(
-                    device,
-                    out long epoch)
-                    ? epoch
-                    : 0;
+            long currentEpoch = Capture(device);
             return currentEpoch == expectedEpoch &&
                 _pendingStaggeredStarts.TryGetValue(
                     device,
@@ -423,12 +398,7 @@ public sealed class RtspRecoveryEpochTracker
 
         lock (_lock)
         {
-            long currentEpoch =
-                _epochs.TryGetValue(
-                    device,
-                    out long epoch)
-                    ? epoch
-                    : 0;
+            long currentEpoch = Capture(device);
             if (cancellation.IsCancellationRequested ||
                 currentEpoch != expectedEpoch ||
                 !_pendingStaggeredStarts.TryGetValue(
@@ -462,14 +432,7 @@ public sealed class RtspRecoveryEpochTracker
 
         lock (_lock)
         {
-            if (!_epochs.TryGetValue(
-                    device,
-                    out long currentEpoch))
-            {
-                if (expectedEpoch != 0)
-                    return false;
-            }
-            else if (currentEpoch != expectedEpoch)
+            if (Capture(device) != expectedEpoch)
             {
                 return false;
             }
@@ -671,8 +634,63 @@ public sealed class RtspRecoveryPendingSlot<TRequest>
     }
 }
 
+internal sealed class RtspReceiveGuard
+{
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (long Sequence, bool Removed)> _blocked =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    public void Block(string id, long sequence, bool removed)
+    {
+        if (AgentIdentity.IsValidDeviceId(id))
+            _blocked[id.Trim()] = (sequence, removed);
+    }
+
+    public bool IsBlocked(string? id) =>
+        id != null && _blocked.ContainsKey(id.Trim());
+
+    public bool CanDiscover(string? id, long sequence, bool manual, bool conflict)
+    {
+        if (id == null || !_blocked.TryGetValue(id.Trim(), out var state))
+            return true;
+
+        return sequence > state.Sequence && !conflict && (manual || !state.Removed);
+    }
+
+    public bool AcceptIdentity(string id, string? responseId, long sequence, bool manual)
+    {
+        if (string.IsNullOrEmpty(id) || !_blocked.TryGetValue(id, out var state))
+            return true;
+        return manual && sequence > state.Sequence &&
+            string.Equals(id, responseId?.Trim(), StringComparison.OrdinalIgnoreCase) &&
+            _blocked.TryRemove(id, out _);
+    }
+}
+
+internal sealed class RtspRestartWindow
+{
+    private readonly Queue<long> _attempts = new();
+
+    public bool TryReserve(long now)
+    {
+        // 기존 20초 간격 3회 예산을 endpoint 전환과 짧은 영상 복귀에도 공유한다.
+        while (_attempts.TryPeek(out long first) && now - first >= 60_000)
+            _attempts.Dequeue();
+        if (_attempts.Count >= 3)
+            return false;
+        _attempts.Enqueue(now);
+        return true;
+    }
+}
+
 public static class AgentRtspRecoveryPolicy
 {
+    internal static bool IsCurrentPlayer(
+        object? current, object source, int currentGeneration, int eventGeneration) =>
+        ReferenceEquals(current, source) && currentGeneration == eventGeneration;
+
+    internal static bool HasRecentVideo(bool ready, double ageMs) =>
+        ready && ageMs >= 0 && ageMs < 3_000;
+
     public static bool DidRtspEndpointBecomeReachable(
         bool hadPreviousObservation,
         bool previousReachable,

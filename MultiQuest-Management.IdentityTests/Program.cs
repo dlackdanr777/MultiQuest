@@ -23,6 +23,12 @@ internal static class Program
         ("MQ04 실행 결과 상관관계", AppOperationCorrelation),
         ("MQ03F 백그라운드 START 사용자 조작 안내", BackgroundStartRequiresUserAction),
         ("MQ03F RTSP client0 복귀 정책", MissingRtspClientRecoveryPolicy),
+        ("MQ06C 삭제 뒤 지연 검색과 같은 IP 격리", RemovedReceiverRejectsDelayedSearch),
+        ("MQ06C 동일 ID의 서로 다른 포트 충돌 보존", DiscoveryRetainsConflictingPorts),
+        ("MQ06C 수신 정지 중 자동 검색·충돌·STOP 보호", PausedReceiverRequiresValidatedSearch),
+        ("MQ06C 이전 타일 이벤트와 최신 영상 보호", LatePlayerEventsAndRecentVideo),
+        ("MQ06C 짧은 복귀와 endpoint 전환 재시작 예산", RestartWindowSurvivesBriefRecovery),
+        ("MQ06C 삭제한 기기 epoch 약한 참조", RemovedDeviceEpochLifetime),
         ("기존 정상 DeviceId 유효성", ExistingDeviceIdIsValid),
         ("null 공백 unknown ID 거절", InvalidDeviceIdsAreRejected),
         ("unknown 공통 ID 등록 방지", LegacyUnknownIdIsRejected),
@@ -769,6 +775,106 @@ internal static class Program
                 "Agent",
                 StringComparison.Ordinal),
             "사용자 직접 Agent 오픈 안내가 없습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task RemovedReceiverRejectsDelayedSearch()
+    {
+        var a = new Device { Ip = "127.0.0.1", AgentDeviceId = "1111111111111111" };
+        var b = new Device { Ip = a.Ip, AgentDeviceId = "2222222222222222" };
+        var guard = new RtspReceiveGuard();
+        guard.Block(b.AgentDeviceId, 12, removed: true);
+        Require(guard.CanDiscover(a.AgentDeviceId, 12, false, false) &&
+            !guard.IsBlocked(a.AgentDeviceId), "다른 DeviceId의 수신이 차단되었습니다.");
+        Require(!guard.CanDiscover(b.AgentDeviceId, 12, true, false) &&
+            !guard.CanDiscover(b.AgentDeviceId, 13, false, false) &&
+            !guard.AcceptIdentity(b.AgentDeviceId, b.AgentDeviceId, 11, true),
+            "삭제 전 요청 또는 자동 검색으로 삭제가 취소되었습니다.");
+        Require(guard.CanDiscover(b.AgentDeviceId, 14, true, false) &&
+            guard.AcceptIdentity(b.AgentDeviceId, b.AgentDeviceId, 14, true) &&
+            !guard.IsBlocked(b.AgentDeviceId), "새 수동 검색으로 복귀하지 못했습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static async Task DiscoveryRetainsConflictingPorts()
+    {
+        const string id = "A000000000000001";
+        var targets = new[] { 19001, 19002 }.Select(port => new RegisteredAgentTarget
+        {
+            Host = "127.0.0.1",
+            Port = port,
+            DeviceId = id
+        }).ToArray();
+        var backend = new MockDiscoveryBackend((request, _) =>
+            Task.FromResult(AgentResponse(id, request.RequestUri!.Port)));
+        var found = await AgentMdnsDiscovery.DiscoverWithProgressAsync(
+            0, 2500, null, null, CancellationToken.None, environment: backend.Environment(targets));
+        Require(found.Count == 2 && found.All(agent => agent.DeviceId == id) &&
+            found.Select(agent => agent.StatusPort).Order().SequenceEqual(new[] { 19001, 19002 }),
+            "동일 IP에서 다른 포트의 응답이 병합되어 ID 충돌이 사라졌습니다.");
+    }
+
+    private static Task PausedReceiverRequiresValidatedSearch()
+    {
+        const string id = "ABCD12345678ABCD";
+        var guard = new RtspReceiveGuard();
+        guard.Block(id, 2, removed: false);
+        Require(guard.CanDiscover(id, 3, false, false) &&
+            !guard.AcceptIdentity(id, id, 3, false), "상태 갱신이 수신 정지를 해제했습니다.");
+        Require(!guard.CanDiscover(id, 4, true, true) &&
+            !guard.AcceptIdentity(id, "1111111111111111", 5, true) &&
+            guard.IsBlocked(id), "충돌 또는 다른 기기 응답이 수신 정지를 해제했습니다.");
+        Require(guard.AcceptIdentity(id, id.ToLowerInvariant(), 6, true) &&
+            !AgentRtspRecoveryPolicy.IsStartAllowed("RUNNING", true, "127.0.0.1",
+                "rtsp://127.0.0.1:8554/live/1", true, manualStop: true),
+            "수신 재개와 사용자 STOP이 구분되지 않았습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task LatePlayerEventsAndRecentVideo()
+    {
+        var player = new object();
+        Require(!AgentRtspRecoveryPolicy.IsCurrentPlayer(null, player, 1, 1) &&
+            !AgentRtspRecoveryPolicy.IsCurrentPlayer(new object(), player, 1, 1) &&
+            !AgentRtspRecoveryPolicy.IsCurrentPlayer(player, player, 2, 1) &&
+            AgentRtspRecoveryPolicy.IsCurrentPlayer(player, player, 2, 2),
+            "이전 타일 또는 이전 세대 이벤트가 허용되었습니다.");
+        Require(AgentRtspRecoveryPolicy.HasRecentVideo(true, 2999) &&
+            !AgentRtspRecoveryPolicy.HasRecentVideo(false, 1) &&
+            !AgentRtspRecoveryPolicy.HasRecentVideo(true, 3000),
+            "현재 영상 증거와 client0 복구 경계가 겹칩니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task RestartWindowSurvivesBriefRecovery()
+    {
+        var window = new RtspRestartWindow();
+        Require(window.TryReserve(0) && window.TryReserve(8_000) && window.TryReserve(16_000) &&
+            !window.TryReserve(59_999) && window.TryReserve(60_000) &&
+            !window.TryReserve(60_001) && window.TryReserve(68_000),
+            "시간창 밖의 실행만 예산에서 제외해야 합니다.");
+        return Task.CompletedTask;
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static WeakReference InvalidateRemovedDevice(RtspRecoveryEpochTracker tracker)
+    {
+        var device = new Device();
+        long previous = tracker.Capture(device);
+        tracker.Invalidate(device);
+        Require(!tracker.IsCurrent(device, previous), "삭제 전 요청이 유효합니다.");
+        return new WeakReference(device);
+    }
+
+    private static Task RemovedDeviceEpochLifetime()
+    {
+        var tracker = new RtspRecoveryEpochTracker();
+        var removed = InvalidateRemovedDevice(tracker);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Require(!removed.IsAlive, "복구 epoch가 삭제된 기기를 계속 참조합니다.");
+        GC.KeepAlive(tracker);
         return Task.CompletedTask;
     }
 
