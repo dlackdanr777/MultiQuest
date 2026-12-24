@@ -48,6 +48,7 @@ internal static class Program
         ("중복 어댑터 주소 탐색 병합", DuplicateAdapterCandidatesAreMerged),
         ("검색 실패 백오프와 네트워크 초기화", DiscoveryBackoffAndReset),
         ("등록 발견 중복 요청 병합", RegisteredDiscoveryMergesDuplicateTargets),
+        ("Agent 응답 본문 정지 시 검색 종료", DiscoveryTimesOutOnStalledBody),
         ("16대 등록 발견 동시성 제한", SixteenRegisteredAgentsStayBounded)
         ,
         ("동일 IP DeviceViewModel 참조 독립성", SameIpDeviceViewModelsRemainDistinct),
@@ -4048,6 +4049,34 @@ internal static class Program
             delivered.Count == 1 &&
             delivered[0].DeviceId == deviceId,
             "등록 Agent가 전체 검색 종료 전에 전달되지 않았습니다.");
+    }
+
+    private static async Task DiscoveryTimesOutOnStalledBody()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var target = new RegisteredAgentTarget
+        {
+            DeviceId = "A000000000000001",
+            Host = "127.0.0.1",
+            Port = ((IPEndPoint)listener.LocalEndpoint).Port
+        };
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+        var discovery = AgentMdnsDiscovery.DiscoverAutomaticallyAsync(
+            new[] { target },
+            mdnsTimeoutMs: 1,
+            registeredProbeTimeoutMs: 500,
+            cancellationToken: deadline.Token);
+        using TcpClient client = await listener.AcceptTcpClientAsync(deadline.Token);
+        using NetworkStream stream = client.GetStream();
+        Require(await stream.ReadAsync(new byte[4096], deadline.Token) > 0,
+            "Agent 요청을 받지 못했습니다.");
+        await stream.WriteAsync(Encoding.ASCII.GetBytes(
+            "HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{"), deadline.Token);
+
+        var agents = await discovery;
+        Require(!agents.Any(agent => agent.DeviceId == target.DeviceId),
+            "불완전한 응답이 검색 결과에 포함됐습니다.");
     }
 
     private static async Task SixteenRegisteredAgentsStayBounded()

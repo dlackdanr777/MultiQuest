@@ -6006,7 +6006,7 @@ namespace MultiQuest_Management
             var scanCancelSource = new CancellationTokenSource();
             _scanCancelSource = scanCancelSource;
 
-            ShowSearchOverlay("MultiQuest Agent 검색 중...");
+            ShowSearchOverlay("MultiQuest Agent 검색 준비 중...");
             bool discoveryGateAcquired = false;
 
             try
@@ -6026,9 +6026,19 @@ namespace MultiQuest_Management
                     BeginAgentStatusResultRequest(
                         startsDiscovery: true,
                         scanCancelSource.Token);
-                var agents = await AgentMdnsDiscovery.DiscoverAsync(
+                SearchStatusText.Text = "MultiQuest Agent 검색 중...";
+                var agents = await AgentMdnsDiscovery.DiscoverWithProgressAsync(
                     mdnsTimeoutMs: 3000,
                     directScanTimeoutMs: 2500,
+                    reportProgress: percent =>
+                    {
+                        if (ReferenceEquals(_scanCancelSource, scanCancelSource) &&
+                            IsAgentStatusResultRequestCurrent(request))
+                        {
+                            SearchStatusText.Text = "로컬 네트워크에서 Agent 확인 중...";
+                            SearchPercentText.Text = $"{percent}%";
+                        }
+                    },
                     cancellationToken: scanCancelSource.Token);
 
                 if (!ReferenceEquals(
@@ -6087,8 +6097,9 @@ namespace MultiQuest_Management
                     }
                 }
 
-                await _initialProfileTask;
-                await EnsureRtspComponentsAsync();
+                SearchStatusText.Text = "검색 결과 적용 중...";
+                await _initialProfileTask.WaitAsync(scanCancelSource.Token);
+                await EnsureRtspComponentsAsync().WaitAsync(scanCancelSource.Token);
                 if (_isShuttingDown ||
                     !ReferenceEquals(
                         _scanCancelSource,
@@ -6136,14 +6147,9 @@ namespace MultiQuest_Management
                     MessageBoxButton.OK,
                     MessageBoxImage.Information);
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (scanCancelSource.IsCancellationRequested)
             {
-                if (ReferenceEquals(
-                        _scanCancelSource,
-                        scanCancelSource))
-                {
-                    HideSearchOverlay();
-                }
+                Debug.WriteLine("[Discovery] Manual search cancelled.");
             }
             catch (Exception ex)
             {
@@ -6152,12 +6158,6 @@ namespace MultiQuest_Management
                         scanCancelSource))
                 {
                     HideSearchOverlay();
-                }
-
-                if (ReferenceEquals(
-                        _scanCancelSource,
-                        scanCancelSource))
-                {
                     MessageBox.Show(
                         $"Agent 검색 중 오류가 발생했습니다:\n{ex.Message}",
                         "오류",
@@ -6174,6 +6174,8 @@ namespace MultiQuest_Management
                         _scanCancelSource,
                         scanCancelSource))
                 {
+                    if (_isScanning && !_isShuttingDown)
+                        HideSearchOverlay();
                     _scanCancelSource = null;
                 }
 
@@ -11085,10 +11087,18 @@ namespace MultiQuest_Management
             return Sort(found.Values);
         }
 
-        public static async Task<List<QuestAgentInfo>> DiscoverAsync(
+        public static Task<List<QuestAgentInfo>> DiscoverAsync(
             int mdnsTimeoutMs = 3000,
             int directScanTimeoutMs = 2500,
             CancellationToken cancellationToken = default)
+            => DiscoverWithProgressAsync(
+                mdnsTimeoutMs, directScanTimeoutMs, null, cancellationToken);
+
+        internal static async Task<List<QuestAgentInfo>> DiscoverWithProgressAsync(
+            int mdnsTimeoutMs,
+            int directScanTimeoutMs,
+            Action<int>? reportProgress,
+            CancellationToken cancellationToken)
         {
             var found = new Dictionary<string, QuestAgentInfo>(
                 StringComparer.OrdinalIgnoreCase);
@@ -11132,6 +11142,7 @@ namespace MultiQuest_Management
                     directScanTimeoutMs,
                     foundHosts,
                     metrics,
+                    reportProgress,
                     cancellationToken);
             AddDiscovered(found, direct, null);
 
@@ -11153,7 +11164,8 @@ namespace MultiQuest_Management
             {
                 responses = await ZeroconfResolver.ResolveAsync(
                     Service,
-                    scanTime: TimeSpan.FromMilliseconds(timeoutMs));
+                    scanTime: TimeSpan.FromMilliseconds(timeoutMs),
+                    cancellationToken: cancellationToken);
             }
             catch (OperationCanceledException)
                 when (cancellationToken.IsCancellationRequested)
@@ -11239,6 +11251,7 @@ namespace MultiQuest_Management
                 int timeoutMs,
                 IReadOnlySet<string> skippedHosts,
                 AgentDiscoveryMetrics metrics,
+                Action<int>? reportProgress,
                 CancellationToken cancellationToken)
         {
             string[] targets = AgentNetworkCandidateBuilder.Build(
@@ -11257,7 +11270,8 @@ namespace MultiQuest_Management
                 ManualMaxConcurrentRequests,
                 "DirectScan:18080",
                 metrics,
-                cancellationToken);
+                cancellationToken,
+                reportProgress: reportProgress);
         }
 
         private static async Task<IReadOnlyList<QuestAgentInfo>>
@@ -11268,7 +11282,8 @@ namespace MultiQuest_Management
                 string source,
                 AgentDiscoveryMetrics metrics,
                 CancellationToken cancellationToken,
-                bool managerConnectionEvidence = false)
+                bool managerConnectionEvidence = false,
+                Action<int>? reportProgress = null)
         {
             var distinctTargets = targets
                 .Where(target =>
@@ -11295,6 +11310,8 @@ namespace MultiQuest_Management
                 Math.Max(1, maxConcurrency),
                 Math.Max(1, maxConcurrency));
             var results = new ConcurrentBag<QuestAgentInfo>();
+            int completed = 0;
+            int lastPercent = -1;
 
             Task[] tasks = distinctTargets
                 .Select(async target =>
@@ -11331,6 +11348,15 @@ namespace MultiQuest_Management
                     finally
                     {
                         throttler.Release();
+                        if (reportProgress != null && !cancellationToken.IsCancellationRequested)
+                        {
+                            int percent = ++completed * 100 / distinctTargets.Length;
+                            if (percent != lastPercent)
+                            {
+                                lastPercent = percent;
+                                reportProgress(percent);
+                            }
+                        }
                     }
                 })
                 .ToArray();
@@ -11363,7 +11389,7 @@ namespace MultiQuest_Management
             using HttpResponseMessage response =
                 await http.SendAsync(
                     request,
-                    HttpCompletionOption.ResponseHeadersRead,
+                    HttpCompletionOption.ResponseContentRead,
                     cancellationToken);
             response.EnsureSuccessStatusCode();
             string json =
