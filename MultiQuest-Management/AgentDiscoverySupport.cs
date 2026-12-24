@@ -673,6 +673,44 @@ public sealed class RtspRecoveryPendingSlot<TRequest>
 
 public static class AgentRtspRecoveryPolicy
 {
+    public static bool DidRtspEndpointBecomeReachable(
+        bool hadPreviousObservation,
+        bool previousReachable,
+        bool currentReachable)
+    {
+        return currentReachable &&
+            (!hadPreviousObservation || !previousReachable);
+    }
+
+    public static bool ShouldReconnectMissingClient(
+        string? streamState,
+        int? agentRtspClientCount,
+        bool statusCurrent,
+        bool manualStop,
+        bool receivingSuppressed,
+        double playerAgeMilliseconds,
+        double videoEvidenceAgeMilliseconds)
+    {
+        if (!statusCurrent ||
+            manualStop ||
+            receivingSuppressed ||
+            agentRtspClientCount != 0 ||
+            !string.Equals(
+                streamState,
+                "RUNNING",
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        const double MinimumEvidenceAgeMilliseconds =
+            3_000;
+        return playerAgeMilliseconds >=
+                   MinimumEvidenceAgeMilliseconds &&
+            videoEvidenceAgeMilliseconds >=
+                   MinimumEvidenceAgeMilliseconds;
+    }
+
     public static bool IsRequestContextCurrent(
         long expectedRecoveryEpoch,
         long currentRecoveryEpoch,

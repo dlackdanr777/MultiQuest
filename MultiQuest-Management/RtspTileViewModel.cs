@@ -138,6 +138,38 @@ namespace MultiQuest_Management
             System.Threading.Volatile.Read(
                 ref _sessionGeneration);
 
+        public double PlayerAgeMilliseconds
+        {
+            get
+            {
+                DateTime startedAtUtc = _startedAtUtc;
+                return startedAtUtc == default
+                    ? -1
+                    : Math.Max(
+                        0,
+                        (DateTime.UtcNow - startedAtUtc)
+                            .TotalMilliseconds);
+            }
+        }
+
+        public double VideoEvidenceAgeMilliseconds
+        {
+            get
+            {
+                DateTime lastVideoAliveUtc =
+                    _lastVideoAliveUtc;
+                if (lastVideoAliveUtc == default)
+                {
+                    return PlayerAgeMilliseconds;
+                }
+
+                return Math.Max(
+                    0,
+                    (DateTime.UtcNow - lastVideoAliveUtc)
+                        .TotalMilliseconds);
+            }
+        }
+
         public bool HardwareDecodingRequested =>
             !_disableHardwareDecoding;
 

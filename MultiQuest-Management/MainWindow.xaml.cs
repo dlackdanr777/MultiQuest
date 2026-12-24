@@ -45,6 +45,7 @@ namespace MultiQuest_Management
         private DispatcherTimer _integrationVideoSnapshotTimer;
         private int _integrationActionStep;
         private bool _integrationActionRunning;
+        private bool _integrationSnapshotRunning;
         private DateTime _lastIntegrationActionUtc;
         private readonly Dictionary<
             string,
@@ -136,6 +137,9 @@ namespace MultiQuest_Management
         private readonly object _rtspHealthLock = new();
         private readonly HashSet<string> _rtspWasDown = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, DateTime> _lastRtspHardRestartUtc = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, bool>
+            _lastRtspProbeReachable =
+                new(StringComparer.OrdinalIgnoreCase);
         // 실제 클라이언트 stall 재시작 예산
         private readonly Dictionary<string, int> _rtspHardRestartCounts = new(StringComparer.OrdinalIgnoreCase);
         private readonly RtspRecoveryPendingSlot<RtspRecoveryRequest>
@@ -239,6 +243,7 @@ namespace MultiQuest_Management
 
         private sealed class DeviceAppLaunchResult
         {
+            public LaunchReceipt Receipt { get; init; }
             public Device Device { get; init; }
             public bool Success { get; init; }
             public string PackageName { get; init; }
@@ -537,8 +542,8 @@ namespace MultiQuest_Management
 
         /// <summary>
         /// DeviceWindow의 코딩/영어 단일 기기 실행 결과입니다.
-        /// Success=true는 Agent가 앱 실행 및 콘텐츠 명령을 접수했다는 의미입니다.
-        /// Verified=true는 앱 ACK까지 확인됐다는 의미입니다.
+        /// Success=true는 콘텐츠 명령을 접수했다는 의미입니다. 앱 실행 결과는 별도로 관찰합니다.
+        /// Verified=true는 작업 ID가 있는 완료 응답입니다. 학생 화면은 별도 확인이 필요합니다.
         /// </summary>
         public sealed class DeviceContentLaunchResult
         {
@@ -643,8 +648,13 @@ namespace MultiQuest_Management
                 return;
             if (_isShuttingDown)
                 return;
+            if (_integrationSnapshotRunning)
+                return;
 
-            DateTime snapshotNow =
+            _integrationSnapshotRunning = true;
+            try
+            {
+                DateTime snapshotNow =
                 DateTime.UtcNow;
             double dispatcherDelayMs =
                 _lastIntegrationSnapshotUtc ==
@@ -724,6 +734,21 @@ namespace MultiQuest_Management
                                     (snapshotNow -
                                      lastEvidence)
                                         .TotalMilliseconds);
+                        bool? rtspProbeReachable = null;
+                        lock (_rtspHealthLock)
+                        {
+                            string operationKey =
+                                GetDeviceOperationKey(
+                                    device);
+                            if (_lastRtspProbeReachable
+                                    .TryGetValue(
+                                     operationKey,
+                                     out bool reachable))
+                            {
+                                rtspProbeReachable =
+                                    reachable;
+                            }
+                        }
                         return
                         new
                         {
@@ -734,6 +759,23 @@ namespace MultiQuest_Management
                                 device.Rtsp?.Agent.StatusPort ?? 0,
                             RtspUrl =
                                 device.Rtsp?.Agent.RtspUrl ?? string.Empty,
+                            AdaptiveMirroringPhase =
+                                device.AdaptiveMirroringPhase
+                                    .ToString(),
+                            StatusRtspClientCount =
+                                device.LastAgentStatus?
+                                    .RtspClientCount ??
+                                -1,
+                            RtspProbeReachable =
+                                rtspProbeReachable,
+                            PlayerAgeMilliseconds =
+                                device.Rtsp?
+                                    .PlayerAgeMilliseconds ??
+                                -1,
+                            VideoEvidenceAgeMilliseconds =
+                                device.Rtsp?
+                                    .VideoEvidenceAgeMilliseconds ??
+                                -1,
                             PlayerStatus =
                                 device.Rtsp?.Status ?? string.Empty,
                             IsPlaying =
@@ -801,6 +843,17 @@ namespace MultiQuest_Management
                             Port = probe.Tile.Agent.StatusPort,
                             TilePort = probe.Tile.Agent.StatusPort,
                             RtspUrl = probe.Tile.Agent.RtspUrl,
+                            AdaptiveMirroringPhase =
+                                "Probe",
+                            StatusRtspClientCount = -1,
+                            RtspProbeReachable =
+                                (bool?)null,
+                            PlayerAgeMilliseconds =
+                                probe.Tile
+                                    .PlayerAgeMilliseconds,
+                            VideoEvidenceAgeMilliseconds =
+                                probe.Tile
+                                    .VideoEvidenceAgeMilliseconds,
                             PlayerStatus = probe.Tile.Status,
                             IsPlaying = probe.Tile.IsPlaying,
                             IsFrozen = probe.Tile.IsFrozen,
@@ -911,6 +964,16 @@ namespace MultiQuest_Management
             {
                 Debug.WriteLine(
                     $"[IntegrationVideo] snapshot failed: {ex.Message}");
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                Debug.WriteLine(
+                    $"[IntegrationVideo] snapshot target busy: {ex.Message}");
+            }
+            }
+            finally
+            {
+                _integrationSnapshotRunning = false;
             }
         }
 
@@ -3452,9 +3515,15 @@ namespace MultiQuest_Management
 
                 if (result.Success)
                 {
-                    device.MirrorError = null;
-
                     return true;
+                }
+
+                if (AppDispatchPolicy.IsUnconfirmed(result.State))
+                {
+                    if (showErrorUi)
+                        ShowMsg($"{device.Name} 실행 여부를 기기에서 확인하세요.");
+
+                    return false;
                 }
 
                 device.MirrorError =
@@ -3480,19 +3549,10 @@ namespace MultiQuest_Management
             }
             catch (OperationCanceledException)
             {
-                /*
-                 * Agent의 HTTP 응답 확인만 제한 시간을 넘긴 경우입니다.
-                 * 현장에서는 이 상태에서도 Quest에서 앱 실행이 완료되는 사례가 있으므로
-                 * 사용자에게 '실패/시간초과'를 표시하지 않고 전송 추정으로 처리합니다.
-                 */
-                device.MirrorError = null;
+                if (showErrorUi)
+                    ShowMsg($"{device.Name} 응답이 없습니다. 기기 화면을 확인하세요.");
 
-                Debug.WriteLine(
-                    $"[StartAppAsync] delivery uncertain after " +
-                    $"{IndividualLaunchTotalTimeoutMs}ms. " +
-                    $"device={device.Name} host={device.AgentHost}");
-
-                return true;
+                return false;
             }
             catch (Exception ex)
             {
@@ -4076,7 +4136,8 @@ namespace MultiQuest_Management
             Device device,
             string[] candidates,
             object extras,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            bool fleetReport = false)
         {
             var stopwatch = Stopwatch.StartNew();
 
@@ -4121,6 +4182,20 @@ namespace MultiQuest_Management
                 ? device.AgentStatusPort
                 : 18080;
 
+            long epoch = Interlocked.Increment(ref device.AppCommandEpoch);
+            string host = device.AgentHost;
+            string deviceId = device.AgentDeviceId;
+
+            bool Current() =>
+                Interlocked.Read(ref device.AppCommandEpoch) == epoch &&
+                !device.HasIdentityNotice &&
+                string.Equals(device.AgentDeviceId, deviceId, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(device.AgentHost, host, StringComparison.OrdinalIgnoreCase) &&
+                (device.AgentStatusPort > 0 ? device.AgentStatusPort : 18080) == port;
+
+            DeviceAppLaunchResult Superseded() =>
+                FailedLaunchResult(device, "SUPERSEDED", "더 최근 요청이나 기기 변경이 있습니다.", 0);
+
             const string activity =
                 "com.unity3d.player.UnityPlayerActivity";
 
@@ -4132,18 +4207,21 @@ namespace MultiQuest_Management
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
+                if (!Current())
+                    return Superseded();
+
                 attempts++;
                 lastPackageName = packageName;
 
                 AgentCommandReply reply =
                     await AgentApi.LaunchAppFastDetailedAsync(
-                        device.AgentHost,
+                        host,
                         port,
                         packageName,
                         activity,
                         extras,
                         cancellationToken,
-                        device.AgentDeviceId)
+                        deviceId)
                     .ConfigureAwait(false);
 
                 lastReply = reply;
@@ -4151,7 +4229,7 @@ namespace MultiQuest_Management
                 Debug.WriteLine(
                     $"[FastFleetDispatch] " +
                     $"device={device.Name} " +
-                    $"host={device.AgentHost}:{port} " +
+                    $"host={host}:{port} " +
                     $"package={packageName} " +
                     $"attempt={attempts} " +
                     $"accepted={reply?.IsAcceptedSuccess} " +
@@ -4167,7 +4245,7 @@ namespace MultiQuest_Management
                  * 보이므로, Agent가 알려준 RetryAfterMs만큼 기다린 뒤
                  * 동일 패키지를 한 번만 재전송합니다.
                  */
-                if (IsStopSequenceInProgress(reply))
+                if (reply?.IsDeliveryUncertain == false && IsStopSequenceInProgress(reply))
                 {
                     int retryDelayMs =
                         Math.Min(
@@ -4182,17 +4260,20 @@ namespace MultiQuest_Management
                         retryDelayMs,
                         cancellationToken);
 
+                    if (!Current())
+                        return Superseded();
+
                     attempts++;
 
                     reply =
                         await AgentApi.LaunchAppFastDetailedAsync(
-                            device.AgentHost,
+                            host,
                             port,
                             packageName,
                             activity,
                             extras,
                             cancellationToken,
-                            device.AgentDeviceId);
+                            deviceId);
 
                     lastReply = reply;
 
@@ -4207,11 +4288,43 @@ namespace MultiQuest_Management
                         $"message={reply?.Message}");
                 }
 
+                if (!Current())
+                    return Superseded();
+
                 if (reply?.IsAcceptedSuccess == true)
                 {
                     stopwatch.Stop();
 
-                    if (
+                    LaunchReceipt receipt = null;
+                    if (fleetReport)
+                    {
+                        if (
+                            Guid.TryParseExact(
+                                reply.OperationId,
+                                "D",
+                                out _) &&
+                            AgentIdentity.IsValidDeviceId(
+                                deviceId) &&
+                            (
+                                string.IsNullOrEmpty(
+                                    reply.PackageName) ||
+                                string.Equals(
+                                    reply.PackageName,
+                                    packageName,
+                                    StringComparison.Ordinal)))
+                        {
+                            receipt =
+                                new LaunchReceipt(
+                                    device,
+                                    deviceId,
+                                    host,
+                                    port,
+                                    epoch,
+                                    packageName,
+                                    reply.OperationId);
+                        }
+                    }
+                    else if (
                         !string.IsNullOrWhiteSpace(reply.OperationId) &&
                         SupportsAppStateVerification(packageName)
                     )
@@ -4219,7 +4332,10 @@ namespace MultiQuest_Management
                         _ = VerifyFastLaunchInBackgroundAsync(
                             device,
                             packageName,
-                            reply.OperationId);
+                            reply.OperationId,
+                            host,
+                            port,
+                            Current);
                     }
                     else
                     {
@@ -4233,14 +4349,10 @@ namespace MultiQuest_Management
                             $"device={device.Name} package={packageName}");
                     }
 
-                    await Dispatcher.InvokeAsync(() =>
-                    {
-                        device.MirrorError = null;
-                    });
-
                     return new DeviceAppLaunchResult
                     {
                         Device = device,
+                        Receipt = receipt,
                         Success = true,
                         PackageName = packageName,
                         State = reply.Completed
@@ -4258,27 +4370,21 @@ namespace MultiQuest_Management
                 {
                     stopwatch.Stop();
 
-                    await Dispatcher.InvokeAsync(() =>
-                    {
-                        // 실제 실행이 뒤늦게 완료되는 현장 패턴이므로 오류 배지를 남기지 않습니다.
-                        device.MirrorError = null;
-                    });
-
                     Debug.WriteLine(
                         $"[FastFleetDispatch] delivery uncertain; " +
-                        $"treat as queued. device={device.Name} " +
-                        $"host={device.AgentHost}:{port} " +
+                        $"no automatic resend. device={device.Name} " +
+                        $"host={host}:{port} " +
                         $"package={packageName} " +
                         $"error={reply.Error} message={reply.Message}");
 
                     return new DeviceAppLaunchResult
                     {
                         Device = device,
-                        Success = true,
+                        Success = false,
                         PackageName = packageName,
                         State = "DELIVERY_UNCERTAIN",
                         Message =
-                            "Agent 응답은 지연됐지만 실행 요청은 전송된 것으로 처리합니다.",
+                            "응답이 없어 실행 여부를 확인할 수 없습니다. 기기 화면을 확인하세요.",
                         OperationId = reply.OperationId,
                         Attempts = attempts,
                         ElapsedMs = stopwatch.ElapsedMilliseconds
@@ -4353,10 +4459,7 @@ namespace MultiQuest_Management
                 string.Equals(
                     reply.State,
                     "stop_sequence_in_progress",
-                    StringComparison.OrdinalIgnoreCase) ||
-                (reply.Message?.IndexOf(
-                    "stop sequence",
-                    StringComparison.OrdinalIgnoreCase) >= 0);
+                    StringComparison.OrdinalIgnoreCase);
         }
 
         private static bool IsExplicitPackageUnavailable(
@@ -4367,24 +4470,7 @@ namespace MultiQuest_Management
                 return false;
             }
 
-            if (reply.StatusCode == HttpStatusCode.NotFound)
-            {
-                return true;
-            }
-
-            string error = reply.Error ?? string.Empty;
-            string message = reply.Message ?? string.Empty;
-
-            return
-                error.IndexOf(
-                    "package_not_installed",
-                    StringComparison.OrdinalIgnoreCase) >= 0 ||
-                error.IndexOf(
-                    "package_not_found",
-                    StringComparison.OrdinalIgnoreCase) >= 0 ||
-                message.IndexOf(
-                    "package is not installed",
-                    StringComparison.OrdinalIgnoreCase) >= 0;
+            return AppDispatchPolicy.IsMissingPackage(reply.Error);
         }
 
         /// <summary>
@@ -4394,24 +4480,16 @@ namespace MultiQuest_Management
         private async Task VerifyFastLaunchInBackgroundAsync(
             Device device,
             string packageName,
-            string operationId)
+            string operationId,
+            string host,
+            int port,
+            Func<bool> current)
         {
-            if (device == null ||
-                string.IsNullOrWhiteSpace(device.AgentHost) ||
-                string.IsNullOrWhiteSpace(operationId))
-            {
-                return;
-            }
-
-            int port = device.AgentStatusPort > 0
-                ? device.AgentStatusPort
-                : 18080;
-
             try
             {
                 int hostHash =
                     StringComparer.OrdinalIgnoreCase
-                        .GetHashCode(device.AgentHost);
+                        .GetHashCode(host);
 
                 int staggerMs =
                     5_000 +
@@ -4424,9 +4502,12 @@ namespace MultiQuest_Management
 
                 for (int attempt = 0; attempt < 4; attempt++)
                 {
+                    if (!current())
+                        return;
+
                     lastOperation =
                         await AgentApi.GetOperationAsync(
-                            device.AgentHost,
+                            host,
                             port,
                             operationId,
                             cancellationToken: CancellationToken.None)
@@ -4447,19 +4528,21 @@ namespace MultiQuest_Management
                 Debug.WriteLine(
                     $"[FastFleetVerify] " +
                     $"device={device.Name} " +
-                    $"host={device.AgentHost}:{port} " +
+                    $"host={host}:{port} " +
                     $"package={packageName} " +
                     $"operationId={operationId} " +
                     $"state={lastOperation?.State ?? "NO_RESPONSE"} " +
                     $"completed={lastOperation?.Completed} " +
                     $"message={lastOperation?.Message}");
 
-                if (lastOperation != null &&
-                    lastOperation.IsTerminal &&
-                    !lastOperation.Completed)
+                if (AppDispatchPolicy.IsLaunchFailure(lastOperation, operationId, packageName))
                 {
                     await Dispatcher.InvokeAsync(() =>
                     {
+                        if (!current() || _isShuttingDown ||
+                            !Devices.Any(item => ReferenceEquals(item, device)))
+                            return;
+
                         device.MirrorError =
                             $"앱 실행 확인 실패: " +
                             $"{lastOperation.State} " +
@@ -4667,6 +4750,7 @@ namespace MultiQuest_Management
                 return;
             }
 
+            _fleetReport?.Close();
             _isFleetLaunchRunning = true;
             this.IsEnabled = false;
 
@@ -4714,18 +4798,6 @@ namespace MultiQuest_Management
                             result.Device?.AgentHost)
                         .ToArray();
 
-                DeviceAppLaunchResult[] accepted =
-                    orderedResults
-                        .Where(result =>
-                            result.Success)
-                        .ToArray();
-
-                DeviceAppLaunchResult[] failed =
-                    orderedResults
-                        .Where(result =>
-                            !result.Success)
-                        .ToArray();
-
                 foreach (
                     DeviceAppLaunchResult result
                     in orderedResults)
@@ -4743,26 +4815,12 @@ namespace MultiQuest_Management
                         $"message={result.Message}");
                 }
 
-                int acceptedCount = accepted.Length;
-                int uncertainCount = failed.Count(result =>
-                    string.Equals(result.State, "TIMEOUT", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(result.State, "network_error", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(result.State, "TOTAL_TIMEOUT", StringComparison.OrdinalIgnoreCase));
-                int explicitFailureCount =
-                    targetDevices.Count - acceptedCount - uncertainCount;
-
-                string failureDetails = string.Join(
-                    "\n",
-                    failed.Select(result =>
-                        $"- {result.Device?.Name} ({result.Device?.AgentHost}) " +
-                        $"[{result.State}] {result.Message}"));
-
-                ShowMsg(
-                    $"{resultTitle} 완료\n" +
-                    $"성공: {acceptedCount}/{targetDevices.Count}대" +
-                    (string.IsNullOrWhiteSpace(failureDetails)
-                        ? ""
-                        : $"\n\n[확인 필요]\n{failureDetails}"));
+                if (!_isShuttingDown)
+                {
+                    ShowFleetLaunchReport(
+                        orderedResults,
+                        resultTitle);
+                }
             }
             catch (OperationCanceledException)
             {
@@ -4815,7 +4873,8 @@ namespace MultiQuest_Management
                             device,
                             candidates,
                             extras,
-                            cancellationToken);
+                            cancellationToken,
+                            fleetReport: true);
 
                     results.Add(result);
                 }
@@ -4972,6 +5031,7 @@ namespace MultiQuest_Management
                 return;
             }
 
+            _fleetReport?.Close();
             _isFleetLaunchRunning = true;
             this.IsEnabled = false;
 
@@ -5025,29 +5085,21 @@ namespace MultiQuest_Management
                         x.Dispatched &&
                         !x.Verified);
 
-                int failed =
-                    ordered.Length -
-                    verified -
-                    dispatched;
-
-                string details = string.Join(
-                    "\n",
-                    ordered
-                        .Where(x => !x.Dispatched)
-                        .Select(x =>
-                            $"- {x.Device?.Name} ({x.Device?.AgentHost}) " +
-                            $"[{x.State}] {x.Message}"));
+                int unknown = ordered.Count(x =>
+                    !x.Dispatched && AppDispatchPolicy.IsUnconfirmed(x.State));
+                int failed = ordered.Length - verified - dispatched - unknown;
+                string details = string.Join("\n", ordered
+                    .Where(x => !x.Dispatched)
+                    .Select(x => $"- {x.Device?.Name} " +
+                        (AppDispatchPolicy.IsUnconfirmed(x.State)
+                            ? "기기에서 수업 확인 필요"
+                            : "요청 실패")));
 
                 ShowMsg(
-                    $"{resultTitle} 명령 결과\n\n" +
-                    $"앱 ACK 확인: {verified}대\n" +
-                    $"Agent 전송 접수: {dispatched}대\n" +
-                    $"명시적 실패: {failed}대\n" +
-                    $"대상: {targetDevices.Count}대\n" +
-                    $"소요 시간: {stopwatch.Elapsed.TotalSeconds:F2}초" +
-                    (string.IsNullOrWhiteSpace(details)
-                        ? ""
-                        : $"\n\n[전송 실패]\n{details}"));
+                    $"{resultTitle} 수업 요청 결과\n" +
+                    $"처리 응답 {verified}대 · 접수 {dispatched}대\n" +
+                    $"확인 필요 {unknown}대 · 실패 {failed}대" +
+                    (details.Length == 0 ? "" : $"\n\n{details}"));
             }
             catch (OperationCanceledException)
             {
@@ -5214,9 +5266,7 @@ namespace MultiQuest_Management
                 bool deliveryUncertain =
                     commandReply?.IsDeliveryUncertain == true;
 
-                bool dispatched =
-                    accepted ||
-                    deliveryUncertain;
+                bool dispatched = accepted;
 
                 string state =
                     accepted
@@ -5231,8 +5281,7 @@ namespace MultiQuest_Management
                     accepted
                         ? "Agent가 0~16초 콘텐츠 재전송을 예약했습니다."
                         : deliveryUncertain
-                            ? "Agent 응답은 확인되지 않았지만 동일 requestId로 " +
-                              "HTTP 재시도를 완료했습니다."
+                            ? "응답이 없습니다. 기기에서 선택한 수업을 확인하세요."
                             : commandReply?.Message ??
                               "Agent가 콘텐츠 명령 예약을 거부했습니다.";
 
@@ -5256,7 +5305,7 @@ namespace MultiQuest_Management
                         Dispatched =
                             dispatched,
                         Verified =
-                            commandReply?.Completed == true,
+                            AppDispatchPolicy.HasCompletedReceipt(commandReply),
                         State = state,
                         Message = message
                     });
@@ -5391,11 +5440,9 @@ namespace MultiQuest_Management
                         packageName);
                 }
 
-                /*
-                 * 첫 번째 영어 패키지가 설치되지 않은 경우 다음 후보를
-                 * 즉시 시도합니다. 다른 명시적 실패도 후보별 패키지 차이일
-                 * 수 있으므로 다음 후보가 있으면 계속 진행합니다.
-                 */
+                // 다른 앱으로 넘어갈 수 있는 근거는 패키지 미설치뿐이다.
+                if (!IsExplicitPackageUnavailable(reply))
+                    break;
             }
 
             return (
@@ -5692,6 +5739,7 @@ namespace MultiQuest_Management
                     ? device.AgentStatusPort
                     : 18080;
 
+            Interlocked.Increment(ref device.AppCommandEpoch);
             return AgentApi.StopAllStoryWingFastDetailedAsync(
                 host: device.AgentHost,
                 port: port,
@@ -5719,8 +5767,7 @@ namespace MultiQuest_Management
                     CancellationToken.None);
 
             return
-                reply?.IsAcceptedSuccess == true ||
-                reply?.IsDeliveryUncertain == true;
+                reply?.IsAcceptedSuccess == true;
         }
 
         // 전체 기기 종료:
@@ -5731,6 +5778,7 @@ namespace MultiQuest_Management
             RoutedEventArgs e)
         {
             PlayClickSound();
+            _fleetReport?.Close();
             this.IsEnabled = false;
 
             var sw = Stopwatch.StartNew();
@@ -5795,20 +5843,21 @@ namespace MultiQuest_Management
                                     $"[{reply?.Error ?? "no_response"}] " +
                                     $"{reply?.Message ?? "Agent 응답 없음"}";
 
-                                if (reply?.IsDeliveryUncertain == true)
+                                Debug.WriteLine(detail);
+                                if (reply == null || reply.IsDeliveryUncertain ||
+                                    AppDispatchPolicy.IsUnconfirmed(reply.Error))
                                 {
-                                    uncertain.Add(detail);
+                                    uncertain.Add(device.Name);
                                 }
                                 else
                                 {
-                                    failed.Add(detail);
+                                    failed.Add(device.Name);
                                 }
                             }
                             catch (Exception ex)
                             {
-                                failed.Add(
-                                    $"{device.Name} ({device.AgentHost}) " +
-                                    $"{ex.GetType().Name}: {ex.Message}");
+                                Debug.WriteLine(ex);
+                                uncertain.Add(device.Name);
                             }
                         },
                         FleetStopConcurrency);
@@ -5817,25 +5866,17 @@ namespace MultiQuest_Management
 
                 sw.Stop();
 
-                int queuedCount =
-                    agentDevices.Count -
-                    failed.Count;
-
-                string details = string.Join(
-                    "\n",
-                    failed
-                        .Select(x =>
-                            "[명시적 실패] " + x)
+                int accepted = agentDevices.Count - failed.Count - uncertain.Count;
+                string details = string.Join("\n",
+                    uncertain.Select(x => "[확인 필요] " + x)
+                        .Concat(failed.Select(x => "[실패] " + x))
                         .OrderBy(x => x));
 
                 ShowMsg(
-                    "전체 종료 시퀀스 전송 완료\n" +
-                    $"전송 접수/추정: {queuedCount}/{agentDevices.Count}대\n" +
-                    $"응답 지연: {uncertain.Count}대\n" +
-                    "실제 STOP은 각 Quest에서 최대 약 2초간 재전송됩니다." +
-                    (string.IsNullOrWhiteSpace(details)
-                        ? ""
-                        : $"\n\n[명시적 실패]\n{details}"));
+                    "전체 종료 요청 결과\n" +
+                    $"접수 {accepted}대 · 확인 필요 {uncertain.Count}대 · 실패 {failed.Count}대\n" +
+                    "종료 여부는 기기에서 확인하세요." +
+                    (details.Length == 0 ? "" : $"\n\n{details}"));
             }
             finally
             {
@@ -7493,6 +7534,7 @@ namespace MultiQuest_Management
                 return;
 
             _isShuttingDown = true;
+            _fleetReport?.Close();
             _recoveryLifetimeCts.Cancel();
             _scanCancelSource?.Cancel();
             _automaticDiscoveryUiTimer?.Stop();
@@ -7697,7 +7739,7 @@ namespace MultiQuest_Management
                 true;
             if (!manualRecovery &&
                 _rtspMirroringControl
-                    .IsControlActive(
+                    .IsReceivingSuppressed(
                         GetDeviceOperationKey(device)))
             {
                 Debug.WriteLine(
@@ -8262,16 +8304,124 @@ namespace MultiQuest_Management
             if (!streamRunning)
                 return;
 
-            if (!device.Rtsp.IsProbablyStalled()) return;
+            string operationKey =
+                GetDeviceOperationKey(device);
+            string recoveryControlKey =
+                operationKey;
+            QuestAgentInfo? status =
+                device.LastAgentStatus;
+            bool statusCurrent =
+                status != null &&
+                RtspQualityProductionFeedPolicy
+                    .IsStatusEvidenceCurrent(
+                        status,
+                        device.ConnectionDiagnostic
+                            .Snapshot,
+                        DateTimeOffset.UtcNow);
+            bool manualStop =
+                status != null &&
+                ConnectionDiagnosticPolicy
+                    .IsManualStop(status);
+            bool receivingSuppressed =
+                _rtspMirroringControl
+                    .IsControlActive(
+                        recoveryControlKey);
+            bool missingClientCandidate =
+                AgentRtspRecoveryPolicy
+                    .ShouldReconnectMissingClient(
+                        status?.StreamState,
+                        status?.RtspClientCount,
+                        statusCurrent,
+                        manualStop,
+                        false,
+                        device.Rtsp
+                            .PlayerAgeMilliseconds,
+                        device.Rtsp
+                            .VideoEvidenceAgeMilliseconds);
+            bool regularStall =
+                device.Rtsp.IsProbablyStalled();
+            if (!missingClientCandidate && !regularStall)
+                return;
 
-            string key =
+            string restartCountKey =
                 $"stall:{GetDeviceOperationKey(device)}";
+            string cooldownKey =
+                missingClientCandidate
+                    ? $"missing-client:{operationKey}"
+                    : restartCountKey;
+
+            bool endpointRecovered = false;
+            bool endpointReachable = true;
+            if (missingClientCandidate)
+            {
+                endpointReachable =
+                    await ProbeRtspEndpointAsync(
+                        device.RtspUrl,
+                        _recoveryLifetimeCts.Token);
+                lock (_rtspHealthLock)
+                {
+                    bool hadPrevious =
+                        _lastRtspProbeReachable
+                            .TryGetValue(
+                                operationKey,
+                                out bool previous);
+                    endpointRecovered =
+                        AgentRtspRecoveryPolicy
+                            .DidRtspEndpointBecomeReachable(
+                                hadPrevious,
+                                previous,
+                                endpointReachable);
+                    _lastRtspProbeReachable[
+                        operationKey] =
+                        endpointReachable;
+                }
+
+                if (!endpointReachable)
+                {
+                    return;
+                }
+            }
+
+            if (
+                receivingSuppressed &&
+                (!missingClientCandidate ||
+                 !endpointRecovered))
+            {
+                return;
+            }
+            if (
+                receivingSuppressed &&
+                _rtspMirroringControl
+                    .TryStartReachabilityRecoveryProbe(
+                        recoveryControlKey,
+                        DateTimeOffset.UtcNow,
+                        "RtspEndpointReachable"))
+            {
+                device.AdaptiveMirroringPhase =
+                    RtspMirroringControlPhase
+                        .RecoveryProbe;
+                device.MirrorError =
+                    "화면 연결을 다시 확인하고 있습니다.";
+            }
 
             // 호스트별 재시작 횟수 확인: 3회 이상이면 중단 (무한 루프 방지)
             int restartCount;
             lock (_rtspHealthLock)
             {
-                _rtspHardRestartCounts.TryGetValue(key, out restartCount);
+                _rtspHardRestartCounts.TryGetValue(
+                    restartCountKey,
+                    out restartCount);
+            }
+            if (
+                missingClientCandidate &&
+                endpointRecovered)
+            {
+                lock (_rtspHealthLock)
+                {
+                    _rtspHardRestartCounts.Remove(
+                        restartCountKey);
+                }
+                restartCount = 0;
             }
             if (restartCount >= 3)
             {
@@ -8279,17 +8429,79 @@ namespace MultiQuest_Management
                 return;
             }
 
-            if (!CanHardRestartRtsp(key, cooldownMs: 20_000)) return;
+            if (!CanHardRestartRtsp(
+                    cooldownKey,
+                    cooldownMs:
+                            missingClientCandidate
+                            ? 8_000
+                            : 20_000))
+            {
+                return;
+            }
 
             Debug.WriteLine(
                 $"[StallRecovery] {device.Name} WPF player stalled. " +
+                $"missingClient={missingClientCandidate} " +
+                $"endpointRecovered={endpointRecovered} " +
+                $"ageMs={device.Rtsp.VideoEvidenceAgeMilliseconds:F0} " +
                 $"HardRestart only #{restartCount + 1} (Agent capture 재시작 안 함)");
 
             // WPF 플레이어 문제와 Agent Capture 문제를 분리.
             // RestartCaptureAsync를 여기서 호출하면:
             //   RTSP 서버 재생성 → VLC 재연결 → stall 재감지 → 무한 루프
             // WPF 타일만 재생성하여 VLC가 현재 RTSP 세션에 다시 붙게 합니다.
-            await HardRestartRtspTileAsync(device, "client stall: WPF player restart only");
+            await HardRestartRtspTileAsync(
+                device,
+                endpointRecovered
+                    ? "client reachability: RTSP endpoint restored"
+                    : "client stall: WPF player restart only");
+        }
+
+        private static async Task<bool> ProbeRtspEndpointAsync(
+            string rtspUrl,
+            CancellationToken cancellationToken)
+        {
+            if (!TryGetRtspEndpoint(
+                    rtspUrl,
+                    out string host,
+                    out int port))
+            {
+                return false;
+            }
+
+            using var timeout =
+                CancellationTokenSource
+                    .CreateLinkedTokenSource(
+                        cancellationToken);
+            timeout.CancelAfter(
+                TimeSpan.FromMilliseconds(750));
+            try
+            {
+                using var client =
+                    new TcpClient();
+                await client.ConnectAsync(
+                    host,
+                    port,
+                    timeout.Token);
+                return client.Connected;
+            }
+            catch (OperationCanceledException)
+                when (!cancellationToken.IsCancellationRequested)
+            {
+                return false;
+            }
+            catch (SocketException)
+            {
+                return false;
+            }
+            catch (IOException)
+            {
+                return false;
+            }
+            catch (ObjectDisposedException)
+            {
+                return false;
+            }
         }
 
         /// <summary>
@@ -11403,6 +11615,8 @@ namespace MultiQuest_Management
 
         /// <summary>Agent가 보내는 고유 기기 ID (deviceId). IP가 중복되는 환경에서 실쭴 식별용.</summary>
         public string AgentDeviceId { get; set; }
+
+        internal long AppCommandEpoch;
 
         public string Name
         {

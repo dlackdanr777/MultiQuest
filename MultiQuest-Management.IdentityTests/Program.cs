@@ -10,6 +10,13 @@ internal static class Program
 {
     private static readonly List<(string Name, Func<Task> Run)> Tests =
     [
+        ("MQ04B 접수·전달·활성 구분", FleetResultEvidence),
+        ("MQ04B 미전송 재시도 제한", FleetRetryEligibility),
+        ("MQ04B 지연 응답 격리", FleetForeignResult),
+        ("MQ04 앱 명령 미확인과 후보 전환", AppDispatchOutcomes),
+        ("MQ04 실행 결과 상관관계", AppOperationCorrelation),
+        ("MQ03F 백그라운드 START 사용자 조작 안내", BackgroundStartRequiresUserAction),
+        ("MQ03F RTSP client0 복귀 정책", MissingRtspClientRecoveryPolicy),
         ("기존 정상 DeviceId 유효성", ExistingDeviceIdIsValid),
         ("null 공백 unknown ID 거절", InvalidDeviceIdsAreRejected),
         ("unknown 공통 ID 등록 방지", LegacyUnknownIdIsRejected),
@@ -113,6 +120,515 @@ internal static class Program
         Console.WriteLine(
             $"RESULT total={Tests.Count} passed={Tests.Count - failures} failed={failures}");
         return failures == 0 ? 0 : 1;
+    }
+
+    private static AgentOperationInfo FleetOperation() =>
+        new()
+        {
+            OperationId =
+                Guid.NewGuid().ToString("D"),
+            Type = "launch",
+            Target = "lesson",
+            Accepted = true,
+            Exists = true,
+            State = "FAILED",
+            Failed = true,
+            Retryable = true,
+            Message = "launch_not_sent"
+        };
+
+    private static Task FleetResultEvidence()
+    {
+        AgentOperationInfo operation =
+            FleetOperation();
+
+        FleetLaunchState Read(
+            bool supported) =>
+            FleetLaunchPolicy.Read(
+                operation,
+                operation.OperationId,
+                "lesson",
+                supported);
+
+        operation.Failed = false;
+        operation.State =
+            "DISPATCHED";
+        Require(
+            Read(true) ==
+                FleetLaunchState.Pending,
+            "접수는 활성 응답이 아닙니다.");
+
+        operation.Completed = true;
+        operation.State =
+            "COMPLETED";
+        operation.Message =
+            "APP_STATE_active";
+        Require(
+            Read(true) ==
+                FleetLaunchState.Active,
+            "활성 응답 누락");
+        Require(
+            Read(false) ==
+                FleetLaunchState.Dispatched,
+            "구버전 완료 오판");
+
+        operation.Details =
+            JsonSerializer.SerializeToElement(
+                new
+                {
+                    verification =
+                        "DISPATCH_ONLY"
+                });
+        Require(
+            Read(true) ==
+                FleetLaunchState.Dispatched,
+            "전달과 활성 구분");
+        return Task.CompletedTask;
+    }
+
+    private static Task FleetRetryEligibility()
+    {
+        AgentOperationInfo operation =
+            FleetOperation();
+
+        FleetLaunchState Read() =>
+            FleetLaunchPolicy.Read(
+                operation,
+                operation.OperationId,
+                "lesson",
+                true);
+
+        TimeSpan recent =
+            TimeSpan.FromSeconds(59);
+        Require(
+            FleetLaunchPolicy.CanRetry(
+                Read(),
+                true,
+                false,
+                recent),
+            "미전송 재시도 누락");
+        Require(
+            !FleetLaunchPolicy.CanRetry(
+                Read(),
+                true,
+                true,
+                recent),
+            "중복 클릭");
+        Require(
+            !FleetLaunchPolicy.CanRetry(
+                Read(),
+                false,
+                false,
+                recent),
+            "새 명령 이후 재시도");
+        Require(
+            !FleetLaunchPolicy.CanRetry(
+                Read(),
+                true,
+                false,
+                TimeSpan.FromMinutes(1)),
+            "만료");
+
+        foreach (
+            FleetLaunchState state in
+                Enum.GetValues<
+                    FleetLaunchState>())
+        {
+            Require(
+                FleetLaunchPolicy.CanRetry(
+                    state,
+                    true,
+                    false,
+                    recent) ==
+                    (state ==
+                        FleetLaunchState
+                            .Unsent),
+                state.ToString());
+        }
+
+        operation.Retryable = false;
+        Require(
+            Read() !=
+                FleetLaunchState.Unsent,
+            "재시도 불가");
+        operation.Retryable = true;
+        foreach (
+            string code in
+                new[]
+                {
+                    "app_active_ack_timeout",
+                    "activity_launch_dispatch_failed",
+                    ""
+                })
+        {
+            operation.Message = code;
+            Require(
+                Read() ==
+                    FleetLaunchState
+                        .Unconfirmed,
+                "불명확한 실패 재시도 금지");
+        }
+
+        var lookupFailure =
+            new AgentOperationInfo
+            {
+                Exists = true,
+                OperationId =
+                    operation.OperationId,
+                State = "TIMEOUT",
+                Failed = true,
+                Retryable = true,
+                Message =
+                    "Operation status request timed out"
+            };
+        Require(
+            FleetLaunchPolicy.Read(
+                lookupFailure,
+                operation.OperationId,
+                "lesson",
+                true) ==
+                FleetLaunchState.Pending,
+            "일시 조회 실패를 기기 변경으로 판정했습니다.");
+        lookupFailure.Retryable = false;
+        Require(
+            FleetLaunchPolicy.Read(
+                lookupFailure,
+                operation.OperationId,
+                "lesson",
+                true) ==
+                FleetLaunchState.Unconfirmed,
+            "복구 불가 조회 실패 판정");
+
+        string failedId =
+            operation.OperationId;
+        var retryReply =
+            new AgentCommandReply
+            {
+                Ok = true,
+                Accepted = true,
+                OperationId =
+                    Guid.NewGuid()
+                        .ToString("D"),
+                PackageName = null
+            };
+        Require(
+            FleetLaunchPolicy
+                .IsCompatibleRetryReply(
+                    retryReply,
+                    failedId,
+                    "lesson"),
+            "생략된 packageName을 retry 성공에서 거절했습니다.");
+        retryReply.PackageName =
+            "other";
+        Require(
+            !FleetLaunchPolicy
+                .IsCompatibleRetryReply(
+                    retryReply,
+                    failedId,
+                    "lesson"),
+            "다른 package retry 응답 허용");
+
+        return Task.CompletedTask;
+    }
+
+    private static Task FleetForeignResult()
+    {
+        AgentOperationInfo operation =
+            FleetOperation();
+        string id =
+            operation.OperationId;
+        Require(
+            FleetLaunchPolicy.Read(
+                operation,
+                id,
+                "other",
+                true) ==
+                FleetLaunchState.Superseded,
+            "패키지");
+        Require(
+            FleetLaunchPolicy.Read(
+                operation,
+                Guid.NewGuid()
+                    .ToString(),
+                "lesson",
+                true) ==
+                FleetLaunchState.Superseded,
+            "다른 작업");
+
+        operation.Type = "stop";
+        Require(
+            FleetLaunchPolicy.Read(
+                operation,
+                id,
+                "lesson",
+                true) ==
+                FleetLaunchState.Superseded,
+            "종료");
+
+        operation.Type = "launch";
+        operation.Cancelled = true;
+        Require(
+            FleetLaunchPolicy.Read(
+                operation,
+                id,
+                "lesson",
+                true) ==
+                FleetLaunchState.Superseded,
+            "취소");
+
+        operation.Exists = false;
+        Require(
+            FleetLaunchPolicy.Read(
+                operation,
+                id,
+                "lesson",
+                true) ==
+                FleetLaunchState.Pending,
+            "조회 오류");
+        return Task.CompletedTask;
+    }
+
+    private static Task AppDispatchOutcomes()
+    {
+        foreach (string state in new[] { "DELIVERY_UNCERTAIN", "timeout", "TOTAL_TIMEOUT",
+                     "network_error", "INVALID_RESPONSE", "CLIENT_EXCEPTION", "SUPERSEDED" })
+            Require(AppDispatchPolicy.IsUnconfirmed(state), state);
+
+        Require(!AppDispatchPolicy.IsUnconfirmed("package_not_installed"), "거절 판정");
+        Require(AppDispatchPolicy.IsMissingPackage("package_not_installed"), "패키지 누락");
+        foreach (string code in new[] { "404", "not_found", "device_identity_mismatch", "timeout" })
+            Require(!AppDispatchPolicy.IsMissingPackage(code), code);
+
+        var reply = new AgentCommandReply { Ok = true, Accepted = true, OperationId = "op" };
+        Require(!AppDispatchPolicy.HasCompletedReceipt(reply), "접수만으로 완료 판정");
+        reply.Completed = true;
+        reply.StatusCode = HttpStatusCode.NoContent;
+        Require(!AppDispatchPolicy.HasCompletedReceipt(reply), "빈 응답");
+        reply.StatusCode = HttpStatusCode.OK;
+        Require(AppDispatchPolicy.HasCompletedReceipt(reply), "완료 응답");
+        return Task.CompletedTask;
+    }
+
+    private static Task AppOperationCorrelation()
+    {
+        var op = new AgentOperationInfo
+        {
+            Exists = true, Failed = true, State = "FAILED", Type = "launch",
+            OperationId = "op1", Target = "lesson"
+        };
+        Require(AppDispatchPolicy.IsLaunchFailure(op, "op1", "lesson"), "현재 실행 실패");
+        Require(!AppDispatchPolicy.IsLaunchFailure(op, "op2", "lesson"), "이전 작업");
+        Require(!AppDispatchPolicy.IsLaunchFailure(op, "op1", "other"), "다른 대상");
+        op.Type = "captureStart";
+        Require(!AppDispatchPolicy.IsLaunchFailure(op, "op1", "lesson"), "다른 명령");
+        op.Type = "launch";
+        op.Exists = false;
+        Require(!AppDispatchPolicy.IsLaunchFailure(op, "op1", "lesson"), "조회 실패");
+        return Task.CompletedTask;
+    }
+
+    private static Task BackgroundStartRequiresUserAction()
+    {
+        var device = new Device
+        {
+            AgentDeviceId = "BACKGROUNDSTART1",
+            AgentHost = "192.168.50.20",
+            AgentStatusPort = 18080,
+            StreamState = "ERROR"
+        };
+        var status = new QuestAgentInfo
+        {
+            DeviceId = device.AgentDeviceId,
+            StreamState = "ERROR",
+            CaptureServiceAlive = true,
+            LastCaptureError =
+                "background_activity_start_blocked",
+            Interactive = true,
+            DeviceIdle = false,
+            PowerSampleValid = true,
+            PowerSampleAgeMs = 0
+        };
+        ConnectionDiagnosticSnapshot diagnostic =
+            ConnectionDiagnosticPolicy.Evaluate(
+                new DeviceDiagnosticInput
+                {
+                    Device = device,
+                    Result = new AgentStatusResult
+                    {
+                        Status = status,
+                        FailureKind =
+                            AgentStatusFailureKind.None,
+                        ElapsedMilliseconds = 10
+                    }
+                });
+
+        Require(
+            diagnostic.Code == "MQ-STREAM-002",
+            "Android 사용자 조작 필요 상태가 일반 자동 복구로 분류됐습니다.");
+        Require(
+            !diagnostic.AutomaticRecoveryAllowed &&
+            !diagnostic.CanRequestReconnect,
+            "백그라운드 차단 상태에서 자동 또는 Manager 재시도가 허용됐습니다.");
+        Require(
+            diagnostic.RecommendedAction.Contains(
+                "Agent",
+                StringComparison.Ordinal),
+            "사용자 직접 Agent 오픈 안내가 없습니다.");
+        return Task.CompletedTask;
+    }
+
+    private static Task MissingRtspClientRecoveryPolicy()
+    {
+        Require(
+            AgentRtspRecoveryPolicy
+                .ShouldReconnectMissingClient(
+                    "RUNNING",
+                    0,
+                    statusCurrent: true,
+                    manualStop: false,
+                    receivingSuppressed: false,
+                    playerAgeMilliseconds: 3_000,
+                    videoEvidenceAgeMilliseconds: 3_000),
+            "3초 이상 client0 상태가 복구 대상으로 인정되지 않았습니다.");
+
+        bool[] blocked =
+        [
+            AgentRtspRecoveryPolicy
+                .ShouldReconnectMissingClient(
+                    "STOPPED",
+                    0,
+                    true,
+                    false,
+                    false,
+                    10_000,
+                    10_000),
+            AgentRtspRecoveryPolicy
+                .ShouldReconnectMissingClient(
+                    "RUNNING",
+                    1,
+                    true,
+                    false,
+                    false,
+                    10_000,
+                    10_000),
+            AgentRtspRecoveryPolicy
+                .ShouldReconnectMissingClient(
+                    "RUNNING",
+                    0,
+                    false,
+                    false,
+                    false,
+                    10_000,
+                    10_000),
+            AgentRtspRecoveryPolicy
+                .ShouldReconnectMissingClient(
+                    "RUNNING",
+                    0,
+                    true,
+                    true,
+                    false,
+                    10_000,
+                    10_000),
+            AgentRtspRecoveryPolicy
+                .ShouldReconnectMissingClient(
+                    "RUNNING",
+                    0,
+                    true,
+                    false,
+                    true,
+                    10_000,
+                    10_000),
+            AgentRtspRecoveryPolicy
+                .ShouldReconnectMissingClient(
+                    "RUNNING",
+                    0,
+                    true,
+                    false,
+                    false,
+                    2_999,
+                    10_000),
+            AgentRtspRecoveryPolicy
+                .ShouldReconnectMissingClient(
+                    "RUNNING",
+                    0,
+                    true,
+                    false,
+                    false,
+                    10_000,
+                    2_999)
+        ];
+        Require(
+            blocked.All(value => !value),
+            "STOP, client1, stale/limited 또는 3초 미만 상태가 복구 대상으로 오인됐습니다.");
+        Require(
+            AgentRtspRecoveryPolicy
+                .DidRtspEndpointBecomeReachable(
+                    hadPreviousObservation: true,
+                    previousReachable: false,
+                    currentReachable: true),
+            "장기 outage 뒤 RTSP 포트 복원이 감지되지 않았습니다.");
+        Require(
+            !AgentRtspRecoveryPolicy
+                .DidRtspEndpointBecomeReachable(
+                    hadPreviousObservation: false,
+                    previousReachable: true,
+                    currentReachable: false) &&
+            !AgentRtspRecoveryPolicy
+                .DidRtspEndpointBecomeReachable(
+                    hadPreviousObservation: true,
+                    previousReachable: true,
+                    currentReachable: true),
+            "포트가 계속 도달 가능하거나 아직 불가한 경우 복구 이벤트가 반복됐습니다.");
+
+        var tracker =
+            new RtspMirroringControlTracker();
+        tracker.Evaluate(
+            new RtspMirroringControlInput(
+                "A",
+                RtspQualityObservationState.DEGRADED,
+                true,
+                true,
+                false,
+                true,
+                false,
+                false,
+                DateTimeOffset.UtcNow));
+        Require(
+            tracker.IsControlActive("A") &&
+            tracker.IsReceivingSuppressed("A"),
+            "장기 RTSP 품질 제한 상태가 수신 중지 대상으로 유지되지 않았습니다.");
+        Require(
+            tracker.TryStartReachabilityRecoveryProbe(
+                "A",
+                DateTimeOffset.UtcNow,
+                "RtspEndpointReachable"),
+            "RTSP 포트 복원 시 Limited 상태가 RecoveryProbe로 승격되지 않았습니다.");
+        Require(
+            tracker.TryGetState(
+                "A",
+                out RtspMirroringControlState
+                    recoveryProbeState) &&
+            tracker.IsControlActive("A") &&
+            !tracker.IsReceivingSuppressed("A") &&
+            recoveryProbeState.Phase ==
+                RtspMirroringControlPhase
+                    .RecoveryProbe,
+            "RecoveryProbe가 수신 가능 상태임에도 제한 상태로 남아 있습니다.");
+        Require(
+            tracker.TryGetState(
+                "A",
+                out RtspMirroringControlState state) &&
+            state.Phase ==
+                RtspMirroringControlPhase
+                    .RecoveryProbe,
+            "복귀 정책 상태가 RecoveryProbe로 기록되지 않았습니다.");
+        Require(
+            !tracker.TryStartReachabilityRecoveryProbe(
+                "A",
+                DateTimeOffset.UtcNow,
+                "duplicate"),
+            "같은 RecoveryProbe가 중복 생성됐습니다.");
+        return Task.CompletedTask;
     }
 
     private static Task ExistingDeviceIdIsValid()

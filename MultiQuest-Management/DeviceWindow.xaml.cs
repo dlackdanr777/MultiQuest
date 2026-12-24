@@ -1775,16 +1775,11 @@ namespace MultiQuest_Management
 
                 if (reply?.IsAcceptedSuccess == true)
                 {
-                    SetWindowStatus("앱 종료 시퀀스 전송 완료");
+                    SetWindowStatus("앱 종료 요청 접수");
                 }
-                else if (deliveryUncertain)
+                else if (reply == null || deliveryUncertain || AppDispatchPolicy.IsUnconfirmed(reply.Error))
                 {
-                    /*
-                     * Quest에서 실제 종료는 진행되지만 HTTP 응답만 늦은 상태입니다.
-                     * 사용자에게 실패/시간초과처럼 보이지 않게 전송 완료로 표시합니다.
-                     */
-                    SetWindowStatus(
-                        "앱 종료 시퀀스 전송 완료 (Agent 응답 지연)");
+                    SetWindowStatus("응답 없음 · 기기에서 종료 여부를 확인하세요.");
                 }
                 else
                 {
@@ -1897,8 +1892,8 @@ namespace MultiQuest_Management
 
                 SetWindowStatus(
                     accepted
-                        ? "앱 실행 요청 전송 완료"
-                        : "앱 실행 요청이 명시적으로 거부됨");
+                        ? "앱 실행 요청 접수"
+                        : "실행 요청 미확인 · 기기 화면을 확인하세요.");
             }
             catch (OperationCanceledException)
                 when (IsClosingOrClosed ||
@@ -2310,12 +2305,18 @@ namespace MultiQuest_Management
                 if (IsClosingOrClosed)
                     return;
 
+                if (!result.Success && AppDispatchPolicy.IsUnconfirmed(result.State))
+                {
+                    SetWindowStatus("응답 미확인 · 기기에서 선택한 수업을 확인하세요.");
+                    return;
+                }
+
                 if (result.Success)
                 {
                     SetWindowStatus(
                         result.Verified
-                            ? $"코딩 Stage {_selectedCodingLevel + 1} / Lesson {lesson} 실행 확인 완료"
-                            : $"코딩 Stage {_selectedCodingLevel + 1} / Lesson {lesson} 명령 전송 완료");
+                            ? $"코딩 Stage {_selectedCodingLevel + 1} / Lesson {lesson} 처리 응답 확인"
+                            : $"코딩 Stage {_selectedCodingLevel + 1} / Lesson {lesson} 수업 요청 접수");
                 }
                 else
                 {
@@ -2388,12 +2389,18 @@ namespace MultiQuest_Management
                 if (IsClosingOrClosed)
                     return;
 
+                if (!result.Success && AppDispatchPolicy.IsUnconfirmed(result.State))
+                {
+                    SetWindowStatus("응답 미확인 · 기기에서 선택한 수업을 확인하세요.");
+                    return;
+                }
+
                 if (result.Success)
                 {
                     SetWindowStatus(
                         result.Verified
-                            ? $"영어 Stage {stage + 1} 실행 확인 완료"
-                            : $"영어 Stage {stage + 1} 명령 전송 완료");
+                            ? $"영어 Stage {stage + 1} 처리 응답 확인"
+                            : $"영어 Stage {stage + 1} 수업 요청 접수");
                 }
                 else
                 {
@@ -2473,12 +2480,18 @@ namespace MultiQuest_Management
                 if (IsClosingOrClosed)
                     return;
 
+                if (!result.Success && AppDispatchPolicy.IsUnconfirmed(result.State))
+                {
+                    SetWindowStatus("응답 미확인 · 기기에서 선택한 수업을 확인하세요.");
+                    return;
+                }
+
                 if (result.Success)
                 {
                     SetWindowStatus(
                         result.Verified
-                            ? $"가든 앱: {plant} 실행 확인 완료"
-                            : $"가든 앱: {plant} 명령 전송 완료");
+                            ? $"가든 앱: {plant} 처리 응답 확인"
+                            : $"가든 앱: {plant} 수업 요청 접수");
                 }
                 else
                 {
@@ -2554,12 +2567,18 @@ namespace MultiQuest_Management
                 if (IsClosingOrClosed)
                     return;
 
+                if (!result.Success && AppDispatchPolicy.IsUnconfirmed(result.State))
+                {
+                    SetWindowStatus("응답 미확인 · 기기에서 선택한 수업을 확인하세요.");
+                    return;
+                }
+
                 if (result.Success)
                 {
                     SetWindowStatus(
                         result.Verified
-                            ? $"두뇌 트레이닝: {label} 실행 확인 완료"
-                            : $"두뇌 트레이닝: {label} 명령 전송 완료");
+                            ? $"두뇌 트레이닝: {label} 처리 응답 확인"
+                            : $"두뇌 트레이닝: {label} 수업 요청 접수");
                 }
                 else
                 {
@@ -2638,11 +2657,17 @@ namespace MultiQuest_Management
 
                 if (IsClosingOrClosed) return;
 
+                if (!result.Success && AppDispatchPolicy.IsUnconfirmed(result.State))
+                {
+                    SetWindowStatus("응답 미확인 · 기기에서 선택한 수업을 확인하세요.");
+                    return;
+                }
+
                 if (result.Success)
                 {
                     SetWindowStatus(result.Verified
-                        ? $"액티비티: {label} 실행 확인 완료"
-                        : $"액티비티: {label} 명령 전송 완료");
+                        ? $"액티비티: {label} 처리 응답 확인"
+                        : $"액티비티: {label} 수업 요청 접수");
                 }
                 else
                 {
@@ -2706,11 +2731,17 @@ namespace MultiQuest_Management
 
                 if (IsClosingOrClosed) return;
 
+                if (!result.Success && AppDispatchPolicy.IsUnconfirmed(result.State))
+                {
+                    SetWindowStatus("응답 미확인 · 기기에서 선택한 수업을 확인하세요.");
+                    return;
+                }
+
                 if (result.Success)
                 {
                     SetWindowStatus(result.Verified
-                        ? "액티비티: 페인트 대결 실행 확인 완료"
-                        : "액티비티: 페인트 대결 명령 전송 완료");
+                        ? "액티비티: 페인트 대결 처리 응답 확인"
+                        : "액티비티: 페인트 대결 수업 요청 접수");
 
                     _mainWindow.NavigateToMultiScreenPanel();
                 }

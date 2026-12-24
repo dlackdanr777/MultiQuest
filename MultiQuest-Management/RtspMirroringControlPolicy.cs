@@ -374,6 +374,40 @@ public sealed class RtspMirroringControlTracker
         }
     }
 
+    public bool TryStartReachabilityRecoveryProbe(
+        string deviceKey,
+        DateTimeOffset nowUtc,
+        string reason)
+    {
+        if (string.IsNullOrWhiteSpace(deviceKey) ||
+            nowUtc == default)
+        {
+            return false;
+        }
+
+        lock (_lock)
+        {
+            if (!_states.TryGetValue(
+                    deviceKey,
+                    out RtspMirroringControlState current) ||
+                current.Phase !=
+                    RtspMirroringControlPhase.Limited)
+            {
+                return false;
+            }
+
+            _states[deviceKey] =
+                new RtspMirroringControlState(
+                    RtspMirroringControlPhase.RecoveryProbe,
+                    nowUtc,
+                    current.LimitedCount,
+                    string.IsNullOrWhiteSpace(reason)
+                        ? "EndpointBecameReachable"
+                        : reason);
+            return true;
+        }
+    }
+
     public void Cancel(string deviceKey)
     {
         if (string.IsNullOrWhiteSpace(deviceKey))

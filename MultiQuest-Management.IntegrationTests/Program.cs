@@ -1189,6 +1189,24 @@ internal static class Program
             launchedAfterStop.IsAcceptedSuccess,
             "종료 직후 실행 요청 실패");
 
+        long commandsBeforeLostStop =
+            agent.ExecutedCommandCount;
+        agent.Fault.LoseCommandResponse = true;
+        AgentCommandReply lostStop =
+            await AgentApi.StopAllStoryWingFastDetailedAsync(
+                agent.Host,
+                agent.Port,
+                expectedDeviceId: agent.State.DeviceId);
+        agent.Fault.LoseCommandResponse = false;
+        Require(
+            lostStop.IsDeliveryUncertain,
+            "STOP 응답 유실이 delivery uncertain으로 분류되지 않았습니다.");
+        await Task.Delay(350);
+        Require(
+            agent.ExecutedCommandCount ==
+                commandsBeforeLostStop + 1,
+            "응답 유실 STOP이 Manager 백그라운드 재전송으로 중복 실행됐습니다.");
+
         AgentCommandReply[] burst = await Task.WhenAll(
             Enumerable.Range(0, 5).Select(_ =>
                 AgentApi.LaunchAppDetailedAsync(

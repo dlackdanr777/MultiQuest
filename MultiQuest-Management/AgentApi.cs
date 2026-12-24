@@ -135,7 +135,6 @@ namespace MultiQuest_Management
         private static readonly TimeSpan FastStopAllTimeout =
             TimeSpan.FromMilliseconds(2_500);
 
-        private const int StopAllBackgroundRetryDelayMs = 220;
         /*
          * 6~16대 동시 전송 환경에서는 1.5초가 너무 공격적이어서
          * Agent가 정상이어도 WPF가 먼저 취소하는 경우가 있었습니다.
@@ -835,9 +834,7 @@ namespace MultiQuest_Management
                     expectedDeviceId)
                 .ConfigureAwait(false);
 
-            return
-                reply.IsAcceptedSuccess ||
-                reply.IsDeliveryUncertain;
+            return reply.IsAcceptedSuccess;
         }
 
         public static async Task<bool> LaunchAppAsync(
@@ -1475,6 +1472,7 @@ namespace MultiQuest_Management
                     "com.StoryWing.Storywing_Class",
                     "com.StoryWing.StorywingClass"
                 },
+                stopRequestId = Guid.NewGuid().ToString("N"),
                 fast = true
             };
 
@@ -1489,11 +1487,8 @@ namespace MultiQuest_Management
                     expectedDeviceId)
                 .ConfigureAwait(false);
 
-            if (
-                reply?.IsDeliveryUncertain == true &&
-                !cancellationToken.IsCancellationRequested
-            )
-            {
+            // Old retry rationale below is obsolete. Never POST a delayed STOP:
+            // the teacher may already have started another lesson.
                 /*
                  * 첫 요청은 Quest에 도착했지만 응답만 유실됐을 수 있습니다.
                  * DeviceWindow/UI를 더 오래 막지 않고 동일 STOP 요청을
@@ -1502,54 +1497,7 @@ namespace MultiQuest_Management
                  * STOP은 멱등적이며 Agent의 새 시퀀스가 기존 시퀀스를 대체하므로
                  * 레거시 앱 종료 안정성을 높이면서 사용자 UI 지연을 만들지 않습니다.
                  */
-                _ = RetryStopAllInBackgroundAsync(
-                    host,
-                    port,
-                    requestBody,
-                    expectedDeviceId);
-            }
-
             return reply;
-        }
-
-        private static async Task RetryStopAllInBackgroundAsync(
-            string host,
-            int port,
-            object requestBody,
-            string expectedDeviceId)
-        {
-            try
-            {
-                await Task.Delay(
-                        StopAllBackgroundRetryDelayMs)
-                    .ConfigureAwait(false);
-
-                AgentCommandReply retryReply =
-                    await SendCommandAsync(
-                        host,
-                        port,
-                        "/command/stopAllStoryWing",
-                        requestBody,
-                        FastStopAllTimeout,
-                        CancellationToken.None,
-                        expectedDeviceId)
-                    .ConfigureAwait(false);
-
-                System.Diagnostics.Debug.WriteLine(
-                    $"[AgentApi/StopAllRetry] " +
-                    $"host={host}:{NormalizePort(port)} " +
-                    $"accepted={retryReply?.IsAcceptedSuccess} " +
-                    $"uncertain={retryReply?.IsDeliveryUncertain} " +
-                    $"error={retryReply?.Error} " +
-                    $"message={retryReply?.Message}");
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine(
-                    $"[AgentApi/StopAllRetry] " +
-                    $"host={host}:{NormalizePort(port)} " +
-                    $"error={ex.GetType().Name}: {ex.Message}");
-            }
         }
 
         /// <summary>
@@ -1577,9 +1525,7 @@ namespace MultiQuest_Management
                     expectedDeviceId)
                 .ConfigureAwait(false);
 
-            return
-                reply.IsAcceptedSuccess ||
-                reply.IsDeliveryUncertain;
+            return reply.IsAcceptedSuccess;
         }
 
         /// <summary>
@@ -1914,6 +1860,46 @@ namespace MultiQuest_Management
 
             bool[] results = await Task.WhenAll(tasks).ConfigureAwait(false);
             return results.All(x => x);
+        }
+
+        internal static Task<AgentCommandReply>
+            RetryFailedLaunchAsync(
+                string host,
+                int port,
+                string expectedDeviceId,
+                string packageName,
+                string failedOperationId,
+                CancellationToken cancellationToken)
+        {
+            if (
+                !AgentIdentity.IsValidDeviceId(
+                    expectedDeviceId) ||
+                string.IsNullOrWhiteSpace(
+                    packageName) ||
+                packageName != packageName.Trim() ||
+                !Guid.TryParseExact(
+                    failedOperationId,
+                    "D",
+                    out _))
+            {
+                return Task.FromResult(
+                    InvalidRequest(
+                        "retry failed launch request is invalid"));
+            }
+
+            return SendCommandAsync(
+                host,
+                port,
+                "/command/retryFailedLaunch",
+                new
+                {
+                    expectedDeviceId,
+                    packageName,
+                    failedOperationId
+                },
+                FastLaunchCommandTimeout,
+                cancellationToken,
+                expectedDeviceId);
         }
 
         private static async Task<AgentCommandReply> SendCommandAsync(

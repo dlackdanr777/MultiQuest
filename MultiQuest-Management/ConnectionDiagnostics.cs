@@ -325,6 +325,27 @@ public static class ConnectionDiagnosticPolicy
                 icon: "■");
         }
 
+        if (string.Equals(
+                status.LastCaptureError,
+                "background_activity_start_blocked",
+                StringComparison.Ordinal))
+        {
+            return Create(
+                "MQ-STREAM-002",
+                "Agent에서 화면 공유 확인 필요",
+                "Android에서 Agent 화면 공유 권한 화면을 자동으로 열지 못했습니다.\n관리 연결은 유지됩니다.",
+                "기기에서 MultiQuest Agent를 한 번 열고 화면 공유를 확인해 주세요.",
+                input,
+                0,
+                lastSuccess,
+                null,
+                automaticRecoveryAllowed: false,
+                canReconnect: false,
+                icon: "◇",
+                severity:
+                    ConnectionDiagnosticSeverity.Warning);
+        }
+
         if (device.AdaptiveMirroringPhase ==
                 RtspMirroringControlPhase.Limited)
         {
