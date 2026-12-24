@@ -1428,12 +1428,16 @@ ResizeMode="CanResize">
                                                         </TextBlock>
                                                         <!-- 연결 불안정/오프라인일 때만 표시 -->
                                                         <TextBlock Text="{Binding ConnectionStatusText}"
+                                                                   ToolTip="{Binding PowerGuidance}"
                                                                    Foreground="{Binding StatusIndicatorColor}"
                                                                    FontSize="9" Margin="0,-1,0,0">
                                                             <TextBlock.Style>
                                                                 <Style TargetType="TextBlock">
                                                                     <Setter Property="Visibility" Value="Collapsed"/>
                                                                     <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding HasIdleHint}" Value="True">
+                                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                                        </DataTrigger>
                                                                         <DataTrigger Binding="{Binding Status}" Value="Unstable">
                                                                             <Setter Property="Visibility" Value="Visible"/>
                                                                         </DataTrigger>

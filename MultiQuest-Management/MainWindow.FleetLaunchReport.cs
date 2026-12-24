@@ -24,7 +24,28 @@ namespace MultiQuest_Management
             int Port,
             long Epoch,
             string Package,
-            string OperationId);
+            string OperationId,
+            string RequestId = null,
+            string Command = null);
+
+        private FleetLaunchState ReadReceipt(
+            AgentOperationInfo operation,
+            LaunchReceipt receipt)
+        {
+            return receipt.RequestId != null
+                ? FleetLaunchPolicy.ReadLesson(
+                    operation,
+                    receipt.OperationId,
+                    receipt.Package,
+                    receipt.RequestId,
+                    receipt.Command)
+                : FleetLaunchPolicy.Read(
+                    operation,
+                    receipt.OperationId,
+                    receipt.Package,
+                    SupportsAppStateVerification(
+                        receipt.Package));
+        }
 
         private bool IsCurrentReceipt(
             LaunchReceipt receipt)
@@ -83,6 +104,12 @@ namespace MultiQuest_Management
                 set;
             }
 
+            public bool Lesson
+            {
+                get;
+                init;
+            }
+
             public Stopwatch Age
             {
                 get;
@@ -114,7 +141,8 @@ namespace MultiQuest_Management
 
         private void ShowFleetLaunchReport(
             DeviceAppLaunchResult[] results,
-            string title)
+            string title,
+            bool lessons = false)
         {
             _fleetReport?.Close();
 
@@ -134,7 +162,11 @@ namespace MultiQuest_Management
                 new UI.TextBlock
                 {
                     Text =
-                        "앱 실행 요청 결과   ·   " +
+                        (
+                            lessons
+                                ? "단원 요청 결과   ·   "
+                                : "앱 실행 요청 결과   ·   "
+                        ) +
                         results.Length +
                         "대",
                     FontWeight =
@@ -156,8 +188,9 @@ namespace MultiQuest_Management
                 new UI.TextBlock
                 {
                     Text =
-                        "전달된 앱의 실제 화면은 헤드셋에서 확인하세요.\n" +
-                        "다시 시도는 요청이 전송되지 않은 기기에서 한 번만 가능합니다.",
+                        lessons
+                            ? "앱의 단원 적용 응답입니다. 실제 화면은 헤드셋에서 확인하세요. 거절된 요청만 한 번 다시 보낼 수 있습니다."
+                            : "전달된 앱의 실제 화면은 헤드셋에서 확인하세요.\n다시 시도는 요청이 전송되지 않은 기기에서 한 번만 가능합니다.",
                     TextWrapping =
                         TextWrapping.Wrap,
                     Margin =
@@ -292,7 +325,9 @@ namespace MultiQuest_Management
                         waiting -
                         sent;
                     string summary =
-                        $"전달 {sent}대  ·  확인 중 {waiting}대  ·  확인 필요 {check}대";
+                        lessons
+                            ? $"적용 응답 {rows.Count(row => row.State == FleetLaunchState.Active)}대  ·  수신만 {rows.Count(row => row.State == FleetLaunchState.Dispatched)}대  ·  확인 중 {waiting}대  ·  확인 필요 {check}대"
+                            : $"전달 {sent}대  ·  확인 중 {waiting}대  ·  확인 필요 {check}대";
                     if (heading.Text != summary)
                     {
                         heading.Text = summary;
@@ -333,8 +368,15 @@ namespace MultiQuest_Management
                     new LaunchRow
                     {
                         Receipt =
-                            result.Receipt
+                            result.Receipt,
+                        Lesson =
+                            lessons
                     };
+                if (lessons)
+                {
+                    row.Retry.Content =
+                        "단원 재전송";
+                }
                 rows.Add(row);
                 var panel =
                     new UI.DockPanel
@@ -447,6 +489,29 @@ namespace MultiQuest_Management
                     row.Age.Elapsed)
                     ? Visibility.Visible
                     : Visibility.Collapsed;
+            if (row.Lesson)
+            {
+                row.Label.Text =
+                    state switch
+                    {
+                        FleetLaunchState.Pending =>
+                            "단원 응답 확인 중",
+                        FleetLaunchState.Active =>
+                            "앱에서 단원 적용 응답",
+                        FleetLaunchState.Dispatched =>
+                            "수신됨 · 적용 미확인",
+                        FleetLaunchState.Unsent =>
+                            "앱에서 요청 거절",
+                        FleetLaunchState.Superseded =>
+                            "기기 또는 요청 변경",
+                        FleetLaunchState.Rejected =>
+                            "요청 거절 · 기기 확인 필요",
+                        _ =>
+                            "단원 미확인 · 기기 확인 필요"
+                    };
+                return;
+            }
+
             row.Label.Text =
                 state switch
                 {
@@ -481,6 +546,7 @@ namespace MultiQuest_Management
             try
             {
                 bool supportsAck =
+                    row.Lesson ||
                     SupportsAppStateVerification(
                         receipt.Package);
                 using var limit =
@@ -551,11 +617,9 @@ namespace MultiQuest_Management
                     }
 
                     FleetLaunchState state =
-                        FleetLaunchPolicy.Read(
+                        ReadReceipt(
                             op,
-                            receipt.OperationId,
-                            receipt.Package,
-                            supportsAck);
+                            receipt);
                     if (
                         state ==
                             FleetLaunchState.Pending)
@@ -566,6 +630,14 @@ namespace MultiQuest_Management
                     RenderLaunchRow(
                         row,
                         state);
+                    if (
+                        row.Lesson &&
+                        state ==
+                            FleetLaunchState
+                                .Dispatched)
+                    {
+                        continue;
+                    }
                     return;
                 }
             }
@@ -581,7 +653,9 @@ namespace MultiQuest_Management
 
             if (
                 !token.IsCancellationRequested &&
-                row.Receipt == receipt)
+                row.Receipt == receipt &&
+                row.State !=
+                    FleetLaunchState.Dispatched)
             {
                 RenderLaunchRow(
                     row,
@@ -652,12 +726,9 @@ namespace MultiQuest_Management
                     row.Age.Elapsed >=
                         TimeSpan
                             .FromMinutes(1) ||
-                    FleetLaunchPolicy.Read(
+                    ReadReceipt(
                         previous,
-                        receipt.OperationId,
-                        receipt.Package,
-                        SupportsAppStateVerification(
-                            receipt.Package)) !=
+                        receipt) !=
                         FleetLaunchState
                             .Unsent ||
                     Interlocked.CompareExchange(
@@ -682,17 +753,30 @@ namespace MultiQuest_Management
                     };
                 row.Receipt = sending;
                 row.Label.Text =
-                    "실행 요청 중";
+                    row.Lesson
+                        ? "단원 전송 중"
+                        : "실행 요청 중";
 
                 AgentCommandReply reply =
-                    await AgentApi
-                        .RetryFailedLaunchAsync(
-                            sending.Host,
-                            sending.Port,
-                            sending.Id,
-                            sending.Package,
-                            sending.OperationId,
-                            limit.Token);
+                    sending.RequestId != null
+                        ? await AgentApi
+                            .RetryRejectedLessonAsync(
+                                sending.Host,
+                                sending.Port,
+                                sending.Id,
+                                sending.Package,
+                                sending.OperationId,
+                                sending.RequestId,
+                                sending.Command,
+                                limit.Token)
+                        : await AgentApi
+                            .RetryFailedLaunchAsync(
+                                sending.Host,
+                                sending.Port,
+                                sending.Id,
+                                sending.Package,
+                                sending.OperationId,
+                                limit.Token);
                 limit.Token
                     .ThrowIfCancellationRequested();
                 if (
@@ -713,8 +797,9 @@ namespace MultiQuest_Management
                 {
                     RenderLaunchRow(
                         row,
-                        reply.Error ==
-                                "stale_launch_retry"
+                        reply.Error is
+                                "stale_launch_retry" or
+                                "stale_lesson_retry"
                             ? FleetLaunchState
                                 .Superseded
                             : FleetLaunchState
@@ -734,6 +819,7 @@ namespace MultiQuest_Management
                 await ObserveLaunchRowAsync(
                     row,
                     token);
+                return;
             }
             catch (
                 OperationCanceledException)

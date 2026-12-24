@@ -104,6 +104,140 @@ namespace MultiQuest_Management
                     : FleetLaunchState.Dispatched;
         }
 
+        public static FleetLaunchState ReadLesson(
+            AgentOperationInfo op,
+            string operationId,
+            string package,
+            string requestId,
+            string command)
+        {
+            if (op == null || !op.Exists)
+            {
+                return FleetLaunchState.Pending;
+            }
+
+            if (
+                op.Failed &&
+                op.OperationId == operationId &&
+                string.IsNullOrWhiteSpace(
+                    op.Type) &&
+                string.IsNullOrWhiteSpace(
+                    op.Target))
+            {
+                return op.Retryable
+                    ? FleetLaunchState.Pending
+                    : FleetLaunchState.Unconfirmed;
+            }
+
+            if (
+                !Guid.TryParseExact(
+                    operationId,
+                    "D",
+                    out _) ||
+                op.OperationId != operationId ||
+                string.IsNullOrWhiteSpace(package) ||
+                string.IsNullOrWhiteSpace(requestId) ||
+                string.IsNullOrWhiteSpace(command) ||
+                !op.Accepted ||
+                op.Cancelled ||
+                op.State == "CANCELLED" ||
+                op.Type != "appCommand" ||
+                !string.Equals(
+                    op.Target,
+                    package,
+                    StringComparison.Ordinal) ||
+                !string.Equals(
+                    op.Reason,
+                    command,
+                    StringComparison.Ordinal))
+            {
+                return FleetLaunchState.Superseded;
+            }
+
+            JsonElement details =
+                op.Details;
+            string Field(string name) =>
+                details.ValueKind ==
+                        JsonValueKind.Object &&
+                    details.TryGetProperty(
+                        name,
+                        out JsonElement value) &&
+                    value.ValueKind ==
+                        JsonValueKind.String
+                        ? value.GetString()
+                        : null;
+
+            bool detailsMatch =
+                Field("requestId") ==
+                    requestId &&
+                Field("packageName") ==
+                    package &&
+                Field("command") ==
+                    command &&
+                Field("receiptVersion") ==
+                    "1";
+            if (!detailsMatch)
+            {
+                if (
+                    !op.Completed &&
+                    !op.Failed &&
+                    (
+                        op.State == "ACCEPTED" ||
+                        op.State == "DISPATCHED"
+                    ))
+                {
+                    return FleetLaunchState.Pending;
+                }
+
+                return FleetLaunchState.Unconfirmed;
+            }
+
+            string status =
+                Field("ackStatus");
+            if (
+                op.Failed ||
+                op.State == "FAILED")
+            {
+                if (
+                    status == "rejected")
+                {
+                    bool manualRetry =
+                        details.TryGetProperty(
+                            "manualLessonRetry",
+                            out JsonElement retry) &&
+                        retry.ValueKind ==
+                            JsonValueKind.True;
+                    if (
+                        op.Retryable &&
+                        manualRetry)
+                    {
+                        return FleetLaunchState.Unsent;
+                    }
+
+                    return FleetLaunchState.Rejected;
+                }
+
+                return FleetLaunchState.Unconfirmed;
+            }
+
+            if (
+                !op.Completed ||
+                op.State != "COMPLETED")
+            {
+                return FleetLaunchState.Pending;
+            }
+
+            return status switch
+            {
+                "applied" or "completed" =>
+                    FleetLaunchState.Active,
+                "received" or "stored" or "ok" =>
+                    FleetLaunchState.Dispatched,
+                _ =>
+                    FleetLaunchState.Unconfirmed
+            };
+        }
+
         public static bool CanRetry(
             FleetLaunchState state,
             bool current,

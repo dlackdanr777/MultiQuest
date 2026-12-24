@@ -1863,6 +1863,56 @@ namespace MultiQuest_Management
         }
 
         internal static Task<AgentCommandReply>
+            RetryRejectedLessonAsync(
+                string host,
+                int port,
+                string expectedDeviceId,
+                string packageName,
+                string failedOperationId,
+                string requestId,
+                string command,
+                CancellationToken cancellationToken)
+        {
+            if (
+                !AgentIdentity.IsValidDeviceId(
+                    expectedDeviceId) ||
+                string.IsNullOrWhiteSpace(
+                    packageName) ||
+                packageName != packageName.Trim() ||
+                string.IsNullOrWhiteSpace(
+                    requestId) ||
+                requestId != requestId.Trim() ||
+                string.IsNullOrWhiteSpace(
+                    command) ||
+                command != command.Trim() ||
+                !Guid.TryParseExact(
+                    failedOperationId,
+                    "D",
+                    out _))
+            {
+                return Task.FromResult(
+                    InvalidRequest(
+                        "retry rejected lesson request is invalid"));
+            }
+
+            return SendCommandAsync(
+                host,
+                port,
+                "/command/retryRejectedLesson",
+                new
+                {
+                    expectedDeviceId,
+                    packageName,
+                    failedOperationId,
+                    requestId,
+                    command
+                },
+                FastLaunchCommandTimeout,
+                cancellationToken,
+                expectedDeviceId);
+        }
+
+        internal static Task<AgentCommandReply>
             RetryFailedLaunchAsync(
                 string host,
                 int port,

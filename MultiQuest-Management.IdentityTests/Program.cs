@@ -10,6 +10,8 @@ internal static class Program
 {
     private static readonly List<(string Name, Func<Task> Run)> Tests =
     [
+        ("MQ04C 단원 ACK 검증", LessonEvidence),
+        ("MQ05A 최근 절전 근거와 단절 구분", RecentIdleEvidence),
         ("MQ04B 접수·전달·활성 구분", FleetResultEvidence),
         ("MQ04B 미전송 재시도 제한", FleetRetryEligibility),
         ("MQ04B 지연 응답 격리", FleetForeignResult),
@@ -120,6 +122,239 @@ internal static class Program
         Console.WriteLine(
             $"RESULT total={Tests.Count} passed={Tests.Count - failures} failed={failures}");
         return failures == 0 ? 0 : 1;
+    }
+
+    private static Task LessonEvidence()
+    {
+        AgentOperationInfo operation =
+            FleetOperation();
+        operation.Type =
+            "appCommand";
+        operation.Reason =
+            "select";
+        operation.State =
+            "FAILED";
+        operation.Failed = true;
+        operation.Retryable = true;
+        operation.Message =
+            "COMMAND_ACK_rejected";
+
+        string requestId =
+            "lesson-request";
+        void Ack(
+            string status,
+            bool retry = false,
+            string request =
+                "lesson-request",
+            string command =
+                "select",
+            string package =
+                "lesson")
+        {
+            operation.Details =
+                JsonSerializer.SerializeToElement(
+                    new
+                    {
+                        packageName =
+                            package,
+                        command,
+                        requestId =
+                            request,
+                        ackStatus =
+                            status,
+                        receiptVersion =
+                            "1",
+                        manualLessonRetry =
+                            retry
+                    });
+        }
+
+        FleetLaunchState Read() =>
+            FleetLaunchPolicy.ReadLesson(
+                operation,
+                operation.OperationId,
+                "lesson",
+                requestId,
+                "select");
+
+        Ack(
+            "rejected",
+            true);
+        Require(
+            Read() ==
+                FleetLaunchState.Unsent,
+            "명시적 rejected 수동 재전송 누락");
+
+        operation.Retryable = false;
+        Require(
+            Read() ==
+                FleetLaunchState.Rejected,
+            "이미 사용한 거절 retry");
+
+        operation.Retryable = true;
+        Ack("error", true);
+        Require(
+            Read() ==
+                FleetLaunchState.Unconfirmed,
+            "error 상태 재전송 허용");
+
+        operation.Failed = false;
+        operation.Completed = true;
+        operation.State =
+            "COMPLETED";
+        Ack("stored");
+        Require(
+            Read() ==
+                FleetLaunchState.Dispatched,
+            "stored가 적용으로 승격됨");
+
+        Ack(
+            "applied",
+            request:
+                "foreign");
+        Require(
+            Read() ==
+                FleetLaunchState.Unconfirmed,
+            "다른 request 적용 응답");
+
+        Ack("applied");
+        Require(
+            Read() ==
+                FleetLaunchState.Active,
+            "같은 요청 applied 승격 실패");
+
+        operation.Details =
+            default;
+        Require(
+            Read() ==
+                FleetLaunchState.Unconfirmed,
+            "details 없는 구버전 완료를 적용으로 오판");
+        return Task.CompletedTask;
+    }
+
+    private static Task RecentIdleEvidence()
+    {
+        const string deviceId =
+            "7D44C00FADA338DB";
+        var status =
+            new QuestAgentInfo
+            {
+                DeviceId = deviceId,
+                Interactive = false,
+                DeviceIdle = true,
+                PowerSampleValid = true,
+                PowerSampleAgeMs = 1_000
+            };
+
+        bool Read(
+            int elapsedSeconds,
+            bool historical = false) =>
+            AgentHealthObservationPolicy
+                .HasRecentIdleEvidence(
+                    status,
+                    deviceId,
+                    TimeSpan.FromSeconds(
+                        elapsedSeconds),
+                    historical);
+
+        Require(
+            !Read(0),
+            "reportedFields 없는 전원 표본 허용");
+        status.ReportedFields.UnionWith(
+            [
+                "interactive",
+                "deviceIdle",
+                "powerSampleAgeMs",
+                "powerSampleValid"
+            ]);
+        Require(
+            Read(29) &&
+            !Read(30) &&
+            Read(59, true) &&
+            !Read(60, true),
+            "30초 현재/60초 직전 경계");
+        Require(
+            !Read(-1),
+            "음수 Manager 경과 허용");
+
+        status.DeviceId =
+            "DD98F3F231EFC686";
+        Require(
+            !Read(1),
+            "다른 DeviceId 전원 표본 허용");
+        status.DeviceId = deviceId;
+        status.Interactive = true;
+        status.DeviceIdle = false;
+        Require(
+            !Read(1),
+            "awake 표본을 절전으로 표시");
+        status.Interactive = false;
+        status.PowerSampleValid = false;
+        Require(
+            !Read(1),
+            "invalid 표본을 절전으로 표시");
+
+        status.PowerSampleValid =
+            true;
+        var device =
+            new Device
+            {
+                AgentDeviceId =
+                    deviceId,
+                AgentHost =
+                    "127.0.0.1",
+                AgentStatusPort =
+                    19001,
+                Status =
+                    "Connected"
+            };
+        device.ObservePowerPoll(
+            status);
+        Require(
+            device.HasIdleHint &&
+            device.ConnectionStatusText ==
+                "연결됨 · 절전 추정",
+            "연결 성공 절전 추정 표시 누락");
+        device.ObservePowerPoll(
+            null);
+        device.Status =
+            "Failed";
+        Require(
+            device.ConnectionStatusText ==
+                "연결 끊김 · 직전 절전 추정" &&
+            device.PowerGuidance
+                .Contains(
+                    "마지막 응답은 절전 추정입니다.",
+                    StringComparison.Ordinal),
+            "단절 직전 절전 안내 누락");
+        status.Interactive =
+            true;
+        status.DeviceIdle =
+            false;
+        device.Status =
+            "Connected";
+        device.ObservePowerPoll(
+            status);
+        Require(
+            !device.HasIdleHint &&
+            device.ConnectionStatusText ==
+                null,
+            "최신 awake 응답이 이전 절전 추정을 유지");
+        device.ObservePowerPoll(
+            null);
+        device.Status =
+            "Failed";
+        Require(
+            device.ConnectionStatusText ==
+                "연결 끊김 · 전원 확인",
+            "최신 awake 뒤 단절에서 이전 절전 추정 누수");
+        device.AgentHost =
+            "127.0.0.2";
+        Require(
+            device.ConnectionStatusText ==
+                "연결 끊김 · 전원 확인",
+            "IP 변경 뒤 이전 기기 전원 추정 누수");
+        return Task.CompletedTask;
     }
 
     private static AgentOperationInfo FleetOperation() =>

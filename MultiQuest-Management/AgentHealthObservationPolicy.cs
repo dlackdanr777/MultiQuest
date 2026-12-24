@@ -23,6 +23,60 @@ public static class AgentHealthObservationPolicy
     private static readonly TimeSpan BatteryWarningHorizon =
         TimeSpan.FromMinutes(100);
 
+    public static bool HasRecentIdleEvidence(
+        QuestAgentInfo? sample,
+        string deviceId,
+        TimeSpan elapsedSincePoll,
+        bool historical)
+    {
+        if (
+            sample == null ||
+            !AgentIdentity.IsValidDeviceId(
+                deviceId) ||
+            !string.Equals(
+                deviceId,
+                sample.DeviceId,
+                StringComparison.OrdinalIgnoreCase) ||
+            elapsedSincePoll <
+                TimeSpan.Zero ||
+            sample.PowerSampleValid != true ||
+            sample.PowerSampleAgeMs is not
+                long sampleAge ||
+            sampleAge < 0 ||
+            sampleAge >
+                PowerFreshness
+                    .TotalMilliseconds ||
+            !sample.ReportedFields.Contains(
+                "powerSampleValid",
+                StringComparer.OrdinalIgnoreCase) ||
+            !sample.ReportedFields.Contains(
+                "powerSampleAgeMs",
+                StringComparer.OrdinalIgnoreCase) ||
+            !sample.ReportedFields.Contains(
+                "interactive",
+                StringComparer.OrdinalIgnoreCase) ||
+            !sample.ReportedFields.Contains(
+                "deviceIdle",
+                StringComparer.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        TimeSpan evidenceLimit =
+            historical
+                ? TimeSpan.FromSeconds(60)
+                : PowerFreshness;
+        return
+            elapsedSincePoll
+                .TotalMilliseconds +
+                sampleAge <=
+                evidenceLimit
+                    .TotalMilliseconds &&
+            EvaluatePower(sample) ==
+                AgentPowerObservation
+                    .IdleEstimate;
+    }
+
     public static AgentPowerObservation EvaluatePower(
         QuestAgentInfo? status)
     {

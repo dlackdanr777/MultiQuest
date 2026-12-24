@@ -528,6 +528,7 @@ namespace MultiQuest_Management
 
         private sealed class ContentDispatchResult
         {
+            public LaunchReceipt Receipt { get; init; }
             public Device Device { get; init; }
             public string PackageName { get; init; }
 
@@ -1582,6 +1583,8 @@ namespace MultiQuest_Management
                             continue;
                         }
 
+                        if (status == null)
+                            d.ObservePowerPoll(null);
                         if (status != null)
                             d.LastAgentStatus = status;
 
@@ -4720,9 +4723,13 @@ namespace MultiQuest_Management
             PanelXrEnglish.Visibility = Visibility.Collapsed;
             SetSideButtonActive(BtnMetaDevice);
 
+            string[] candidates =
+                IntegrationTestRuntime.IsEnabled
+                    ? [ "tdg.MultiquestAgent" ]
+                    : _pkgNames[index];
             await ExecuteFastFleetLaunchAsync(
                 targetDevices,
-                _pkgNames[index],
+                candidates,
                 extras: null,
                 resultTitle: "전체 기기 앱 실행");
         }
@@ -4753,6 +4760,12 @@ namespace MultiQuest_Management
             _fleetReport?.Close();
             _isFleetLaunchRunning = true;
             this.IsEnabled = false;
+
+            if (IntegrationTestRuntime.IsEnabled)
+            {
+                candidates =
+                    [ "tdg.MultiquestAgent" ];
+            }
 
             _fleetLaunchCancelSource?.Cancel();
             _fleetLaunchCancelSource?.Dispose();
@@ -5035,6 +5048,12 @@ namespace MultiQuest_Management
             _isFleetLaunchRunning = true;
             this.IsEnabled = false;
 
+            if (IntegrationTestRuntime.IsEnabled)
+            {
+                candidates =
+                    [ "tdg.MultiquestAgent" ];
+            }
+
             _fleetLaunchCancelSource?.Cancel();
             _fleetLaunchCancelSource?.Dispose();
             _fleetLaunchCancelSource = new CancellationTokenSource();
@@ -5077,29 +5096,30 @@ namespace MultiQuest_Management
                     .ThenBy(x => x.Device?.AgentHost)
                     .ToArray();
 
-                int verified =
-                    ordered.Count(x => x.Verified);
-
-                int dispatched =
-                    ordered.Count(x =>
-                        x.Dispatched &&
-                        !x.Verified);
-
-                int unknown = ordered.Count(x =>
-                    !x.Dispatched && AppDispatchPolicy.IsUnconfirmed(x.State));
-                int failed = ordered.Length - verified - dispatched - unknown;
-                string details = string.Join("\n", ordered
-                    .Where(x => !x.Dispatched)
-                    .Select(x => $"- {x.Device?.Name} " +
-                        (AppDispatchPolicy.IsUnconfirmed(x.State)
-                            ? "기기에서 수업 확인 필요"
-                            : "요청 실패")));
-
-                ShowMsg(
-                    $"{resultTitle} 수업 요청 결과\n" +
-                    $"처리 응답 {verified}대 · 접수 {dispatched}대\n" +
-                    $"확인 필요 {unknown}대 · 실패 {failed}대" +
-                    (details.Length == 0 ? "" : $"\n\n{details}"));
+                if (!_isShuttingDown)
+                {
+                    ShowFleetLaunchReport(
+                        ordered
+                            .Select(result =>
+                                new DeviceAppLaunchResult
+                                {
+                                    Device =
+                                        result.Device,
+                                    Receipt =
+                                        result.Receipt,
+                                    Success =
+                                        result.Dispatched,
+                                    PackageName =
+                                        result.PackageName,
+                                    State =
+                                        result.State,
+                                    Message =
+                                        result.Message
+                                })
+                            .ToArray(),
+                        resultTitle,
+                        lessons: true);
+                }
             }
             catch (OperationCanceledException)
             {
@@ -5209,6 +5229,19 @@ namespace MultiQuest_Management
                         ["command"] = command
                     };
 
+                string originalDeviceId =
+                        device.AgentDeviceId;
+                string originalHost =
+                        device.AgentHost;
+                int originalPort =
+                        device.AgentStatusPort > 0
+                            ? device.AgentStatusPort
+                            : 18080;
+                long expectedEpoch =
+                        Interlocked.Read(
+                            ref device.AppCommandEpoch) +
+                        1;
+
                 /*
                  * 핵심 변경:
                  *
@@ -5305,7 +5338,26 @@ namespace MultiQuest_Management
                         Dispatched =
                             dispatched,
                         Verified =
-                            AppDispatchPolicy.HasCompletedReceipt(commandReply),
+                            false,
+                        Receipt =
+                            accepted &&
+                            AgentIdentity.IsValidDeviceId(
+                                originalDeviceId) &&
+                            Guid.TryParseExact(
+                                commandReply?.OperationId,
+                                "D",
+                                out _)
+                                ? new LaunchReceipt(
+                                    device,
+                                    originalDeviceId,
+                                    originalHost,
+                                    originalPort,
+                                    expectedEpoch,
+                                    commandPackageName,
+                                    commandReply.OperationId,
+                                    requestId,
+                                    command)
+                                : null,
                         State = state,
                         Message = message
                     });
@@ -7001,12 +7053,14 @@ namespace MultiQuest_Management
             device.AgentDeviceId = status.DeviceId.Trim();
             device.IdentityConflictMessage = null;
             device.IdentityPendingMessage = null;
-            device.LastAgentStatus = status;
             device.AgentHost = queriedHost;
             if (!string.IsNullOrWhiteSpace(queriedHost))
                 device.Ip = queriedHost;
             if (status.StatusPort > 0)
                 device.AgentStatusPort = status.StatusPort;
+            device.ObservePowerPoll(
+                status);
+            device.LastAgentStatus = status;
 
             _agentNameRecoveryStore.ObserveConnection(
                 device.AgentDeviceId,
@@ -9840,7 +9894,9 @@ namespace MultiQuest_Management
                     device,
                     recoveryEpoch,
                     cancellationToken);
-                ApplyAgentStatus(device, statusBeforePlayer);
+                ApplyAgentRecoveryStatus(
+                    device,
+                    statusBeforePlayer);
                 return await RecoverPlayerOnlyAsync(
                     device,
                     statusBeforePlayer,
@@ -9989,7 +10045,9 @@ namespace MultiQuest_Management
                 device,
                 recoveryEpoch,
                 cancellationToken);
-            ApplyAgentStatus(device, readyStatus);
+            ApplyAgentRecoveryStatus(
+                device,
+                readyStatus);
 
             EnsureManualRecoveryCurrent(
                 device,
@@ -10339,15 +10397,12 @@ namespace MultiQuest_Management
             return null;
         }
 
-        private static void ApplyAgentStatus(
+        private static void ApplyAgentRecoveryStatus(
             Device device,
             QuestAgentInfo? status)
         {
             if (status == null)
                 return;
-
-            device.LastAgentStatus =
-                status;
 
             if (!string.IsNullOrWhiteSpace(status.RtspUrl) &&
                 TryGetRtspEndpoint(
@@ -11456,6 +11511,11 @@ namespace MultiQuest_Management
         private string _identityConflictMessage;
         private string _identityPendingMessage;
         private QuestAgentInfo? _lastAgentStatus;
+        private QuestAgentInfo? _lastPowerPollStatus;
+        private long _lastPowerPollTimestamp;
+        private bool _lastPowerPollMissing;
+        private string _lastPowerPollHost = string.Empty;
+        private int _lastPowerPollPort;
         private bool _manualReconnectInProgress;
         private string _lastManualRecoveryState = "NONE";
         private string _lastManualRecoveryMessage = string.Empty;
@@ -11481,6 +11541,8 @@ namespace MultiQuest_Management
                     _lastAgentStatus = value;
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(ConnectionStatusText));
+                    OnPropertyChanged(nameof(HasIdleHint));
+                    OnPropertyChanged(nameof(PowerGuidance));
                     OnPropertyChanged(nameof(StatusIndicatorColor));
                     OnPropertyChanged(nameof(BatteryText));
                     OnPropertyChanged(nameof(HasBatteryWarning));
@@ -11597,6 +11659,8 @@ namespace MultiQuest_Management
             OnPropertyChanged(nameof(DiagnosticColor));
             OnPropertyChanged(nameof(DiagnosticShortText));
             OnPropertyChanged(nameof(ConnectionStatusText));
+            OnPropertyChanged(nameof(HasIdleHint));
+            OnPropertyChanged(nameof(PowerGuidance));
             OnPropertyChanged(nameof(StatusIndicatorColor));
             OnPropertyChanged(nameof(HasBatteryWarning));
             OnPropertyChanged(nameof(CanRequestReconnect));
@@ -11648,6 +11712,8 @@ namespace MultiQuest_Management
                     OnPropertyChanged(nameof(IsConnected));
                     OnPropertyChanged(nameof(IsAgentOnly));
                     OnPropertyChanged(nameof(ConnectionStatusText));
+                    OnPropertyChanged(nameof(HasIdleHint));
+                    OnPropertyChanged(nameof(PowerGuidance));
                     OnPropertyChanged(nameof(StatusIndicatorColor));
                     OnPropertyChanged(nameof(HasBatteryWarning));
                 }
@@ -11737,7 +11803,14 @@ namespace MultiQuest_Management
                 if (_agentHost != value)
                 {
                     _agentHost = value;
+                    ResetPowerPoll();
                     OnPropertyChanged();
+                    OnPropertyChanged(nameof(HasIdleHint));
+                    OnPropertyChanged(nameof(PowerGuidance));
+                    OnPropertyChanged(
+                        nameof(ConnectionStatusText));
+                    OnPropertyChanged(
+                        nameof(StatusIndicatorColor));
                 }
             }
         }
@@ -11750,7 +11823,14 @@ namespace MultiQuest_Management
                 if (_agentStatusPort != value)
                 {
                     _agentStatusPort = value;
+                    ResetPowerPoll();
                     OnPropertyChanged();
+                    OnPropertyChanged(nameof(HasIdleHint));
+                    OnPropertyChanged(nameof(PowerGuidance));
+                    OnPropertyChanged(
+                        nameof(ConnectionStatusText));
+                    OnPropertyChanged(
+                        nameof(StatusIndicatorColor));
                 }
             }
         }
@@ -11795,6 +11875,8 @@ namespace MultiQuest_Management
                     OnPropertyChanged(nameof(HasIdentityConflict));
                     OnPropertyChanged(nameof(HasIdentityNotice));
                     OnPropertyChanged(nameof(ConnectionStatusText));
+                    OnPropertyChanged(nameof(HasIdleHint));
+                    OnPropertyChanged(nameof(PowerGuidance));
                     OnPropertyChanged(nameof(StatusIndicatorColor));
                 }
             }
@@ -11815,6 +11897,8 @@ namespace MultiQuest_Management
                     OnPropertyChanged(nameof(IsIdentityPending));
                     OnPropertyChanged(nameof(HasIdentityNotice));
                     OnPropertyChanged(nameof(ConnectionStatusText));
+                    OnPropertyChanged(nameof(HasIdleHint));
+                    OnPropertyChanged(nameof(PowerGuidance));
                     OnPropertyChanged(nameof(StatusIndicatorColor));
                 }
             }
@@ -11871,6 +11955,128 @@ namespace MultiQuest_Management
             string.Equals(Status, "Checking", StringComparison.OrdinalIgnoreCase) ||
             (string.Equals(Status, "AgentOnly", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(AgentHost));
 
+        public void ObservePowerPoll(
+            QuestAgentInfo? status)
+        {
+            _lastPowerPollMissing =
+                status == null;
+            if (status != null)
+            {
+                _lastPowerPollStatus =
+                    status;
+                _lastPowerPollTimestamp =
+                    Stopwatch.GetTimestamp();
+                _lastPowerPollHost =
+                    AgentHost;
+                _lastPowerPollPort =
+                    AgentStatusPort > 0
+                        ? AgentStatusPort
+                        : 18080;
+            }
+
+            OnPropertyChanged(
+                nameof(ConnectionStatusText));
+            OnPropertyChanged(
+                nameof(HasIdleHint));
+            OnPropertyChanged(
+                nameof(PowerGuidance));
+            OnPropertyChanged(
+                nameof(StatusIndicatorColor));
+        }
+
+        private void ResetPowerPoll()
+        {
+            _lastPowerPollStatus =
+                null;
+            _lastPowerPollTimestamp =
+                0;
+            _lastPowerPollMissing =
+                false;
+            _lastPowerPollHost =
+                string.Empty;
+            _lastPowerPollPort =
+                0;
+        }
+
+        private bool HasRecentIdleEvidence(
+            bool historical)
+        {
+            if (
+                _lastPowerPollStatus ==
+                    null ||
+                _lastPowerPollMissing !=
+                    historical ||
+                _lastPowerPollTimestamp == 0 ||
+                _lastPowerPollPort !=
+                    (
+                        AgentStatusPort > 0
+                            ? AgentStatusPort
+                            : 18080
+                    ) ||
+                !string.Equals(
+                    _lastPowerPollHost,
+                    AgentHost,
+                    StringComparison
+                        .OrdinalIgnoreCase) ||
+                HasIdentityNotice)
+            {
+                return false;
+            }
+
+            return AgentHealthObservationPolicy
+                .HasRecentIdleEvidence(
+                    _lastPowerPollStatus,
+                    AgentDeviceId,
+                    Stopwatch.GetElapsedTime(
+                        _lastPowerPollTimestamp),
+                    historical);
+        }
+
+        public bool HasIdleHint =>
+            string.Equals(
+                Status,
+                "Connected",
+                StringComparison
+                    .OrdinalIgnoreCase) &&
+            !HasDiagnostic &&
+            !HasBatteryWarning &&
+            HasRecentIdleEvidence(
+                historical: false) &&
+            !ConnectionDiagnosticPolicy
+                .IsManualStop(
+                    _lastPowerPollStatus);
+
+        public string PowerGuidance
+        {
+            get
+            {
+                if (HasIdentityNotice)
+                {
+                    return null;
+                }
+
+                if (
+                    Status is
+                        "Failed" or
+                        "Checking" or
+                        "Unstable")
+                {
+                    return
+                        (
+                            HasRecentIdleEvidence(
+                                historical: true)
+                                ? "마지막 응답은 절전 추정입니다. "
+                                : ""
+                        ) +
+                        "전원 상태를 확인할 수 없습니다. 헤드셋을 착용한 뒤 전원과 Wi-Fi를 확인하세요.";
+                }
+
+                return HasIdleHint
+                    ? "관리 연결이 유지되고 있습니다. 헤드셋을 착용해 화면을 확인하세요."
+                    : null;
+            }
+        }
+
         /// <summary>타일 상단 상태 표시 텍스트</summary>
         public string ConnectionStatusText
         {
@@ -11886,7 +12092,11 @@ namespace MultiQuest_Management
                     {
                         "Unstable" => "응답 지연",
                         "Checking" => "재확인 중",
-                        "Failed" => "오프라인",
+                        "Failed" =>
+                            HasRecentIdleEvidence(
+                                historical: true)
+                                ? "연결 끊김 · 직전 절전 추정"
+                                : "연결 끊김 · 전원 확인",
                         _ => null
                     };
                 if (!string.IsNullOrWhiteSpace(
@@ -11896,14 +12106,21 @@ namespace MultiQuest_Management
                 }
 
                 if (HasDiagnostic)
-                    return DiagnosticTitle;
+                {
+                    return DiagnosticCode ==
+                            "MQ-POWER-001"
+                        ? "연결됨 · 절전 추정"
+                        : DiagnosticTitle;
+                }
 
                 if (TryGetBatteryWarning(out string warning))
                 {
                     return warning;
                 }
 
-                return null;
+                return HasIdleHint
+                    ? "연결됨 · 절전 추정"
+                    : null;
             }
         }
 
@@ -11916,6 +12133,17 @@ namespace MultiQuest_Management
                     return "#FFB74D";
                 if (IsIdentityPending)
                     return "#FFD700";
+                if (
+                    Status == "Failed" &&
+                    HasRecentIdleEvidence(
+                        historical: true))
+                {
+                    return "#FFD166";
+                }
+                if (HasIdleHint)
+                {
+                    return "#5BD5FF";
+                }
 
                 string connectionColor =
                     Status switch

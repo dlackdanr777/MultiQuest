@@ -558,6 +558,17 @@ namespace MultiQuest_Management
                 {
                     return;
                 }
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (!IsClosingOrClosed &&
+                        ReferenceEquals(
+                            CurrentDevice,
+                            queriedDevice))
+                    {
+                        queriedDevice.ObservePowerPoll(
+                            null);
+                    }
+                });
                 _mainWindow.InvalidateRtspRecovery(
                     queriedDevice,
                     $"network:{statusResult?.FailureKind.ToString() ?? "no-response"}");
