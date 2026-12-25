@@ -1,0 +1,84 @@
+:root{color-scheme:dark;--bg:#0b1020;--panel:#141c31;--line:#2a3550;--soft:#a5b4d1;--mint:#5ce5cd;--ink:#f0f5ff}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--bg);font:14px/1.6 "Segoe UI","Malgun Gothic",sans-serif;font-variant-numeric:tabular-nums}
+.container{width:min(1150px,94vw);margin:auto}
+header{border-bottom:1px solid var(--line);background:#0f1629}
+.bar,.line,.title,nav,.actions,.brand,.series,.keys{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.bar,.line,.title{justify-content:space-between}
+.bar{height:64px}
+.brand{font-weight:700;font-size:18px;letter-spacing:-.3px}
+.mark{display:grid;grid-template-columns:10px 10px;gap:3px;transform:skew(-10deg)}
+.mark i{background:#a397ff;border-radius:3px;height:10px}
+.mark i:last-child{background:var(--mint)}
+.sub,.hint,.local,#label,footer,p,details,.facts,th{color:var(--soft)}
+.sub{font-size:13px;padding-left:12px;border-left:1px solid var(--line)}
+.local,.pill{font-size:13px;font-weight:600}
+.local{color:var(--mint)}
+.local:before{content:"";background:var(--mint);display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:8px}
+.title{padding-top:30px}
+h1,h2,p{margin:0}
+h1{font-size:29px;letter-spacing:-1.1px}
+h2{font-size:18px;letter-spacing:-.4px}
+p{font-size:13px;line-height:1.75}
+button{border:1px solid #39486a;background:#1b2540;font:inherit;color:inherit;cursor:pointer;border-radius:9px;padding:8px 15px;font-weight:600}
+button:hover,button:focus-visible{border-color:var(--mint)}
+button:disabled{opacity:.45;cursor:default}
+.primary{background:#77efdc;color:#081e26;border-color:transparent}
+nav{margin:19px 0 22px}
+nav button,#paging button{padding:5px 12px;font-size:13px}
+nav .active{border-color:#9283f5;color:#d8d1ff;background:#27264b}
+#label{margin-left:auto;font-size:13px}
+#label.demo{color:#ffcb74}
+#error{border:1px solid #eca781;background:#382333;border-radius:10px;padding:14px;margin:12px 0}
+.stats,.facts{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.stats section,.panel{background:var(--panel);border:1px solid var(--line);border-radius:15px}
+.stats section{padding:16px 20px;color:var(--soft);font-size:13px}
+.stats b,.facts b{display:block;color:var(--ink);font-size:24px;margin-top:5px}
+.stats section:first-child b{color:var(--mint)}
+.panel{padding:20px 24px;margin-top:17px}
+#graph{padding:16px 0 5px}
+.series,.axis{display:grid;grid-template-columns:56px 1fr 120px;gap:14px;width:100%;align-items:center}
+.series{font-size:13px;background:none;border-color:transparent;padding:7px 8px;margin-top:3px;text-align:left}
+.series.selected{background:#212e4c;border-color:#516285}
+.series:hover{border-color:#809ace}
+.series span:last-child{text-align:right;color:#cbd6ef}
+canvas{width:100%;min-width:0;display:block;border-radius:4px;height:24px}
+.axis{padding:0 9px 3px;color:var(--soft);font-size:11px}
+.axis div{display:flex;justify-content:space-between}
+#legend{display:flex;gap:8px 19px;flex-wrap:wrap;padding:9px 0 10px}
+.keys{font-size:12px;color:#cfdbf4;gap:6px}
+.dot{display:inline-block;border-radius:3px;width:10px;height:10px;margin-right:5px}
+.pill{padding:4px 10px;border-radius:8px;background:#0e1628}
+.facts{margin:16px 0;font-size:13px}
+.facts b{font-size:17px}
+.scroll{overflow:auto;margin-top:12px}
+table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:13px}
+th,td{padding:8px 12px;border-bottom:1px solid var(--line);text-align:left}
+th{background:#0f172a;font-weight:500}
+#paging{margin-top:14px}
+#page{font-size:12px;color:var(--soft)}
+footer,details{font-size:12px;padding:16px 3px}
+summary{cursor:pointer;color:#d9e4ff}
+details p{margin-top:8px}
+[hidden]{display:none!important}
+@media(max-width:740px){
+.stats,.facts{grid-template-columns:repeat(2,1fr);gap:8px}
+.stats section,.panel{padding:13px}
+.stats b{font-size:20px}
+.title{padding-top:16px}
+.series,.axis{grid-template-columns:33px 1fr 76px;gap:7px;font-size:11px}
+.axis span:nth-child(even){display:none}
+#label{margin-left:0;width:100%}
+.hint,.sub{display:none}
+.brand{font-size:16px}
+.local{font-size:11px}
+h1{font-size:24px}
+}
+#signals{border-top:1px solid var(--line);margin-top:16px;padding:16px 0 6px}
+#signals h3{margin:0;font-size:15px}
+#readout{color:var(--mint);font-size:13px}
+.tracks{display:grid;grid-template-columns:66px minmax(0,1fr);gap:7px 10px;align-items:center;color:var(--soft);font-size:12px;margin:12px 0 6px}
+.tracks canvas{height:12px;border-radius:3px}
+#batteryPlot{height:80px}
+#point{width:100%;margin:0;accent-color:var(--mint)}
+#at{color:#ffcb74}
