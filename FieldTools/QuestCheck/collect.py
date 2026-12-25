@@ -86,6 +86,14 @@ def project(raw, expected, identified=False):
     }
 
 
+    lesson = raw.get("lastApp")
+    since = integer(raw.get("lessonActiveSinceMs"))
+    if (isinstance(lesson, dict) and lesson.get("appOpen") is True
+            and since is not None and data["uptime"] is not None and since <= data["uptime"]):
+        package = lesson.get("packageName")
+        if isinstance(package, str) and re.fullmatch(r"com\.StoryWing\.[A-Za-z0-9_.]{1,90}", package):
+            data.update(lesson=package, lessonSince=since)
+
     if identified:
         sn = raw.get("serial")
         sn = sn.strip().upper() if isinstance(sn, str) else ""

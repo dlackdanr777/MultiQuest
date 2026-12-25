@@ -30,6 +30,12 @@
   <div id="error" role="alert" hidden></div>
   <div id="dash" hidden>
     <section class="stats" id="stats"></section>
+    <section class="panel" id="lessons" hidden>
+      <div class="line"><h2>앱별 배터리 소모</h2><span class="pill">미러링 포함 · 기기 전체</span></div>
+      <p>앱 활성 신호 이후 연속 10분 이상 관측한 구간만 합산합니다. 전체 평균은 기기별 사용 시간으로 가중합니다.</p>
+      <div id="fleetBattery" style="overflow:auto"></div>
+      <p>10분당 평균은 잔량이 줄어든 퍼센트포인트(%p)입니다. 짧은 기록은 잔량 표시 단위에 따라 오차가 큽니다. 10%p 사용 시간은 같은 속도를 가정한 추정치입니다.</p>
+    </section>
     <section class="panel">
       <div class="line"><h2 id="plotTitle"></h2><span class="hint">기기 행을 눌러 상세 보기</span></div>
       <div id="graph"></div><div id="legend"></div>
@@ -38,6 +44,7 @@
     <section class="panel">
       <div class="line"><h2 id="which"></h2><span id="now" class="pill"></span></div>
       <p id="asset"></p>
+      <div id="deviceBattery" style="overflow:auto"></div>
       <div class="facts" id="facts"></div>
       <p id="explain"></p>
       <section id="signals" hidden>

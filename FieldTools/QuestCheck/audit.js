@@ -118,6 +118,97 @@
     const on = field ? row.interactive : row.Interactive, idle = field ? row.idle : row.DeviceIdle;
     return flag(on) && flag(idle) ? on && !idle : null;
   }
+  // App labels are allowlisted. Keep package/session evidence outside serialized views.
+  const lessons = new Map(Object.entries({
+    "com.StoryWing.EnglishTown": "영어마을",
+    "com.StoryWing.AlphabatApp": "영어마을",
+    "com.StoryWing.Ocean_Adventure": "해양탐험",
+    "com.StoryWing.OceanAdventure": "해양탐험",
+    "com.StoryWing.Korea_History": "한국사",
+    "com.StoryWing.KoreaHistory2": "한국사",
+    "com.StoryWing.Solar_System": "태양계/우주",
+    "com.StoryWing.SpaceApp": "태양계/우주",
+    "com.StoryWing.Fire_Safety": "소방안전",
+    "com.StoryWing.FirepreventionApp": "소방안전",
+    "com.StoryWing.Jurassic": "쥬라기공원",
+    "com.StoryWing.BrainPop": "브레인팝",
+    "com.StoryWing.XR_BrainTraining": "브레인팝",
+    "com.StoryWing.SmartFarm": "스마트팜",
+    "com.StoryWing.GyeongjuMR": "스마트팜",
+    "com.StoryWing.Museum": "박물관",
+    "com.StoryWing.XR_Museum": "박물관",
+    "com.StoryWing.World_Travel": "세계여행",
+    "com.StoryWing.XR_WorldMap": "세계여행",
+    "com.StoryWing.OceanAdventure_ViewVer": "해양 관람",
+    "com.StoryWing.SpaceAppTest": "우주 관람",
+    "com.StoryWing.XR_Coding": "코딩",
+    "com.StoryWing.Storywing_Class": "영어",
+    "com.StoryWing.StorywingClass": "영어"
+}));
+  const traces = new WeakMap();
+  function recordLesson(d,r,t) {
+    let trace=traces.get(d);
+    if(!trace) traces.set(d,trace={totals:new Map(),start:null,last:null});
+    const prev=trace.last;
+    const valid=r && !Object.hasOwn(r,'error') && lessons.has(r.lesson) &&
+      ok(r.lessonSince) && ok(r.uptime) && r.lessonSince<=r.uptime &&
+      r.supply==='drain' && r.stopped===false && r.state==='RUNNING' &&
+      power(r,true)===true && ok(r.clients) && r.clients>0 && ok(r.gen) &&
+      ok(r.frames) && r.frames>0 && ok(r.age) && r.age<=3000 &&
+      ok(r.battery) && r.battery<=100 && ok(r.batteryTick) &&
+      r.batteryTick>=r.lessonSince && r.batteryTick<=r.uptime && r.uptime-r.batteryTick<=30000;
+    const point=valid?{t,pkg:r.lesson,since:r.lessonSince,gen:r.gen,frames:r.frames,
+      tick:r.batteryTick,boot:r.uptime,level:r.battery}:null;
+    const dt=prev?t-prev.t:0;
+    const continuous=point && prev && dt>=8 && dt<=12 &&
+      point.pkg===prev.pkg && point.since===prev.since && point.gen===prev.gen &&
+      point.frames>prev.frames && point.level<=prev.level && point.tick>prev.tick &&
+      Math.abs(point.boot-prev.boot-dt*1000)<=2500 && point.tick-prev.tick<=20000;
+    if(!continuous) {
+      finishLesson(trace);
+      trace.start=point;
+    }
+    trace.last=point;
+  }
+  function finishLesson(trace) {
+    const a=trace.start,b=trace.last;
+    if(!a || !b || b.t-a.t<599 || Math.abs((b.tick-a.tick)/1000-(b.t-a.t))>5) return;
+    const sum=trace.totals.get(a.pkg)||{seconds:0,drop:0,segments:0};
+    sum.seconds+=b.t-a.t;
+    sum.drop+=a.level-b.level;
+    sum.segments++;
+    trace.totals.set(a.pkg,sum);
+  }
+  function lessonReport(devices) {
+    const fleet=new Map(), ids=new Map();
+    for(const d of devices) {
+      const id=labels.get(d)?.id;
+      if(id) ids.set(id,(ids.get(id)||0)+1);
+    }
+    function rows(totals) {
+      return Array.from(totals,([pkg,v])=>({
+        app:lessons.get(pkg),variant:pkg.slice(14),seconds:Math.round(v.seconds),
+        dropPp:v.drop,segments:v.segments,devices:v.devices||1,
+        ppPer10:v.drop?Number((600*v.drop/v.seconds).toFixed(2)):null
+      })).sort((a,b)=>(b.ppPer10||0)-(a.ppPer10||0));
+    }
+    for(const d of devices) {
+      const info=labels.get(d), source=traces.get(d);
+      if(!source || info?.conflict || ids.get(info?.id)>1) {d.appBattery=[];continue;}
+      const trace={...source,totals:new Map([...source.totals].map(([k,v])=>[k,{...v}]))};
+      finishLesson(trace);
+      d.appBattery=rows(trace.totals);
+      for(const [pkg,v] of trace.totals) {
+        const total=fleet.get(pkg)||{seconds:0,drop:0,segments:0,devices:0};
+        total.seconds+=v.seconds;
+        total.drop+=v.drop;
+        total.segments+=v.segments;
+        total.devices++;
+        fleet.set(pkg,total);
+      }
+    }
+    return rows(fleet);
+  }
   function battery(d, row, t) {
     const prev = d.battery.at(-1);
     if (row.supply !== 'drain') d.reasons.add(row.supply === 'charge'?'충전 구간':'전원 공급 미확인');
@@ -273,6 +364,7 @@
         }
         if (field) {
           const r = map.get(key);
+          recordLesson(d,r,t);
           const valid = r && !Object.hasOwn(r,'error');
           // Only store normalized values. Never retain the raw status object.
           d.signals.push({t, screen:valid ? power(r,true) : null,
@@ -296,6 +388,7 @@
     }
     function result() {
       guard(count >= 2 && slots.size, '유효한 두 시점 이상의 기기 기록이 필요합니다.');
+      const appBattery=field?lessonReport([...slots.values()]):[];
       const devices = Array.from(slots.values()).map(d => {
         const b = d.battery;
         let delta = null;
@@ -313,7 +406,7 @@
         labels.set(record,labels.get(d));
         return record;
       });
-      return {field, count, duration:last, devices, maxDelay, maxPending, lifetime, anchor, isolation:iso};
+      return {field, count, duration:last, devices, appBattery, maxDelay, maxPending, lifetime, anchor, isolation:iso};
     }
     return {append,result};
   }

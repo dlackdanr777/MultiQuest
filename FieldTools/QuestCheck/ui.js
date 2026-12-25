@@ -120,6 +120,31 @@ function rows() {
   $('next').disabled=page>=pages-1;
   $('page').textContent=(page+1)+' / '+pages;
 }
+function lessonTable(id,items) {
+  const box=$(id);
+  box.replaceChildren();
+  if(!items?.length) {
+    box.textContent=data.field?'집계 가능한 기록이 없습니다. 앱 활성 신호와 충전하지 않은 연속 미러링 10분이 필요합니다.':'';
+    return;
+  }
+  const table=document.createElement('table');
+  const header=table.createTHead().insertRow();
+  for(const name of ['앱 이름','기기','합산 사용','잔량 감소','10분당 평균','10%p 사용 시간']) {
+    const th=document.createElement('th');
+    th.textContent=name;
+    header.append(th);
+  }
+  const body=table.createTBody();
+  for(const a of items) {
+    const row=body.insertRow();
+    const values=[a.app+' · '+a.variant,a.devices+'대',clock(a.seconds),pp(a.dropPp),
+      a.ppPer10?pp(a.ppPer10):'변화 미감지',a.dropPp?'약 '+Math.round(a.seconds/6/a.dropPp)+'분':'추정 보류'];
+    for(const value of values) row.insertCell().textContent=value;
+    row.cells[4].style.color='var(--mint)';
+    row.cells[4].style.fontWeight='700';
+  }
+  box.append(table);
+}
 function select(i) {
   selected=i;
   refreshLabels();
@@ -129,6 +154,7 @@ function select(i) {
     b.classList.toggle('selected',i===j);
     b.setAttribute('aria-pressed',String(i===j));
   });
+  lessonTable('deviceBattery',d.appBattery);
   $('which').textContent=d.name+' · 구간별 기록';
   $('now').textContent='마지막 표본 · '+names[d.lastState];
   $('now').style.color=colors[d.lastState];
@@ -208,6 +234,8 @@ function show(result,demo=false) {
   $('saveInfo').textContent='';
   $('loadRegistry').disabled=demo;
   data=result;
+  $('lessons').hidden=!data.field;
+  lessonTable('fleetBattery',data.appBattery);
   example=demo;
   $('error').hidden=true;
   $('save').disabled=false;
@@ -243,7 +271,7 @@ function preview(field) {
       if(field) {
         if(i===3&&t>3200&&t<3800) return {slot:4,error:'unreachable'};
         const stop=i===1&&t>=1600&&t<2800, off=i===2&&t>4000&&t<5100;
-        return {slot:i+1,stopped:stop,state:stop?'STOPPED':'RUNNING',gen:1,
+        return {slot:i+1,lessonSince:0,lesson:'com.StoryWing.'+['Solar_System','Solar_System','World_Travel','Jurassic'][i],stopped:stop,state:stop?'STOPPED':'RUNNING',gen:1,
           manager:true,clients:off||stop?0:1,frames:(off?4000:t)*10,age:off?9000:10, battery:90-i*6-Math.floor(t/(115+i*10)),
           batteryTick:t*1000,uptime:t*1000+1,supply:'drain',interactive:!off,idle:off};
       }
