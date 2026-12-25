@@ -1,0 +1,12 @@
+testId,runId,result,exitCode,expected,actual,notes
+perf02n.patch,mq02n-patch,PASS,0,hash and forward/reverse clean,actual HEAD 72cf001 descendant of 674ee1f; six runner files applied,baseline remote had advanced
+perf02n.control,mq02n-control,PASS,0,Python control 4/4,Ran 4 tests OK twice,generation rule source rechecked
+perf02n.publish,mq02n-publish-initial,PASS,0,Release warnings/errors 0,PerfNight builds 0/0,PowerShell policy avoided without changing policy
+perf02n.longrun,mq02n-longrun,PARTIAL,0,43200s/2880/46080/168/2688,30920s/2062/32992/121/1936; user STOPPED,active/gaps/missing evidence preserved
+perf02n.failure,mq02n-e5,FAIL,-1,checkpoint recovery validity from actual Analyze,under-20-minute sample hard-coded valid=1,failed-60.json preserved
+perf02n.failure-replay,mq02n-e5-replay,PASS,0,same failed input WINDOW OK,WINDOW OK 960 on corrected build,same input one replay
+perf02n.benchmark,mq02n-benchmark-20k,PASS,0,20000 rows and plan/latency,append 5424.552ms; Read 25.998 to 16.212ms; 128672488 alloc bytes,index added after measurement
+perf02n.review,mq02n-review,PASS,0,no high-confidence blocker,initial findings fixed; final no significant issues,read-only independent review
+perf02n.manager-build,mq02n-manager-final,NOT_RUN,,final Manager Debug build,not run after user stop,no Agent build in scope
+perf02n.ui,mq02n-ui,NOT_RUN,,actual Lesson/Perf UI entry,not run after user stop,synthetic runner is not WPF/UI evidence
+perf02n.device,mq02n-device,NOT_RUN,,real Quest collection,no device/install/ADB/app control,not a power or hardware test

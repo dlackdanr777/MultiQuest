@@ -16,6 +16,22 @@ internal static class PerfReport
             StartC=a.Temp,EndC=b.Temp,rate=Analyze(l,t.Interval),
             metrics=Metrics.Select((name,i)=>(name,values:Stats(l.Select(s=>Metric(s,i))))).ToDictionary(x=>x.name,x=>x.values)};
     }
+    private static object Rollup(Trial trial)
+    {
+        var rows=trial.Tracks.Select(x=>Assess(trial,x.Key)).ToArray();
+        var excluded=rows.Where(x=>!x.Valid)
+            .SelectMany(x=>x.Reasons)
+            .GroupBy(x=>x,StringComparer.Ordinal)
+            .ToDictionary(x=>x.Key,x=>x.Count(),StringComparer.Ordinal);
+        return new
+        {
+            validSegments=rows.Count(x=>x.Valid),
+            excludedSegments=rows.Count(x=>!x.Valid),
+            totalSegments=rows.Length,
+            validMinutes=rows.Where(x=>x.Valid).Sum(x=>x.Info.Seconds)/60d,
+            exclusions=excluded
+        };
+    }
     internal static string Csv(string value)
     {
         if(value.TrimStart().Length>0 && "=+-@".Contains(value.TrimStart()[0])) value="'"+value;
@@ -36,6 +52,7 @@ internal static class PerfReport
         {
             Json(dir+"conditions.json",new {trial.Start,trial.Minutes,trial.Build,trial.Route,trial.Render,
                 trial.Brightness,trial.ApkBytes,trial.Adb,trial.Interval,trial.State,
+                rollup=Rollup(trial),
                 notes="Rate %p/h; Remaining and Full minutes. CPU from cpuinfo, PSS MiB. XR sampled windows, not compositor frames."});
             Json(dir+"summary.json",trial.Tracks.Keys.Select(k=>Summary(trial,k,keys[k])).ToArray());
             foreach(var (k,list) in trial.Tracks)
@@ -70,5 +87,47 @@ internal static class PerfReport
         Json("chart.json",new {metric,legend=chartKeys.Select(k=>keys[k]).ToArray(),baselineOverlay=chartKeys.Length==1 && before?.Tracks.ContainsKey(chartKeys[0])==true});
         using var graph=zip.CreateEntry("graph.png").Open();
         graph.Write(png);
+    }
+    internal static void Validate(string path,Trial now,Trial? before)
+    {
+        using var zip=ZipFile.OpenRead(path);
+        static void TrialEntries(ZipArchive archive,Trial trial,string dir)
+        {
+            if(archive.GetEntry(dir+"conditions.json")==null || archive.GetEntry(dir+"summary.json")==null ||
+                archive.GetEntry(dir+"samples.csv")==null) throw new InvalidDataException("Missing ZIP files.");
+            int aliases=0;
+            foreach(var entry in archive.Entries.Where(x=>x.FullName.StartsWith(dir+"D",StringComparison.Ordinal) &&
+                         x.FullName.EndsWith(".json",StringComparison.Ordinal)))
+            {
+                using var stream=entry.Open();
+                using var data=JsonDocument.Parse(stream);
+                if(data.RootElement.ValueKind!=JsonValueKind.Array || data.RootElement.GetArrayLength()<1)
+                    throw new InvalidDataException("Invalid device JSON.");
+                aliases++;
+            }
+            if(aliases!=trial.Tracks.Count) throw new InvalidDataException("Missing device JSON.");
+            using var summary=archive.GetEntry(dir+"summary.json")!.Open();
+            using var summaryJson=JsonDocument.Parse(summary);
+            if(summaryJson.RootElement.GetArrayLength()!=trial.Tracks.Count)
+                throw new InvalidDataException("Invalid summary JSON.");
+            using var csv=archive.GetEntry(dir+"samples.csv")!.Open();
+            using var reader=new StreamReader(csv);
+            int rows=-1;
+            while(reader.ReadLine()!=null) rows++;
+            if(rows!=trial.Tracks.Values.Sum(x=>x.Count)) throw new InvalidDataException("Invalid CSV rows.");
+        }
+        TrialEntries(zip,now,"current/");
+        if(before!=null)
+        {
+            TrialEntries(zip,before,"baseline/");
+            if(zip.GetEntry("comparison.json")==null) throw new InvalidDataException("Missing comparison.");
+        }
+        if(zip.GetEntry("chart.json")==null || zip.GetEntry("graph.png")==null)
+            throw new InvalidDataException("Missing chart.");
+        foreach(var entry in zip.Entries)
+        {
+            using var stream=entry.Open();
+            stream.CopyTo(Stream.Null);
+        }
     }
 }

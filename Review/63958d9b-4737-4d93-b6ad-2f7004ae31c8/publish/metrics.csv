@@ -1,0 +1,18 @@
+metric,actual,expected,unit,result,note
+active,30920.0,43200,seconds,PARTIAL,user stop
+ticks,2062,2880,count,PARTIAL,
+readings,32992,46080,rows,PARTIAL,16*2062
+checks,121,168,count,PARTIAL,
+ok,120,168,count,PARTIAL,one failure
+errors,1,0,count,FAIL,test expectation error fixed
+valid,136,,count,OBSERVED,short/invalid by planned faults
+gaps,0,0,count,PASS,
+missing,0,0,count,PASS,
+windows,1936,2688,rows,PARTIAL,121*16
+integrity,ok,ok,state,PASS,PRAGMA integrity_check
+devices,16,16,count,PASS,all have 2062 readings
+read_20k_before,25.998,,ms,MEASURED,median no index
+read_20k_after,16.2118,,ms,MEASURED,median with index
+read_improvement,37.64,,percent,MEASURED,1 - 16.2118/25.998
+append_20k,5424.552,,ms,MEASURED,1250 transactions
+alloc_20k,128672488,,bytes,MEASURED,thread allocation benchmark

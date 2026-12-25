@@ -63,7 +63,9 @@
       <DataGridTextColumn Header="빌드" Binding="{Binding Tag, TargetNullValue=N/A}" MinWidth="72"/>
       <DataGridTextColumn Header="방식" Binding="{Binding Source, TargetNullValue=N/A}" MinWidth="72"/>
       <DataGridTextColumn Header="유효" Binding="{Binding Valid, TargetNullValue=N/A}" MinWidth="72"/>
+      <DataGridTextColumn Header="제외" Binding="{Binding Excluded, TargetNullValue=N/A}" MinWidth="72"/>
       <DataGridTextColumn Header="전체" Binding="{Binding Total, TargetNullValue=N/A}" MinWidth="72"/>
+      <DataGridTextColumn Header="제외 사유" Binding="{Binding Reasons, TargetNullValue=N/A}" MinWidth="180"/>
       <DataGridTextColumn Header="유효 분" Binding="{Binding Minutes, TargetNullValue=N/A}" MinWidth="72"/>
       <DataGridTextColumn Header="%p/h" Binding="{Binding Rate, TargetNullValue=N/A}" MinWidth="72"/>
       <DataGridTextColumn Header="최고 °C" Binding="{Binding Temp, TargetNullValue=N/A}" MinWidth="72"/>

@@ -7,6 +7,7 @@ namespace MultiQuest_Management;
 internal sealed class Meter
 {
     internal string Key="", Label="",Serial="";
+    internal string AutoId="";
     internal Reading? Last;
     internal ProbeStats? Extra;
     internal long Seen,ExtraAt,NextProbe,LastStamp=-1,LastUptime=-1;
@@ -38,8 +39,43 @@ internal sealed class PerfHub
     private int dispatch;
     internal PerfHub()
     {
+        writer=Task.Run(RecoverAuto);
         timer.Tick+=Pulse;
         timer.Start();
+    }
+    private void RecoverAuto()
+    {
+        try
+        {
+            foreach(var pending in PerfCheckpoints.Read(Root))
+            {
+                try
+                {
+                    var trial=pending.Trial;
+                    trial.State="복구";
+                    PerfVersions.Append(trial);
+                    PerfCheckpoints.Complete(pending);
+                }
+                catch(Exception ex)
+                {
+                    Notice="자동 기록 복구 실패 · "+ex.GetType().Name;
+                }
+            }
+        }
+        catch(Exception ex)
+        {
+            Notice="자동 기록 목록 복구 실패 · "+ex.GetType().Name;
+        }
+    }
+    private void QueueWriter(Action work,string label)
+    {
+        var prior=writer;
+        writer=Task.Run(async ()=>{
+            try {await prior.ConfigureAwait(false);}
+            catch(Exception ex){Notice="이전 저장 작업 실패 · "+ex.GetType().Name;}
+            try {work();}
+            catch(Exception ex){Notice=label+" · "+ex.GetType().Name;}
+        });
     }
     internal void Begin(int minutes,string build,string route,string brightness,string render,long? bytes,string adb)
     {
@@ -78,19 +114,37 @@ internal sealed class PerfHub
     }
     private void FinishAuto(Meter m)
     {
-        if(m.Auto.Count>=2 && m.Auto[^1].Ms-m.Auto[0].Ms>=300000)
+        var copy=m.Auto.ToList();
+        string id=m.AutoId;
+        if(m.Auto.Count>0)
         {
-            var record=new Trial(Guid.NewGuid().ToString("N"),m.Auto[0].Utc,0,"","","","",null,false,30)
+            var record=new Trial(string.IsNullOrEmpty(id)?Guid.NewGuid().ToString("N"):id,
+                m.Auto[0].Utc,0,"","","","",null,false,30)
                 {State="완료",StartMs=m.Auto[0].Ms,EndMs=m.Auto[^1].Ms};
-            record.Tracks[m.Key]=m.Auto.ToList();
-            var prior=writer;
-            writer=Task.Run(async ()=>{
-                await prior.ConfigureAwait(false);
-                try{PerfVersions.Append(record);}
-                catch(Exception ex){Notice="버전 저장 실패 · "+ex.GetType().Name;}
-            });
+            record.Tracks[m.Key]=copy;
+            QueueWriter(()=>{
+                PerfVersions.Append(record);
+                if(!string.IsNullOrEmpty(id))
+                    File.Delete(PerfCheckpoints.PathFor(Root,id));
+            },"버전 저장 실패");
         }
-        m.Auto.Clear();
+        else if(!string.IsNullOrEmpty(id))
+        {
+            QueueWriter(()=>{
+                if(File.Exists(PerfCheckpoints.PathFor(Root,id)))
+                    File.Delete(PerfCheckpoints.PathFor(Root,id));
+            },"체크포인트 정리 실패");
+        }
+        m.Auto.Clear();m.AutoId="";
+    }
+    private void CheckpointAuto(Meter m)
+    {
+        if(m.Auto.Count==0)return;
+        if(string.IsNullOrEmpty(m.AutoId))m.AutoId=Guid.NewGuid().ToString("N");
+        var record=new Trial(m.AutoId,m.Auto[0].Utc,0,"","","","",null,false,30)
+            {State="부분 기록",StartMs=m.Auto[0].Ms,EndMs=m.Auto[^1].Ms};
+        record.Tracks[m.Key]=m.Auto.ToList();
+        QueueWriter(()=>PerfCheckpoints.Write(Root,record),"자동 기록 체크포인트 실패");
     }
     internal void Disable()
     {
@@ -220,7 +274,8 @@ internal sealed class PerfHub
            (m.Auto.Count==0 || now-m.Auto[^1].Ms>=30000))
         {
             m.Auto.Add(r);
-            if(now-m.Auto[0].Ms>=1800000){FinishAuto(m);m.Auto.Add(r);}
+            CheckpointAuto(m);
+            if(now-m.Auto[0].Ms>=1800000){FinishAuto(m);m.Auto.Add(r);CheckpointAuto(m);}
         }
         if(Active is not Trial t) return;
         if(!t.Tracks.TryGetValue(key,out var samples))
@@ -235,22 +290,29 @@ internal sealed class PerfHub
     }
     private void QueueSave(Trial t)
     {
-        var copy=t.Copy();var prev=writer;
-        writer=Task.Run(async ()=>{
+        var copy=t.Copy();
+        QueueWriter(()=>{
+            Directory.CreateDirectory(Root);
+            string target=Path.Combine(Root,copy.Id+".json");
+            string temporary=target+"."+Guid.NewGuid().ToString("N")+".partial";
             try
             {
-                await prev.ConfigureAwait(false);
-                Directory.CreateDirectory(Root);
-                string target=Path.Combine(Root,copy.Id+".json");
-                using(var stream=File.Create(target+".partial")) JsonSerializer.Serialize(stream,copy);
-                File.Move(target+".partial",target,true);
-                if(copy.State!="진행") PerfVersions.Append(copy);
-                foreach(var old in new DirectoryInfo(Root).EnumerateFiles("*.json")
-                    .Where(f=>Guid.TryParseExact(Path.GetFileNameWithoutExtension(f.Name),"N",out _))
-                    .OrderByDescending(f=>f.LastWriteTimeUtc).Skip(40)) old.Delete();
+                using(var stream=new FileStream(temporary,FileMode.CreateNew,FileAccess.Write,FileShare.None))
+                {
+                    JsonSerializer.Serialize(stream,copy);
+                    stream.Flush(flushToDisk:true);
+                }
+                File.Move(temporary,target,true);
             }
-            catch(Exception e){Notice="저장 실패 · "+e.GetType().Name;}
-        });
+            finally
+            {
+                if(File.Exists(temporary))File.Delete(temporary);
+            }
+            if(copy.State!="진행") PerfVersions.Append(copy);
+            foreach(var old in new DirectoryInfo(Root).EnumerateFiles("*.json")
+                .Where(f=>Guid.TryParseExact(Path.GetFileNameWithoutExtension(f.Name),"N",out _))
+                .OrderByDescending(f=>f.LastWriteTimeUtc).Skip(40)) old.Delete();
+        },"저장 실패");
     }
     internal async Task CloseAsync()
     {

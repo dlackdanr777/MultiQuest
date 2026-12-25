@@ -21,6 +21,7 @@ internal record Trial(string Id,DateTimeOffset Start,int Minutes,string Build,st
     public Trial Copy()=>this with {Tracks=Tracks.ToDictionary(t=>t.Key,t=>t.Value.ToList())};
 }
 internal record RateInfo(double? Rate,double? Preview,double? Remaining,double? Full,string[] Reasons,double Seconds);
+internal sealed record SegmentAssessment(RateInfo Info,bool Valid,string[] Reasons);
 internal static class PerfMath
 {
     internal static string Sort(string s)=>string.IsNullOrWhiteSpace(s)?"\uffff":
@@ -50,6 +51,20 @@ internal static class PerfMath
         double? preview=seconds>=300 && reasons.All(x=>x=="shorter_than_20min")?d.Rate(true):null;
         return new(rate,preview,preview>0?last.Battery*60/preview:null,preview>0?6000/preview:null,
             reasons.Order().ToArray(),seconds);
+    }
+    internal static SegmentAssessment Assess(Trial trial,string key)
+    {
+        var list=trial.Tracks[key];
+        var info=Analyze(list,trial.Interval);
+        var reasons=new HashSet<string>(info.Reasons,StringComparer.Ordinal);
+        bool complete=trial.State=="완료" || trial.State=="복구";
+        bool consistent=list.Count>0 && list.All(x=>x.App==list[0].App && x.Version==list[0].Version);
+        bool known=list.Count>0 && !string.IsNullOrWhiteSpace(list[0].Version);
+        if(!complete) reasons.Add("session_incomplete");
+        if(!consistent) reasons.Add("app_or_version_change");
+        if(!known) reasons.Add("version_unknown");
+        return new(info,complete && consistent && known && info.Rate.HasValue,
+            reasons.Order(StringComparer.Ordinal).ToArray());
     }
 
     internal static string[] Differences(Trial a,string id,Trial b,string other)

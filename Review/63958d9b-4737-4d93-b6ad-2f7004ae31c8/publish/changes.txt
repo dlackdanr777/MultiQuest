@@ -1,0 +1,10 @@
+Manager start/end HEAD: 72cf001463cc15473a9ca7a355a58cf9e22f7232
+Instructed Manager 674ee1f0 was ancestor; origin had advanced to 72cf001 [Fix] MQ-PERF-01R1
+Agent start/end HEAD: 43c164d7796374f8739d10970efc814192bc76f5
+Patch SHA256: f76ce3f293a7c9deb516f8a018f70e0fda29243741193e25edf75f5e51b27352
+Provided runner paths: 6
+Product changes: PerfHub.cs, PerfModel.cs, PerfPanel.xaml.cs, PerfReport.cs, PerfVersions.cs, PerfCheckpoints.cs, LessonWindow.xaml
+Runner changes: PerfNight.csproj, Program.cs, Publish-Check.ps1, night.py
+Commit/Stage/Push: not performed
+Old PID 36424: untouched
+Night runner PID 30864: stopped safely by STOP; exit 0

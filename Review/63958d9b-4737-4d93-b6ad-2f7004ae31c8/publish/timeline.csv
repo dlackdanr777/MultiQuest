@@ -1,0 +1,7 @@
+timeUtc,stage,status,observed,evidence
+2026-12-25T14:59:17.191Z,baseline,PASS,actual HEAD 72cf001; instructed 674ee1 is ancestor; 01R1 commit preserved,git log/diff
+2026-12-25T15:00:55Z,runner-start,PASS,PID 30864; status RUNNING,initial status/events
+2026-12-25T15:15:46Z,check-failure,FAIL,tick 60 e5dea1 build: checkpoint valid expectation,failed-60.json/events
+2026-12-25T15:16:30Z,failure-fix,PASS,new DLL replay WINDOW OK 960,failed-60 replay logs
+2026-12-25T23:36:16.440724+00:00,user-stop,PARTIAL,STOPPED active 30920 / ticks 2062 / checks 121,status.json
+2026-12-25T23:36:16.441Z,db-audit,PASS,readings 32992; windows 1936; integrity ok; 16 devices,samples.db

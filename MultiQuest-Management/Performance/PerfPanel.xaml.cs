@@ -313,7 +313,12 @@ public partial class PerfPanel : System.Windows.Controls.UserControl
             await Task.Run(()=>{
                 Directory.CreateDirectory(folder);
                 string tmp=path+".tmp";
-                try{PerfReport.Write(tmp,data,prior,bytes,chartKeys,metric);File.Move(tmp,path);}
+                try
+                {
+                    PerfReport.Write(tmp,data,prior,bytes,chartKeys,metric);
+                    PerfReport.Validate(tmp,data,prior);
+                    File.Move(tmp,path);
+                }
                 finally{if(File.Exists(tmp))File.Delete(tmp);}
             });
             saved="저장 완료 · "+path;Draw();
