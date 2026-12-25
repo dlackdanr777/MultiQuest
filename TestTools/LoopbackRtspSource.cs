@@ -24,6 +24,7 @@ public sealed record LocalVideoProfile(
             (value ?? string.Empty).Trim().ToLowerInvariant();
         return normalized switch
         {
+            "800x448-8" => new("800x448-8",800,448,8,500),
             "480x270-10" =>
                 new("480x270-10", 480, 270, 10, 600),
             "640x360-12" =>
@@ -44,6 +45,7 @@ public sealed class LoopbackRtspSourceOptions
     public required int RtspPort { get; init; }
     public required int RtpPort { get; init; }
     public required string SourceId { get; init; }
+    public bool TestDarkInterval { get; init; }
     public int Generation { get; init; } = 1;
     public LocalVideoProfile Profile { get; init; } =
         LocalVideoProfile.Default;
@@ -1056,12 +1058,23 @@ public sealed class LoopbackRtspSource : IAsyncDisposable
                 TimeSpan.FromMilliseconds(
                     1000d / profile.FramesPerSecond));
         long frameNumber = 0;
+        var timeline = Stopwatch.StartNew();
+        byte[]? black = null;
+        if (_options.TestDarkInterval)
+        {
+            int area = profile.Width * profile.Height;
+            black = new byte[area + area / 2];
+            Array.Fill(black,(byte)16,0,area);
+            Array.Fill(black,(byte)128,area,area / 2);
+        }
         while (
             !cancellationToken.IsCancellationRequested &&
             !process.HasExited)
         {
             ReadOnlyMemory<byte> frame =
-                generator.CreateFrame(
+                black != null && timeline.Elapsed.TotalSeconds is >= 50 and < 195
+                    ? new ReadOnlyMemory<byte>(black)
+                    : generator.CreateFrame(
                     frameNumber++,
                     Generation);
             await input.WriteAsync(

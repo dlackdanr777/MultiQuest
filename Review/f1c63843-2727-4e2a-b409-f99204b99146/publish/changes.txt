@@ -1,0 +1,36 @@
+Manager
+repository: F:\MultiQuest\MultiQuest
+branch: HTTP_Test
+start HEAD: 14a29edf49a0e93d95875d51cdae9e8d8c20d303
+end HEAD: 14a29edf49a0e93d95875d51cdae9e8d8c20d303
+commit/push: NOT_RUN (not approved)
+
+Changed files: 12
+tracked: 5
+untracked/new: 7
+
+FieldTools/MQ06Z/PictureChecks.csproj
+FieldTools/MQ06Z/Program.cs
+FieldTools/MQ06Z/night.py
+FieldTools/MQ06Z/test_night.py
+MultiQuest-AgentSimulator/SimulatedAgent.cs
+MultiQuest-Management/MainWindow.xaml
+MultiQuest-Management/MainWindow.xaml.cs
+MultiQuest-Management/PictureDecoder.cs
+MultiQuest-Management/PictureProbe.cs
+MultiQuest-Management/PictureWatch.cs
+MultiQuest-Management/RtspTileViewModel.cs
+TestTools/LoopbackRtspSource.cs
+
+Core changes
+- Dark frame diagnostic samples are serialized fairly across 13/16 tiles while preserving two requests per two seconds.
+- LibVLC snapshots are resized from the actual source dimensions to 96x54 before RGB darkness classification.
+- A black frame alone never restarts; PC transport progress stalls and fresh Agent source remain required.
+- Existing stop, idle, diagnostic, receiving suppression and 5-minute dark-restart cooldown paths remain.
+
+Agent
+repository: F:\MultiQuest\MultiQuestAgent
+branch: main
+head: b7ca9aacb7426b34988a316918ceb4e93eaf11d7
+worktree: clean
+changes: none

@@ -335,6 +335,8 @@ public sealed class SimulatedAgent : IAsyncDisposable
                     RtspPort = rtspPort,
                     RtpPort = rtpPort,
                     SourceId = State.DeviceId,
+                    TestDarkInterval = Index == 12 && _seed == 303 &&
+                        Environment.GetEnvironmentVariable("MQ06Z_TEST_DARK_13") == "1",
                     Generation =
                         (int)State.StreamGeneration,
                     Profile =

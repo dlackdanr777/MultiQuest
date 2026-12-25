@@ -1,0 +1,12 @@
+sequence,utc,event,status,evidence
+1,2026-12-25T11:27:57Z,Task started and Manager/Agent heads verified,PASS,
+2,2026-12-25T11:31:00Z,MQ-06Z patch verified and applied,PASS,input-patch
+3,2026-12-25T11:35:01Z,Smoke 1 started,FAIL,smoke-1-night
+4,2026-12-25T11:40:31Z,Smoke 1 completed 300 seconds with dark evidence missing,FAIL,smoke-1-checkpoints
+5,2026-12-25T11:43:35Z,Smoke 2 started after FIFO fix,FAIL,smoke-2-night
+6,2026-12-25T11:49:02Z,Smoke 2 completed with same dark evidence failure,FAIL,smoke-2-checkpoints
+7,2026-12-25T11:50:34Z,Smoke 3 started after temporary timeout trial,FAIL,smoke-3-night
+8,2026-12-25T11:56:01Z,Smoke 3 completed with same predicate failure,FAIL,smoke-3-checkpoints
+9,2026-12-25T11:56:30Z,Repeated smoke stopped and 600-minute night blocked,BLOCKED,
+10,2026-12-25T12:00:00Z,Final PNG downsample regression and WPF builds passed,PASS,
+11,2026-12-25T12:00:45Z,Review evidence finalized,PARTIAL,

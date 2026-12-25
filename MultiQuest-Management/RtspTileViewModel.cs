@@ -16,7 +16,7 @@ using ThreadingTimer = System.Threading.Timer;
 
 namespace MultiQuest_Management
 {
-    public sealed class RtspTileViewModel : INotifyPropertyChanged, IDisposable
+    public sealed partial class RtspTileViewModel : INotifyPropertyChanged, IDisposable
     {
         private readonly VlcLib _libVlc;
         private readonly RtspQualityManager _qualityManager;
@@ -89,7 +89,7 @@ namespace MultiQuest_Management
             bool Temporary,
             bool Automatic,
             int PreviousOutputCount,
-            DateTime StartedAtUtc);
+            DateTime StartedAtUtc, int? Probe = null);
 
         // Stability 모드는 30초, 그 외 20초
         private int FirstVideoSignalTimeoutSeconds =>
@@ -482,6 +482,11 @@ namespace MultiQuest_Management
                         return;
                     }
 
+                    if (request.Probe.HasValue)
+                    {
+                        _ = ClassifyAsync(request);
+                        return;
+                    }
                     long length =
                         new FileInfo(
                             request.Path).Length;
@@ -704,6 +709,7 @@ namespace MultiQuest_Management
                 System.Threading.Interlocked.Exchange(
                     ref _lastVideoAliveTick,
                     0);
+                ResetPicture();
                 _snapshotVerificationAttempts = 0;
                 InvalidateSnapshotRequest();
                 _bufferingCount = 0;
@@ -968,7 +974,7 @@ namespace MultiQuest_Management
 
         private void CaptureOutputSnapshot(
             int generation,
-            bool automatic)
+            bool automatic, int? probe = null)
         {
             ExpireSnapshotRequestIfNeeded();
 
@@ -979,7 +985,7 @@ namespace MultiQuest_Management
                 return;
             }
 
-            if (System.Threading.Interlocked.Increment(
+            if (!probe.HasValue && System.Threading.Interlocked.Increment(
                     ref _snapshotVerificationAttempts) > 6)
             {
                 return;
@@ -990,7 +996,7 @@ namespace MultiQuest_Management
             SnapshotRequest request;
             try
             {
-                bool temporary =
+                bool temporary = probe.HasValue ||
                     string.IsNullOrWhiteSpace(
                         _snapshotDirectory);
                 string directory =
@@ -999,8 +1005,8 @@ namespace MultiQuest_Management
                             Path.GetTempPath(),
                             "MultiQuest-VideoVerification")
                         : _snapshotDirectory!;
-                Directory.CreateDirectory(directory);
-                string safeId =
+                if (!probe.HasValue) Directory.CreateDirectory(directory);
+                string safeId = probe.HasValue ? "z" :
                     string.Concat(
                         Agent.DeviceId
                             .Where(char.IsLetterOrDigit));
@@ -1011,7 +1017,7 @@ namespace MultiQuest_Management
                             ? $"session-{generation}-{safeId}-" +
                               $"{Guid.NewGuid():N}.png"
                             : $"session-{generation}-{safeId}.png");
-                if (File.Exists(path))
+                if (!probe.HasValue && File.Exists(path))
                 {
                     File.Delete(path);
                 }
@@ -1035,30 +1041,32 @@ namespace MultiQuest_Management
                             temporary,
                             automatic,
                             OutputSnapshotCount,
-                            DateTime.UtcNow);
+                            DateTime.UtcNow, probe);
                     _activeSnapshotRequest = request;
                 }
             }
             catch (Exception ex)
             {
-                _snapshotStatus = "Rejected";
+                if (!probe.HasValue) _snapshotStatus = "Rejected";
                 System.Diagnostics.Trace.WriteLine(
                     $"[RtspTileSnapshot] setup failed: " +
                     $"{ex.GetType().Name}: {ex.Message}");
                 return;
             }
 
-            _lastSnapshotAttemptUtc =
-                DateTime.UtcNow;
-            _snapshotStatus = "Requested";
+            if (!probe.HasValue)
+            {
+                _lastSnapshotAttemptUtc = DateTime.UtcNow;
+                _snapshotStatus = "Requested";
+            }
 
             try
             {
                 if (!request.Player.TakeSnapshot(
                         0,
                         request.Path,
-                        0,
-                        0))
+                        probe.HasValue ? 96u : 0u,
+                        probe.HasValue ? 54u : 0u))
                 {
                     RetireSnapshotRequest(
                         request,
@@ -1066,7 +1074,7 @@ namespace MultiQuest_Management
                 }
                 else
                 {
-                    _snapshotStatus = "Accepted";
+                    if (!probe.HasValue) _snapshotStatus = "Accepted";
                     _ = CompleteSnapshotRequestAsync(
                         request);
                 }
@@ -1085,7 +1093,17 @@ namespace MultiQuest_Management
         private async Task CompleteSnapshotRequestAsync(
             SnapshotRequest request)
         {
-            await Task.Delay(500);
+            await Task.Delay(500).ConfigureAwait(!request.Probe.HasValue);
+            if (request.Probe.HasValue)
+            {
+                lock (_snapshotRequestLock)
+                {
+                    if (!ReferenceEquals(_activeSnapshotRequest, request)) return;
+                    _activeSnapshotRequest = null;
+                }
+                TryDeleteSnapshot(request.Path);
+                return;
+            }
 
             if (_disposed ||
                 request.Generation != PlayerSessionGeneration ||
@@ -1167,7 +1185,7 @@ namespace MultiQuest_Management
                 return false;
             }
 
-            _snapshotStatus = status;
+            if (!request.Probe.HasValue) _snapshotStatus = status;
             if (request.Temporary)
             {
                 TryDeleteSnapshot(request.Path);
@@ -1210,7 +1228,7 @@ namespace MultiQuest_Management
                 _activeSnapshotRequest = null;
             }
 
-            _snapshotStatus = "TimedOut";
+            if (!request.Probe.HasValue) _snapshotStatus = "TimedOut";
             if (request.Temporary)
             {
                 TryDeleteSnapshot(

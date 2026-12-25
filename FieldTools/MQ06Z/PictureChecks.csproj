@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../MultiQuest-Management/PictureWatch.cs" Link="PictureWatch.cs" />
+    <Compile Include="../../MultiQuest-Management/PictureDecoder.cs" Link="PictureDecoder.cs" />
+  </ItemGroup>
+</Project>

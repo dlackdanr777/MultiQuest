@@ -1,0 +1,17 @@
+metric,unit,value,runId,status,notes
+task_observed_elapsed_seconds,s,1968.326,task,OBSERVED,User prompt start to review finalization
+smoke_1_elapsed_seconds,s,329.794,20261225T113501Z-1a4f8a,FAIL,300 playback seconds
+smoke_2_elapsed_seconds,s,327.318,20261225T114335Z-b92dc2,FAIL,300 playback seconds
+smoke_3_elapsed_seconds,s,326.764,20261225T115034Z-f0e1e8,FAIL,300 playback seconds
+smoke_1_manager_private_max_bytes,bytes,1029656576,20261225T113501Z-1a4f8a,OBSERVED,
+smoke_2_manager_private_max_bytes,bytes,1036496896,20261225T114335Z-b92dc2,OBSERVED,
+smoke_3_manager_private_max_bytes,bytes,1046290432,20261225T115034Z-f0e1e8,OBSERVED,
+smoke_1_cpu_p95_percent,percent,4.638196066755411,20261225T113501Z-1a4f8a,OBSERVED,
+smoke_2_cpu_p95_percent,percent,2.770477950629406,20261225T114335Z-b92dc2,OBSERVED,
+smoke_3_cpu_p95_percent,percent,4.531882656922452,20261225T115034Z-f0e1e8,OBSERVED,
+smoke_final_checkpoints,count,10,20261225T115034Z-f0e1e8,OBSERVED,
+smoke_final_resource_samples,count,59,20261225T115034Z-f0e1e8,OBSERVED,
+smoke_final_players,count,13,20261225T115034Z-f0e1e8,OBSERVED,
+smoke_final_pending_recoveries,count,0,20261225T115034Z-f0e1e8,OBSERVED,
+temp_probe_png_remaining,count,0,cleanup-final,PASS,
+cost_credits,credits,,task,UNMEASURED,Runtime cost ledger unavailable

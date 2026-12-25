@@ -1,0 +1,15 @@
+testId,platform,target,runId,expected,observed,result,notes
+z.history,WPF,project history,preflight,related issue/history,No MQ-06Z case; WPF-UI-ENTRY-UNREACHABLE remains Deferred,PASS,Unrelated prior issue retained
+z.python,DotNetConsole,test_night.py,fast-python,2 tests,2/2,PASS,0.002s
+z.plan,DotNetConsole,night.py --plan,fast-plan,10 phases and 600 minutes,600 minutes,PASS,
+z.picture,WPF,PictureChecks final,picturechecks-final2,28 checks,28/28,PASS,Includes 800x448 PNG downsample and 13-tile fairness
+z.lesson,WPF,LessonChecks,lessonchecks-final,38 checks,38/38,PASS,
+z.build.debug,WPF,Manager Debug,manager-debug-final2,0 errors,0 errors and 696 existing warnings,PASS,no-incremental
+z.build.release,WPF,Manager Release,manager-release-final2,0 errors,0 errors and 696 existing warnings,PASS,no-incremental
+z.identity,WPF,Identity executable,identity-final2,114 tests,114/114,PASS,
+z.smoke1,WPF,13-device smoke,20261225T113501Z-1a4f8a,13th warning then bright recovery,darkSamples=0 and no bright transition,FAIL,300 seconds completed
+z.smoke2,WPF,13-device smoke after FIFO,20261225T114335Z-b92dc2,13th warning then bright recovery,darkSamples=0 and no bright transition,FAIL,300 seconds completed
+z.smoke3,WPF,13-device smoke after timeout trial,20261225T115034Z-f0e1e8,13th warning then bright recovery,darkSamples=0 and no bright transition,FAIL,300 seconds completed
+z.night,WPF,600-minute 10-phase run,,required final smoke first,not started,NOT_RUN,BLOCKED by repeated smoke failure
+z.cleanup,WPF,owned process and PNG cleanup,cleanup-final,0 owned processes and 0 temp PNG,0 and 0,PASS,
+z.diff,WPF,Git diff and Agent status,diff-final,whitespace clean and Agent unchanged,clean diff check; Agent clean,PASS,

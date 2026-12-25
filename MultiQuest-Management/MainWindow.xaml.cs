@@ -778,6 +778,9 @@ namespace MultiQuest_Management
                             LastScreenEvent = device.LastAgentStatus?.LastScreenEvent,
                             SourceEncodedFrames = device.LastAgentStatus?.EncodedFrameCount,
                             SourceAdvanced = device.HasFreshSource,
+                            BrightSampleAt = device.Rtsp?.BrightSampleAt ?? -1,
+                            NearBlackSamples = device.Rtsp?.DarkSamples ?? 0,
+                            NearBlackWarning = device.ShowDarkWarning,
                             RecoveryActive = _rtspRecoveryPending.IsActive(GetDeviceOperationKey(device)),
                             SourceFrameAgeMs = device.LastAgentStatus?.FrameAgeMs,
                             StaticFrameReplayAgeMs = device.LastAgentStatus?.StaticFrameReplayAgeMs,
@@ -1956,6 +1959,21 @@ namespace MultiQuest_Management
                                 _ = CheckRtspRecoveryAsync(
                                     d,
                                     d.StreamState);
+                            }
+                            if (d.Rtsp is { } pictureTile)
+                            {
+                                bool eligible = !_isShuttingDown && !rtspAddressUnavailable &&
+                                    !rtspAddressMismatch && !d.HasIdentityNotice &&
+                                    !d.HasIdleHint && status.StreamGeneration is >= 0 &&
+                                    status.StreamState == "RUNNING" && status.RtspClientCount > 0 &&
+                                    status.Interactive && !status.DeviceIdle &&
+                                    status.PowerSampleValid == true && status.PowerSampleAgeMs is >= 0 and <= 30000 &&
+                                    !ConnectionDiagnosticPolicy.IsManualStop(status) &&
+                                    !_receiveGuard.IsBlocked(d.AgentDeviceId) &&
+                                    !_rtspMirroringControl.IsReceivingSuppressed(GetDeviceOperationKey(d)) &&
+                                    AgentIdentity.IsValidDeviceId(d.AgentDeviceId) &&
+                                    string.Equals(status.DeviceId,d.AgentDeviceId,StringComparison.OrdinalIgnoreCase);
+                                pictureTile.ObservePicture(d.AgentDeviceId,status.StreamGeneration ?? -1,eligible);
                             }
                             _ = CheckRtspClientStallAsync(d);
 
@@ -8625,7 +8643,13 @@ namespace MultiQuest_Management
                             .VideoEvidenceAgeMilliseconds);
             bool regularStall =
                 device.Rtsp.IsProbablyStalled();
-            if (!missingClientCandidate && !regularStall)
+            // A black frame alone is never a restart signal. Require both previously
+            // progressing player counters to stop while the source is still advancing.
+            bool darkStall = !missingClientCandidate && !regularStall &&
+                !receivingSuppressed && device.ShowDarkWarning && device.HasFreshSource &&
+                player.DarkStall && !device.HasIdentityNotice && !device.HasIdleHint &&
+                !_rtspRecoveryPending.IsActive(operationKey);
+            if (!missingClientCandidate && !regularStall && !darkStall)
                 return;
 
             string restartCountKey =
@@ -8692,6 +8716,8 @@ namespace MultiQuest_Management
                     "화면 연결을 다시 확인하고 있습니다.";
             }
 
+            if (darkStall && !CanHardRestartRtsp("dark:" + operationKey, cooldownMs: 300000))
+                return;
             if (!CanHardRestartRtsp(
                     cooldownKey,
                     cooldownMs:
@@ -8715,6 +8741,7 @@ namespace MultiQuest_Management
             // WPF 타일만 재생성하여 VLC가 현재 RTSP 세션에 다시 붙게 합니다.
             await HardRestartRtspTileAsync(
                 device,
+                darkStall ? "dark with stalled transport: WPF player only" :
                 endpointRecovered
                     ? "client reachability: RTSP endpoint restored"
                     : "client stall: WPF player restart only",
@@ -12687,6 +12714,7 @@ namespace MultiQuest_Management
             get
             {
                 var s = CurrentScreenSample;
+                if (ShowDarkWarning) return "어두운 장면일 수 있습니다. 헤드셋 안에서도 화면이 보이지 않는지 확인해 주세요.";
                 return ScreenObservation.Guide(HasIdentityNotice, s != null,
                     s != null && (ConnectionDiagnosticPolicy.IsManualStop(s) || DiagnosticCode == "MQ-STREAM-003"),
                     DiagnosticCode == "MQ-STREAM-004", DiagnosticCode == "MQ-STREAM-002",
@@ -12707,12 +12735,19 @@ namespace MultiQuest_Management
                 StringComparison.OrdinalIgnoreCase) &&
             !HasFreshSource;
 
+        public bool ShowDarkWarning =>
+            !HasIdentityNotice && !HasIdleHint && !HasDiagnostic && HasFreshSource &&
+            CurrentScreenSample is { Interactive:true, DeviceIdle:false, StreamState:"RUNNING" } s &&
+            !ConnectionDiagnosticPolicy.IsManualStop(s) &&
+            Rtsp is { IsPlaying:true, IsFrozen:false, DarkOutput:true };
+
         public bool ShowSourceWarning =>
             HasRtsp && HasSourceWarningEvidence;
 
         public void ObservePowerPoll(
             QuestAgentInfo? status)
         {
+            if (status == null) Rtsp?.ResetPicture();
             bool validRunningSample =
                 status?.StreamState == "RUNNING" &&
                 status.StreamGeneration is > 0 &&
@@ -12798,6 +12833,7 @@ namespace MultiQuest_Management
         {
             OnPropertyChanged(nameof(ScreenGuide));
             OnPropertyChanged(nameof(ShowSourceWarning));
+            OnPropertyChanged(nameof(ShowDarkWarning));
             OnPropertyChanged(nameof(ConnectionStatusText));
             OnPropertyChanged(nameof(HasIdleHint));
             OnPropertyChanged(nameof(PowerGuidance));
@@ -12877,6 +12913,7 @@ namespace MultiQuest_Management
                         "전원 상태를 확인할 수 없습니다. 헤드셋을 착용한 뒤 전원과 Wi-Fi를 확인하세요.";
                 }
 
+                if (ShowDarkWarning) return ScreenGuide;
                 return HasIdleHint
                     ? "관리 연결이 유지되고 있습니다. 헤드셋을 착용해 화면을 확인하세요."
                     : null;
@@ -12918,6 +12955,9 @@ namespace MultiQuest_Management
                         ? "연결됨 · 절전 추정"
                         : DiagnosticTitle;
                 }
+
+                if (ShowDarkWarning)
+                    return "화면 어두움 · 착용 확인";
 
                 if (ShowSourceWarning)
                     return DeferIdleStall ? "절전 추정 · 착용 확인" : "신규 영상 미확인";
@@ -12971,7 +13011,7 @@ namespace MultiQuest_Management
                 if (HasDiagnostic)
                     return DiagnosticColor;
 
-                if (ShowSourceWarning)
+                if (ShowSourceWarning || ShowDarkWarning)
                     return "#FFD166";
 
                 if (TryGetBatteryWarning(out _))
