@@ -1,0 +1,9 @@
+Manager HEAD start/end: 674ee1f0bf62b0b141fe53735fda121e0467d4de
+Agent HEAD start/end: 43c164d7796374f8739d10970efc814192bc76f5
+Patch: MQ-PERF-01R1.patch
+Patch SHA256: 935425147560dceaab4980a69723f0c35599997b999bf614df233c97412794fa
+Changed files: 2
+FieldTools/PerfChecks/Program.cs
+FieldTools/PerfChecks/Run-Isolated.ps1
+Old PerfChecks PID 36424: not stopped; still present after read-only check
+Commit/Stage/Push: not performed

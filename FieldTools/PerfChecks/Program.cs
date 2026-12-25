@@ -22,6 +22,11 @@ foreach(int n in new[]{1,4,8,16})
     var file=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")+".zip");
     try
     {
+        // Same visible version, different Android build codes.
+        foreach(var list in t.Tracks.Values)
+            for(int i=0;i<list.Count;i++)list[i]=list[i] with {Version="1.0 (121)"};
+        foreach(var list in copy.Tracks.Values)
+            for(int i=0;i<list.Count;i++)list[i]=list[i] with {Version="1.0 (120)"};
         PerfReport.Write(file,t,copy,Array.Empty<byte>(),["PRIVATEKEY0"],"Battery_pct");
         using var zip=ZipFile.OpenRead(file);
         Check(zip.GetEntry("current/samples.csv")!=null && zip.GetEntry("comparison.json")!=null,"zip entries");
@@ -31,6 +36,34 @@ foreach(int n in new[]{1,4,8,16})
             if(r.ReadToEnd().Contains("PRIVATEKEY"))throw new Exception("raw id");
         }
         Check(true,"anonymous");
+        string ReadEntry(string name)
+        {
+            using var reader=new StreamReader(zip.Entries.Single(e=>e.FullName==name).Open());
+            return reader.ReadToEnd();
+        }
+        foreach(var (dir,version) in new[]{("current/","1.0 (121)"),("baseline/","1.0 (120)")})
+        {
+            var lines=ReadEntry(dir+"samples.csv").Split('\n',StringSplitOptions.RemoveEmptyEntries);
+            if(lines.Length!=1+n*121 || !lines[0].StartsWith("Device,UTC,App,Version,") ||
+                lines.Skip(1).Any(line=>!line.Contains(PerfReport.Csv(version))))
+                throw new Exception("CSV rows or version: "+dir);
+            using var summaries=JsonDocument.Parse(ReadEntry(dir+"summary.json"));
+            if(summaries.RootElement.GetArrayLength()!=n)throw new Exception("summary count");
+            for(int device=1;device<=n;device++)
+            {
+                string alias=$"D{device:00}";
+                using var data=JsonDocument.Parse(ReadEntry(dir+alias+".json"));
+                if(data.RootElement.GetArrayLength()!=121 ||
+                   data.RootElement.EnumerateArray().Any(x=>x.GetProperty("Version").GetString()!=version) ||
+                   lines.Count(line=>line.StartsWith(alias+",",StringComparison.Ordinal))!=121)
+                    throw new Exception("track roundtrip: "+dir+alias);
+            }
+        }
+        using var comparison=JsonDocument.Parse(ReadEntry("comparison.json"));
+        Check(comparison.RootElement.GetArrayLength()==n && comparison.RootElement.EnumerateArray().All(x=>
+            x.GetProperty("baseline").GetProperty("Version").GetString()=="1.0 (120)" &&
+            x.GetProperty("current").GetProperty("Version").GetString()=="1.0 (121)" &&
+            x.GetProperty("deltaPph").GetDouble()==0),"zip roundtrip "+n);
     }
     finally {if(File.Exists(file))File.Delete(file);}
 }

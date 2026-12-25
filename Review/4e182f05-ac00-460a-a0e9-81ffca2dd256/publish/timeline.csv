@@ -1,0 +1,6 @@
+timeUtc,stage,status,expected,observed,evidenceId
+2026-12-25T14:26:26.762Z,baseline,complete,기준 HEAD와 이전 Interruption 확인,Manager 674ee1f0 / Agent 43c164d / PID 36424 유지,E01
+,patch,complete,R1 SHA 및 2개 파일,forward/reverse check PASS,E02
+2026-12-25T14:27:29.595Z,isolated-build,PASS,오류 0,경고 0 / 오류 0 / 2.14초,E03
+2026-12-25T14:27:30.638Z,isolated-checks,PASS,PERF PASS 58 및 roundtrip 4회,PERF PASS 58 / 1·4·8·16,E04
+,real-device,NOT_RUN,승인 device 1대,device 0대 / PerformanceV1 없음,E05

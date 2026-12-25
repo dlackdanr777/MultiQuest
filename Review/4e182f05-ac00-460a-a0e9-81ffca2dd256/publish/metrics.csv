@@ -1,0 +1,12 @@
+metric,value,unit,status,note
+isolated_build_elapsed,2.14,seconds,PASS,one build
+isolated_build_warnings,0,count,PASS,
+isolated_build_errors,0,count,PASS,
+perf_assertions,58,count,PASS,PERF PASS 58
+zip_roundtrip_sizes_1,1,run,PASS,
+zip_roundtrip_sizes_4,1,run,PASS,
+zip_roundtrip_sizes_8,1,run,PASS,
+zip_roundtrip_sizes_16,1,run,PASS,
+authorized_adb_devices,0,count,NOT_RUN,no precision trial
+performance_db_rows_read,0,count,NOT_RUN,PerformanceV1 absent
+real_capture_seconds,0,seconds,NOT_RUN,no device
