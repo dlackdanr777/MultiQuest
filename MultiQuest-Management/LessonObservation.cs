@@ -27,6 +27,19 @@ internal static class LessonObservation
             s.StreamState != "RUNNING" || s.StreamGeneration is not >=0 ||
             s.EncodedFrameCount is not >0 || s.RtspClientCount is not >0 ||
             s.FrameAgeMs is not (>=0 and <=3000)) return null;
+        // Legacy T/VW lacks the final dimensions. Never combine settings across generations.
+        int width=s.StreamWidth, height=s.StreamHeight, fps=s.StreamFps, bitrate=s.StreamBitrate;
+        if (s.EncoderCadence is { ValueKind: JsonValueKind.Object } c &&
+            c.TryGetProperty("classroom", out _))
+        {
+            if (!c.TryGetProperty("generation", out var generation) ||
+                generation.ValueKind != JsonValueKind.Number || !generation.TryGetInt64(out var gen) ||
+                gen != s.StreamGeneration.Value ||
+                !ReadSetting(c,"width",480,960,out width) || width%2 != 0 ||
+                !ReadSetting(c,"height",270,540,out height) || height%2 != 0 ||
+                !ReadSetting(c,"targetFps",5,15,out fps) ||
+                !ReadSetting(c,"bitrate",300000,800000,out bitrate)) return null;
+        }
         string id = s.DeviceId.Trim().ToUpperInvariant();
         string label = !s.DeviceNameExplicitlyCleared && s.DeviceNameSource == "custom"
             ? Display(s.DeviceName) : "";
@@ -34,6 +47,13 @@ internal static class LessonObservation
         return new(id,name.GetString()!,start,s.StreamGeneration.Value,s.DeviceUptimeMs,tick,
             s.Battery,s.EncodedFrameCount.Value,now,label,
             string.Equals(id,serial,StringComparison.OrdinalIgnoreCase) ? "" : serial,
-            s.StreamWidth,s.StreamHeight,s.StreamFps,s.StreamBitrate);
+            width,height,fps,bitrate);
+    }
+
+    private static bool ReadSetting(JsonElement source,string key,int min,int max,out int value)
+    {
+        value=0;
+        return source.TryGetProperty(key,out var n) && n.ValueKind == JsonValueKind.Number &&
+            n.TryGetInt32(out value) && value >= min && value <= max;
     }
 }

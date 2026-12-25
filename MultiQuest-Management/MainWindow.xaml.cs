@@ -11303,6 +11303,8 @@ namespace MultiQuest_Management
         public bool KeepAliveEnabled { get; set; }
         public bool CpuWakeLockHeld { get; set; }
         public bool WifiLockHeld { get; set; }
+        public JsonElement? EncoderCadence { get; set; }
+        public JsonElement? ClassroomDisplay { get; set; }
         public bool? KeepAliveSampleValid { get; set; }
         public long? KeepAliveSampleAtElapsedMs { get; set; }
         public long? KeepAliveSampleAgeMs { get; set; }

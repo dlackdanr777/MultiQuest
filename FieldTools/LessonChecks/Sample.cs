@@ -6,6 +6,7 @@ internal sealed record QuestAgentInfo
 {
     public string DeviceId="123456789ABCDEF0", DeviceName="01",DeviceNameSource="custom",Serial="DEMO01";
     public bool DeviceIdAvailable=true,DeviceNameExplicitlyCleared=false;
+    public JsonElement? EncoderCadence;
     public JsonElement? LastApp=JsonSerializer.SerializeToElement(new {appOpen=true,packageName="com.StoryWing.Solar_System"});
     public JsonElement? LessonActiveSinceMs=JsonSerializer.SerializeToElement(1L);
     public JsonElement? AutoCapturePause=JsonSerializer.SerializeToElement(new {paused=false});

@@ -20,6 +20,17 @@ LessonPoint P(int device,int t,int pace=100) => first with {
 try
 {
     Check(first.App.EndsWith("Solar_System") && first.Label=="01","app / label");
+    QuestAgentInfo Profile(long generation, int width=800) => good with {
+        EncoderCadence=JsonSerializer.SerializeToElement(new {
+            generation, classroom="lesson", width, height=448, targetFps=8, bitrate=500000 }) };
+    Check(LessonObservation.Read(Profile(1),0) is { Width:800,Height:448,Fps:8,Bitrate:500000 },
+        "current encoder settings override saved settings");
+    Check(LessonObservation.Read(Profile(2),0)==null,"stale encoder generation excluded");
+    Check(LessonObservation.Read(Profile(1,801),0)==null,"invalid encoder size excluded");
+    Check(LessonObservation.Read(good with {EncoderCadence=JsonSerializer.SerializeToElement(
+        new {generation=1,classroom="lesson"})},0)==null,"incomplete settings excluded");
+    Check(LessonObservation.Read(good with {EncoderCadence=JsonSerializer.SerializeToElement(
+        new {generation=1,targetFps=10})},0)==first,"legacy T unchanged");
     var bad=new[] { good with {IsCharging=true}, good with {DeviceIdle=true}, good with {Interactive=false},
         good with {DeviceId="B2097CDCF576C50C"},good with {BatterySampleValid=false},good with {BatterySampleAgeMs=31000},
         good with {PowerSampleValid=false},good with {FrameAgeMs=3050},good with {RtspClientCount=0},
