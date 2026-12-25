@@ -2,79 +2,17 @@
   "folders": [
     {
       "name": "MultiQuest",
-      "path": "."
+      "path": "E:\\WPF\\MultiQuest"
+    },
+    {
+      "name": "MultiQuestAgent",
+      "path": "E:\\AndoridStudio\\MultiQuestAgnet"
     }
   ],
-  "extensions": {
-    "recommendations": [
-      "ms-dotnettools.csharp",
-      "ms-dotnettools.csdevkit"
-    ]
-  },
   "settings": {
-    "dotnet.defaultSolution": "MultiQuest-Management.sln",
-    "search.exclude": {
-      "**/bin": true,
-      "**/obj": true,
-      "**/.vs": true
+    "terminal.integrated.env.windows": {
+      "MQ_MANAGER_ROOT": "E:\\WPF\\MultiQuest",
+      "MQ_AGENT_ROOT": "E:\\AndoridStudio\\MultiQuestAgnet"
     }
-  },
-  "tasks": {
-    "version": "2.0.0",
-    "tasks": [
-      {
-        "label": "MultiQuest Build Debug",
-        "type": "process",
-        "command": "dotnet",
-        "args": [
-          "build",
-          "${workspaceFolder:MultiQuest}/MultiQuest-Management/MultiQuest-Management.csproj",
-          "--configuration",
-          "Debug"
-        ],
-        "options": {
-          "cwd": "${workspaceFolder:MultiQuest}"
-        },
-        "problemMatcher": "$msCompile",
-        "group": {
-          "kind": "build",
-          "isDefault": true
-        }
-      },
-      {
-        "label": "MultiQuest Build Release",
-        "type": "process",
-        "command": "dotnet",
-        "args": [
-          "build",
-          "${workspaceFolder:MultiQuest}/MultiQuest-Management/MultiQuest-Management.csproj",
-          "--configuration",
-          "Release"
-        ],
-        "options": {
-          "cwd": "${workspaceFolder:MultiQuest}"
-        },
-        "problemMatcher": "$msCompile",
-        "group": {
-          "kind": "build",
-          "isDefault": false
-        }
-      }
-    ]
-  },
-  "launch": {
-    "version": "0.2.0",
-    "configurations": [
-      {
-        "name": "MultiQuest WPF (Debug)",
-        "type": "coreclr",
-        "request": "launch",
-        "preLaunchTask": "MultiQuest Build Debug",
-        "program": "${workspaceFolder:MultiQuest}/MultiQuest-Management/bin/Debug/net8.0-windows/MultiQuest-Management.dll",
-        "cwd": "${workspaceFolder:MultiQuest}/MultiQuest-Management/bin/Debug/net8.0-windows",
-        "console": "internalConsole",
-        "stopAtEntry": false
-      }
-    ]
   }
 }
