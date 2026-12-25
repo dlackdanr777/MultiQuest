@@ -1,0 +1,11 @@
+category,phase,subject,evidence,value,result,note
+dark-gate,phase-1,synthetic-device-index-12,DarkWrites,1132,PASS,only target index had dark input
+dark-gate,phase-1,synthetic-device-index-12,PostDarkWrites,973,PASS,only target index had post-dark input
+dark-gate,phase-1,synthetic-device-index-12,accepted/callback,9,PASS,accepted=callback=9
+dark-gate,phase-1,all-tiles,brightTiles,13,PASS,fresh bright evidence on 13/13
+dark-gate,phase-1,synthetic-device-index-12,dark/suspect/bright events,6/4/3,PASS,warning and bright recovery aligned
+qualification,phase-2,all-tiles,outage 5s,2/2,PASS,final playback evidence recovered
+qualification,phase-3,all-tiles,outage 30s,2/2,PASS,final playback evidence recovered
+qualification,phase-4,all-tiles,outage 120s,2/2,PASS,final playback evidence recovered
+isolation,phase-5,synthetic-device-index-1,ReceiveBlocked,true at 900s,EXPECTED,long isolation schedule schedules next action at 2400s
+interruption,phase-5,all-tiles,last checkpoint / final isolation,1800s / 2094.87925s,BLOCKED,supervisor monitor misclassified planned isolation and stopped before 2400s recovery

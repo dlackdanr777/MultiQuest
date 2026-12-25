@@ -28,6 +28,13 @@ try
     Check(PictureDecoder.IsBlack(samplePath),"800x448 snapshot is sampled at 96x54");
 }
 finally { File.Delete(samplePath); }
+var retired=new RetiredSnapshots();
+retired.Remember("session-own.png");
+Check(retired.Take("session-other.png")==null,"foreign callback cannot delete a neighbour");
+Check(retired.Take("SESSION-OWN.png")=="session-own.png","exact owned late callback");
+Check(retired.Take("session-own.png")==null,"duplicate callback cannot delete twice");
+for (int i=0;i<33;i++) retired.Remember(i.ToString());
+Check(retired.Take("0")==null && retired.Take("32")=="32","bounded retirement");
 var p=new PictureWatch();
 void Sample(long t,long n,bool black)
 {

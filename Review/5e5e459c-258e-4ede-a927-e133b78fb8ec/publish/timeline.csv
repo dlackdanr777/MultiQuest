@@ -1,0 +1,6 @@
+phase,planned_minutes,actual_wall_seconds,tiles,profile,outage_seconds,dark_source_13,status,stop_note
+1,5,337.937,13,800x448-8,0,true,PASS,
+2,4,250.375,2,800x448-8,5,false,PASS,
+3,4,248.719,2,800x448-8,30,false,PASS,
+4,5,308.61,2,800x448-8,120,false,PASS,
+5,240,2094.879,2,640x360-12,0,false,RUNNING,"계획된 장기 수신 격리 900초 차단을 오류로 잘못 판정하고 다음 복구 2400초 전에 종료"

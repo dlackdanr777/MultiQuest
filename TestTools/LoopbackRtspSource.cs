@@ -117,6 +117,10 @@ public sealed class LoopbackRtspSource : IAsyncDisposable
     public string Host => "127.0.0.1";
     public int RtspPort => _options.RtspPort;
     public int RtpPort => _options.RtpPort;
+    private long _darkWrites, _postDarkWrites;
+    public long DarkWrites => Interlocked.Read(ref _darkWrites);
+    public long PostDarkWrites => Interlocked.Read(ref _postDarkWrites);
+
     public int Generation =>
         Volatile.Read(ref _generation);
     public long EncodedFrameCount =>
@@ -1071,9 +1075,11 @@ public sealed class LoopbackRtspSource : IAsyncDisposable
             !cancellationToken.IsCancellationRequested &&
             !process.HasExited)
         {
+            double seconds = timeline.Elapsed.TotalSeconds;
+            bool inject = black != null && seconds is >= 50 and < 195;
             ReadOnlyMemory<byte> frame =
-                black != null && timeline.Elapsed.TotalSeconds is >= 50 and < 195
-                    ? new ReadOnlyMemory<byte>(black)
+                inject
+                    ? new ReadOnlyMemory<byte>(black!)
                     : generator.CreateFrame(
                     frameNumber++,
                     Generation);
@@ -1082,6 +1088,8 @@ public sealed class LoopbackRtspSource : IAsyncDisposable
                 cancellationToken);
             await input.FlushAsync(
                 cancellationToken);
+            if (inject) Interlocked.Increment(ref _darkWrites);
+            else if (black != null && seconds >= 195) Interlocked.Increment(ref _postDarkWrites);
             if (!await timer.WaitForNextTickAsync(
                     cancellationToken))
             {

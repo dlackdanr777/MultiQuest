@@ -1,0 +1,17 @@
+Manager HEAD: 28cb4fa007ec951d524b4be7d46e410af14b8687 (HTTP_Test)
+Agent HEAD: b7ca9aacb7426b34988a316918ceb4e93eaf11d7 (main, read-only)
+Patch SHA256: b9ba1ff60500fd8335f0a9a42f14e5270c0aa8cdd672487f115858747f1ba8b1
+Patch applied: 9 modified files + 1 new file; 295 insertions, 43 deletions
+Local executor code changes after patch: 0
+git diff --check: PASS
+FieldTools/MQ06Z/Program.cs
+FieldTools/MQ06Z/night.py
+FieldTools/MQ06Z/test_z1.py (new)
+MultiQuest-AgentSimulator/SimulatedAgent.cs
+MultiQuest-Management.IntegrationTests/LocalVideoIntegrationScenario.cs
+MultiQuest-Management/MainWindow.xaml.cs
+MultiQuest-Management/PictureProbe.cs
+MultiQuest-Management/PictureWatch.cs
+MultiQuest-Management/RtspTileViewModel.cs
+TestTools/LoopbackRtspSource.cs
+Commit: not performed; Push: not performed; PR: not performed; stage: not performed

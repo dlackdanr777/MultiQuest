@@ -59,7 +59,8 @@ def validate(rows,resources,metrics,stage,elapsed,console):
     for d in end["DeviceSnapshots"]:
         require(d["IsPlaying"] and not d["IsFrozen"] and d["HasVideoOutputEvidence"],"final playback lost")
         require(d["NearBlackWarning"] is False,"warning still active")
-    if dark: require(hit and restored,"dark interval or visible recovery unproven")
+    if dark and not (hit and restored):
+        raise MissingPicture("dark interval or visible recovery unproven")
     return dict(checkpoints=len(rows),samples=len(resources),darkRecovery=restored,
                 maxPrivate=metrics["ManagerPrivateMaxBytes"],cpu=metrics["ManagerCpu"])
 
@@ -113,7 +114,45 @@ def execute(cmd,env,log,timeout):
     finally:
         k.CloseHandle(job)
 
-def run(correlation,quick):
+# The original plan remains available. The gate is counted exactly once.
+NIGHT12=[(m+(60 if n in (4,8) else 0),n,p,o,d) for m,n,p,o,d in PLAN]
+
+class MissingPicture(ValueError):
+    pass
+
+def probe_summary(rows):
+    final=rows[-1]
+    events=[d.get("ProbeEvents") or {} for d in final["DeviceSnapshots"]]
+    target=next((d.get("ProbeEvents") or {} for d in final["DeviceSnapshots"]
+                 if d["DeviceId"]==TARGET),{})
+    return dict(target=target,brightTiles=sum(e.get("bright",0)>0 for e in events),
+                darkWrites=final.get("DarkWrites"),postDarkWrites=final.get("PostDarkWrites"))
+
+def verify_gate(rows,summary):
+    for key in ("darkWrites","postDarkWrites"):
+        data=summary[key]
+        if not data or len(data)!=13 or data[12]<=0 or any(data[:12]):
+            raise MissingPicture("source evidence missing or misplaced: "+key)
+    e=summary["target"]
+    if not e.get("poll"): raise MissingPicture("no target status poll or trace")
+    if not e.get("reserved"): raise MissingPicture("not admitted: inspect eligibility, output and FIFO")
+    if not e.get("accepted"): raise MissingPicture("snapshot not accepted")
+    if not e.get("callback"): raise MissingPicture("no matching snapshot callback")
+    if e.get("dark",0)<3 or not e.get("suspect"):
+        raise MissingPicture("dark series incomplete: inspect decoder, stale and reset counts")
+    if summary["brightTiles"]!=13:
+        raise MissingPicture("missing bright probe on one or more tiles")
+    prior=None
+    for r in rows:
+        d=next(d for d in r["DeviceSnapshots"] if d["DeviceId"]==TARGET)
+        if d["NearBlackWarning"] and r["DarkWrites"][12]>0 and r["PostDarkWrites"][12]==0:
+            prior=d["BrightSampleAt"]
+        if (prior is not None and r["PostDarkWrites"][12]>0 and not d["NearBlackWarning"]
+                and d["NearBlackSamples"]==0 and d["BrightSampleAt"]>max(0,prior)):
+            return
+    raise MissingPicture("warning and fresh bright sample not aligned with source phases")
+
+def run(correlation,quick,extended=False):
     require(os.name=="nt","Windows required")
     require(str(uuid.UUID(correlation))==correlation,"use canonical correlation UUID")
     require(shutil.which("dotnet"),"dotnet missing")
@@ -129,10 +168,12 @@ def run(correlation,quick):
     print("local",local,flush=True)
     started=time.monotonic()
     result=dict(run=stamp,scope="smoke" if quick else "overnight",status="RUNNING",phases=[])
+    if extended: result.update(scope="night12",gate="PENDING",plannedMinutes=720)
     report=local/"night.json"
     save(report,result)
     try:
-        for i,stage in enumerate(PLAN[:1] if quick else PLAN,1):
+        stages=NIGHT12 if extended else (PLAN[:1] if quick else PLAN)
+        for i,stage in enumerate(stages,1):
             minutes,n,profile,outage,dark=stage
             require(shutil.disk_usage(local).free>=3*1024**3,"less than 3 GiB free")
             sub=local/("%02d"%i)
@@ -142,25 +183,50 @@ def run(correlation,quick):
                 MQ_LOCAL_VIDEO_COUNT=str(n),MQ_LOCAL_VIDEO_PROFILE=profile,MQ_RESULTS_ROOT=str(sub),
                 MQ_LOCAL_VIDEO_OUTPUT=str(sub/"video"),MQ_LOCAL_VIDEO_DURATION_MINUTES=str(minutes),
                 MQ06Z_TEST_DARK_13="1" if dark else "0",MQ_RUN_ID=stamp+"-"+str(i))
+            if extended: env["MQ06Z1_TRACE"]="1"
             env.pop("MQ_LOCAL_VIDEO_DURATION_SECONDS",None)
             args=["cmd.exe","/d","/c","18-RunLocalVideoIntegration.cmd"]
             if outage: args+=["--source-outage-seconds",str(outage)]
             print(i,stage,flush=True)
             row=dict(index=i,settings=stage,status="RUNNING")
+            if extended:
+                row["scope"]="gate" if dark else ("diagnostic" if result["gate"]=="FAIL" else "qualification")
             result["phases"].append(row)
             save(report,result)
             begin=time.monotonic()
-            limit=min(minutes*60+420,11*3600-(begin-started))
+            limit=min(minutes*60+420,(13 if extended else 11)*3600-(begin-started))
             require(limit>=minutes*60,"night budget exhausted")
             log=sub/"launcher.log"
             execute(args,env,log,limit)
             elapsed=time.monotonic()-begin
             base=sub/"video"/"local-video-runtime"
-            row.update(validate(load(base/"checkpoints.json"),load(base/"resource-samples.json"),
-                load(base/"performance-summary.json"),stage,elapsed,log.read_text(encoding="utf-8",errors="replace")))
+            rows=load(base/"checkpoints.json")
+            row["elapsed"]=round(elapsed,3)
+            if extended: row["probe"]=probe_summary(rows)
+            try:
+                row.update(validate(rows,load(base/"resource-samples.json"),
+                    load(base/"performance-summary.json"),stage,elapsed,log.read_text(encoding="utf-8",errors="replace")))
+                if extended and dark:
+                    verify_gate(rows,row["probe"])
+                    result["gate"]="PASS"
+            except MissingPicture as error:
+                if not (extended and i==1 and dark): raise
+                try:
+                    verify_gate(rows,row["probe"])
+                except MissingPicture as detail:
+                    row["detail"]=str(detail)
+                row.update(status="FAIL",reason=str(error))
+                result.update(gate="FAIL",status="DIAGNOSTICS_RUNNING")
+                save(report,result)
+                print("Gate failed. Independent non-dark diagnostics only.",row,flush=True)
+                continue
             row.update(status="PASS",elapsed=round(elapsed,3))
             save(report,result)
+        if extended and result["gate"]!="PASS":
+            result.update(status="PARTIAL",reason="dark gate failed; non-dark diagnostics completed")
+            return 2
         result["status"]="SMOKE_ONLY" if quick else "PASS"
+        return 0
     except BaseException as e:
         result["status"]="INTERRUPTED" if isinstance(e,KeyboardInterrupt) else "FAILED"
         result["reason"]=str(e)[:400]
@@ -179,9 +245,14 @@ if __name__=="__main__":
     x.add_argument("--plan",action="store_true")
     x.add_argument("--smoke",action="store_true")
     x.add_argument("--night",action="store_true")
+    x.add_argument("--night12",action="store_true")
+    x.add_argument("--plan12",action="store_true")
     b=a.parse_args()
     if b.plan:
         print(*PLAN,sep="\n")
         print(sum(p[0] for p in PLAN),"minutes")
-    elif b.correlation: run(b.correlation,b.smoke)
+    elif b.plan12:
+        print(*NIGHT12,sep="\n")
+        print(sum(p[0] for p in NIGHT12),"minutes")
+    elif b.correlation: sys.exit(run(b.correlation,b.smoke,b.night12))
     else: a.error("--correlation required")

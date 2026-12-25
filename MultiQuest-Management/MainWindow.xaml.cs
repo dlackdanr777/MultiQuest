@@ -778,6 +778,7 @@ namespace MultiQuest_Management
                             LastScreenEvent = device.LastAgentStatus?.LastScreenEvent,
                             SourceEncodedFrames = device.LastAgentStatus?.EncodedFrameCount,
                             SourceAdvanced = device.HasFreshSource,
+                            ProbeEvents = device.Rtsp?.ProbeEvents,
                             BrightSampleAt = device.Rtsp?.BrightSampleAt ?? -1,
                             NearBlackSamples = device.Rtsp?.DarkSamples ?? 0,
                             NearBlackWarning = device.ShowDarkWarning,

@@ -149,3 +149,29 @@ internal sealed class PictureWatch
         next = now + (Suspect ? 15000 : 5000);
     }
 }
+
+// Used only under the owning tile's snapshot lock. Never delete an event-supplied
+// filename merely because it is in the shared temporary directory.
+internal sealed class RetiredSnapshots
+{
+    private readonly Queue<string> paths = new();
+    internal void Remember(string path)
+    {
+        if (paths.Count >= 32) paths.Dequeue();
+        paths.Enqueue(path);
+    }
+
+    internal string? Take(string path)
+    {
+        string? match = null;
+        for (int i = paths.Count; i > 0; i--)
+        {
+            string candidate = paths.Dequeue();
+            if (string.Equals(candidate,path,StringComparison.OrdinalIgnoreCase))
+                match = candidate;
+            else
+                paths.Enqueue(candidate);
+        }
+        return match;
+    }
+}

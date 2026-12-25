@@ -441,9 +441,7 @@ namespace MultiQuest_Management
             player.SnapshotTaken +=
                 (_, args) =>
                 {
-                    bool temporarySnapshot =
-                        IsTemporarySnapshotPath(
-                            args.Filename);
+                    string? retired = null;
                     SnapshotRequest? request;
                     lock (_snapshotRequestLock)
                     {
@@ -459,6 +457,7 @@ namespace MultiQuest_Management
                                 StringComparison
                                     .OrdinalIgnoreCase))
                         {
+                            retired = _retiredSnapshots.Take(args.Filename);
                             request = null;
                         }
                         else
@@ -467,18 +466,19 @@ namespace MultiQuest_Management
                         }
                     }
 
-                    if (request == null ||
-                        !IsCurrentPlayer(player) ||
-                        _disposed ||
-                        request.Generation !=
-                            PlayerSessionGeneration ||
+                    if (request == null)
+                    {
+                        if (retired != null) TryDeleteSnapshot(retired);
+                        else ProbeEvent("unmatched");
+                        return;
+                    }
+                    if (request.Probe.HasValue) ProbeEvent("callback");
+                    if (!IsCurrentPlayer(player) || _disposed ||
+                        request.Generation != PlayerSessionGeneration ||
                         !File.Exists(request.Path))
                     {
-                        if (temporarySnapshot)
-                        {
-                            TryDeleteSnapshot(
-                                args.Filename);
-                        }
+                        if (request.Probe.HasValue) ProbeEvent("invalidCallback");
+                        if (request.Temporary) TryDeleteSnapshot(request.Path);
                         return;
                     }
 
@@ -1062,6 +1062,7 @@ namespace MultiQuest_Management
 
             try
             {
+                if (probe.HasValue) ProbeEvent("take");
                 if (!request.Player.TakeSnapshot(
                         0,
                         request.Path,
@@ -1075,6 +1076,7 @@ namespace MultiQuest_Management
                 else
                 {
                     if (!probe.HasValue) _snapshotStatus = "Accepted";
+                    if (probe.HasValue) ProbeEvent("accepted");
                     _ = CompleteSnapshotRequestAsync(
                         request);
                 }
@@ -1099,7 +1101,7 @@ namespace MultiQuest_Management
                 lock (_snapshotRequestLock)
                 {
                     if (!ReferenceEquals(_activeSnapshotRequest, request)) return;
-                    _activeSnapshotRequest = null;
+                    RetireOwnedUnderLock(request);
                 }
                 TryDeleteSnapshot(request.Path);
                 return;
@@ -1150,14 +1152,14 @@ namespace MultiQuest_Management
                 automatic: true);
         }
 
-        private bool IsTemporarySnapshotPath(
-            string path) =>
-            !string.IsNullOrWhiteSpace(path) &&
-            path.StartsWith(
-                Path.Combine(
-                    Path.GetTempPath(),
-                    "MultiQuest-VideoVerification"),
-                StringComparison.OrdinalIgnoreCase);
+        private readonly RetiredSnapshots _retiredSnapshots = new();
+
+        private void RetireOwnedUnderLock(SnapshotRequest request)
+        {
+            if (request.Probe.HasValue) ProbeEvent("retired");
+            if (request.Temporary) _retiredSnapshots.Remember(request.Path);
+            _activeSnapshotRequest = null;
+        }
 
         private bool RetireSnapshotRequest(
             SnapshotRequest request,
@@ -1172,16 +1174,13 @@ namespace MultiQuest_Management
                         request);
                 if (owned)
                 {
-                    _activeSnapshotRequest = null;
+                    RetireOwnedUnderLock(request);
                 }
             }
 
             if (!owned)
             {
-                if (request.Temporary)
-                {
-                    TryDeleteSnapshot(request.Path);
-                }
+                // The callback or another retirement already owns cleanup.
                 return false;
             }
 
@@ -1200,7 +1199,7 @@ namespace MultiQuest_Management
             {
                 request =
                     _activeSnapshotRequest;
-                _activeSnapshotRequest = null;
+                if (request != null) RetireOwnedUnderLock(request);
             }
 
             if (request?.Temporary == true)
@@ -1225,7 +1224,7 @@ namespace MultiQuest_Management
                     return;
                 }
 
-                _activeSnapshotRequest = null;
+                RetireOwnedUnderLock(request);
             }
 
             if (!request.Probe.HasValue) _snapshotStatus = "TimedOut";

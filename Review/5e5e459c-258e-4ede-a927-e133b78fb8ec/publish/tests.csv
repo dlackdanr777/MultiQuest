@@ -1,0 +1,12 @@
+test_id,platform,method,expected,actual,result,note
+z.plan12,WPF,night.py --plan12,10 phases; 720 minutes,10 phases; 720 minutes,PASS,1 runner
+z.python,WPF,unittest discover FieldTools/MQ06Z,9 tests,9/9,PASS,1 runner; 1.032 s
+z.picture,WPF,PictureChecks Release,32 checks,32/32,PASS,1 runner
+z.lesson,WPF,LessonChecks Release,38 checks,38/38,PASS,1 runner
+z.identity,WPF,03-RunRegression Manager part,114 tests,114/114,PASS,0 failed; Agent Gradle build also exited 0
+z.integration,WPF,05-RunIntegration integration suite,16 checks,16/16,PASS,1 runner
+z.diagnostics,WPF,05-RunIntegration diagnostics suite,32 checks,32/32,PASS,1 runner
+z.faults,WPF,06-RunNetworkFaults,5 checks,5/5,PASS,1 runner
+z.job-timeout,WPF,night.execute owned child timeout,child terminated before residue,PASS; 2.219 s,PASS,PID-specific child check
+z.review,WPF,independent read-only diff review,no blocking cross-tile defect,one temporary-name finding retracted after GUID verification,PASS,no local code change
+z.night12,WPF,night.py --night12,10 phases / 720 minutes / exit 0,gate + phases 2-4 PASS; phase 5 stopped at 1800 s checkpoint,BLOCKED,raw night.json remains RUNNING; phases 6-10 NOT_RUN

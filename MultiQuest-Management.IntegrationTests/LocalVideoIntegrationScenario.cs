@@ -604,6 +604,8 @@ internal static partial class Program
                     .GetProperty("RtspLifetime")
                     .GetProperty("DisposedMedia")
                     .GetInt32(),
+            DarkWrites = fleet.Agents.OrderBy(a => a.Index).Select(a => a.DarkWrites).ToArray(),
+            PostDarkWrites = fleet.Agents.OrderBy(a => a.Index).Select(a => a.PostDarkWrites).ToArray(),
             SourceFrameCounts =
                 fleet.Agents
                     .Select(
@@ -1224,6 +1226,8 @@ internal static partial class Program
         public int DisposedPlayers { get; init; }
         public int CreatedMedia { get; init; }
         public int DisposedMedia { get; init; }
+        public long[] DarkWrites { get; init; } = [];
+        public long[] PostDarkWrites { get; init; } = [];
         public long[] SourceFrameCounts
         {
             get;

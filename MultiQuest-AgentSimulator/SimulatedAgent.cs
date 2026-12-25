@@ -52,6 +52,8 @@ public sealed class SimulatedAgent : IAsyncDisposable
     public SimulatorFaultState Fault { get; } = new();
     public bool IsRunning => _listener != null;
     public long RequestCount => Interlocked.Read(ref _requestSequence);
+    public long DarkWrites => _localVideoSource?.DarkWrites ?? 0;
+    public long PostDarkWrites => _localVideoSource?.PostDarkWrites ?? 0;
     public int LocalVideoEncoderProcessId =>
         _localVideoSource?.EncoderProcessId ?? 0;
     public long ManagerEvidenceRequestCount =>
