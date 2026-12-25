@@ -1,0 +1,3 @@
+issueId,featureId,status,causeStatus,cause,fix,nextCheck
+MQ-PERF-PERFREPORT-ZIP,MQ-PERF-01,PendingVerification,Confirmed,열린 samples.csv 스트림 동안 다른 ZIP 엔트리 생성,기기 JSON을 먼저 닫고 CSV 엔트리를 후순으로 생성,최종 PerfChecks 동일 시험 재실행
+MQ-PERF-PERFCHECKS-LOCK,MQ-PERF-01,Deferred,Confirmed,첫 실패 후 stale PerfChecks PID 36424가 bin 산출물 잠금,종료 시도는 Access is denied로 실패; 실행 자체 수정 없음,소유권과 종료 가능성을 별도 확인 후 격리 출력 경로 사용

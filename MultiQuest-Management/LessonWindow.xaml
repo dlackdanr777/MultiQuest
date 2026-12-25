@@ -1,7 +1,7 @@
 <Window x:Class="MultiQuest_Management.LessonWindow"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="MultiQuest · 앱별 배터리" Width="930" Height="650" MinWidth="680" MinHeight="480"
+ xmlns:perf="clr-namespace:MultiQuest_Management" Title="MultiQuest · 배터리 및 성능" Width="1240" Height="820" MinWidth="680" MinHeight="480"
  Background="#0D1522" Foreground="#F3F6FF" WindowStartupLocation="CenterOwner">
  <Window.Resources>
   <Style TargetType="DataGrid">
@@ -46,6 +46,36 @@
    </Style.Triggers>
   </Style>
  </Window.Resources>
+ <TabControl Background="#0D1522" BorderThickness="0" Margin="10" SelectionChanged="VersionsSelected">
+  <TabItem Header="성능 측정" Padding="18,7">
+   <perf:PerfPanel x:Name="MonitorView"/>
+  </TabItem>
+  <TabItem x:Name="VersionsTab" Header="앱 버전별 비교" Padding="18,7">
+   <DockPanel Margin="18">
+    <TextBlock DockPanel.Dock="Top" FontSize="20" Foreground="White" Text="앱 버전별 성능 이력"/>
+    <TextBlock DockPanel.Dock="Top" x:Name="VersionInfo" Margin="0,10" Foreground="#8CE7D8" TextWrapping="Wrap"/>
+    <TextBlock DockPanel.Dock="Bottom" Foreground="#BBCCE0" TextWrapping="Wrap" Margin="0,10"
+       Text="패키지 · 버전명(코드) · 빌드명 · 측정 방식별 집계입니다. 자동 기록은 30분 또는 구간 종료 시 저장됩니다. 기기·실험 조건이 다를 수 있어 성능 측정 탭에서 동일 조건을 확인하세요."/>
+    <DataGrid x:Name="Versions" FrozenColumnCount="2">
+     <DataGrid.Columns>
+      <DataGridTextColumn Header="패키지" Binding="{Binding App, TargetNullValue=N/A}" MinWidth="72"/>
+      <DataGridTextColumn Header="버전명 (버전 코드)" Binding="{Binding Version, TargetNullValue=N/A}" MinWidth="72"/>
+      <DataGridTextColumn Header="빌드" Binding="{Binding Tag, TargetNullValue=N/A}" MinWidth="72"/>
+      <DataGridTextColumn Header="방식" Binding="{Binding Source, TargetNullValue=N/A}" MinWidth="72"/>
+      <DataGridTextColumn Header="유효" Binding="{Binding Valid, TargetNullValue=N/A}" MinWidth="72"/>
+      <DataGridTextColumn Header="전체" Binding="{Binding Total, TargetNullValue=N/A}" MinWidth="72"/>
+      <DataGridTextColumn Header="유효 분" Binding="{Binding Minutes, TargetNullValue=N/A}" MinWidth="72"/>
+      <DataGridTextColumn Header="%p/h" Binding="{Binding Rate, TargetNullValue=N/A}" MinWidth="72"/>
+      <DataGridTextColumn Header="최고 °C" Binding="{Binding Temp, TargetNullValue=N/A}" MinWidth="72"/>
+      <DataGridTextColumn Header="Unity FPS" Binding="{Binding Fps, TargetNullValue=N/A}" MinWidth="72"/>
+      <DataGridTextColumn Header="최대 PSS MiB" Binding="{Binding PeakPss, TargetNullValue=N/A}" MinWidth="72"/>
+      <DataGridTextColumn Header="APK MiB" Binding="{Binding MiB, TargetNullValue=N/A}" MinWidth="72"/>
+      <DataGridTextColumn Header="최근 측정" Binding="{Binding Last, TargetNullValue=N/A}" MinWidth="72"/>
+     </DataGrid.Columns>
+    </DataGrid>
+   </DockPanel>
+  </TabItem>
+  <TabItem Header="앱별 배터리 기록" Padding="18,7">
  <Grid Margin="22">
   <Grid.RowDefinitions>
    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
@@ -85,4 +115,6 @@
   <TextBlock Grid.Row="5" TextWrapping="Wrap" Margin="0,12,0,0" Foreground="#9EB6D3" LineHeight="19"
     Text="앱이 활성 상태라고 알린 동안 미러링을 포함한 기기 전체 소모량입니다. 2분 이상 연속 기록을 합산해 누적 10분부터 시간 가중 평균을 표시합니다. 충전·절전·수동 중지 구간은 제외합니다."/>
  </Grid>
+  </TabItem>
+ </TabControl>
 </Window>

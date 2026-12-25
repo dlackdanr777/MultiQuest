@@ -1,0 +1,8 @@
+testId,runId,result,exitCode,expected,actual,interruption,notes
+perf.build.manager,mqperf-build-1,FAIL,1,Manager Debug 오류 0,MC3072; TabItem.Selected 미지원,true,첫 실패
+perf.build.manager,mqperf-build-2,PASS,0,Manager Debug 오류 0,경고 696 / 오류 0,false,XAML 이벤트 연결 수정 후
+perf.checks,mqperf-perfchecks-1,FAIL,-532462766,전체 PerfChecks PASS,ZIP 엔트리 동시 열림 IOException,true,첫 시험 자체 오류
+perf.checks,mqperf-perfchecks-2,BLOCKED,1,전체 PerfChecks PASS,MSB3026/MSB3027 stale PID 36424 잠금,false,시험 시작 전 차단
+perf.build.agent,mqperf-agent-1,PASS,0,assembleDebug 성공,BUILD SUCCESSFUL,false,36 tasks
+perf.build.manager,mqperf-build-final,PASS,0,최종 Manager Debug 오류 0,경고 696 / 오류 0,false,PerfReport 수정 최종 컴파일
+perf.precision-device,mqperf-device-1,NOT_RUN,,ADB 1대 정밀 기록,승인 기기 0 / PerformanceV1 없음,false,ADB 설치는 실행하지 않음

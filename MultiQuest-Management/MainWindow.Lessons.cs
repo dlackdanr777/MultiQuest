@@ -5,6 +5,7 @@ namespace MultiQuest_Management;
 
 public partial class MainWindow
 {
+    private PerfHub? _perf;
     private LessonLedger? _lessonLedger;
     private LessonWindow? _batteryWindow;
     private static readonly string[] LessonNames =
@@ -21,7 +22,7 @@ public partial class MainWindow
             var names = new Dictionary<string,string>(StringComparer.Ordinal);
             for (int i=0;i<Math.Min(LessonNames.Length,_pkgNames.Length);i++)
                 foreach (var pkg in _pkgNames[i]) names[pkg]=LessonNames[i];
-            _batteryWindow = new LessonWindow(_lessonLedger, names) { Owner = this };
+            _batteryWindow = new LessonWindow(_lessonLedger, names, _perf) { Owner = this };
             _batteryWindow.Closed += LessonWindowClosed;
             _batteryWindow.Show();
         }
@@ -45,6 +46,7 @@ public partial class MainWindow
             _lessonLedger.Break(d.AgentDeviceId);
             return;
         }
+        _perf?.Observe(status, d.Rtsp?.IsPlaying == true && !d.Rtsp.IsFrozen);
         var point = LessonObservation.Read(status,Environment.TickCount64);
         if (point == null || !_pkgNames.Any(group => group.Contains(point.App,StringComparer.Ordinal)))
             _lessonLedger.Break(d.AgentDeviceId);

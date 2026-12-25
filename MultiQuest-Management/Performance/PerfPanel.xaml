@@ -1,0 +1,83 @@
+<UserControl x:Class="MultiQuest_Management.PerfPanel" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Foreground="#EAF2FF" Background="#0D1522">
+ <UserControl.Resources>
+  <Style TargetType="Button">
+   <Setter Property="Margin" Value="3"/><Setter Property="Padding" Value="10,5"/>
+   <Setter Property="Background" Value="#223955"/><Setter Property="BorderBrush" Value="#36506A"/>
+   <Setter Property="Foreground" Value="#ECF7FF"/>
+  </Style>
+  <Style TargetType="TextBox"><Setter Property="Margin" Value="3"/><Setter Property="Padding" Value="5"/>
+   <Setter Property="Background" Value="#192B42"/><Setter Property="BorderBrush" Value="#304961"/><Setter Property="Foreground" Value="White"/></Style>
+ </UserControl.Resources>
+ <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+ <Grid Margin="16" MinWidth="920" MinHeight="620">
+  <Grid.RowDefinitions>
+   <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+   <RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="180"/><RowDefinition Height="Auto"/>
+  </Grid.RowDefinitions>
+  <DockPanel>
+   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+    <Button Click="LiveClick" Content="실시간"/><Button Click="LoadClick" Content="기록 열기"/>
+    <Button Click="CompareClick" Content="기준 기록 선택"/><Button x:Name="Export" Click="ExportClick" Content="분석 ZIP 저장"/>
+   </StackPanel>
+   <TextBlock Text="XR 성능 측정" FontSize="21" FontWeight="SemiBold" VerticalAlignment="Center"/>
+  </DockPanel>
+  <UniformGrid Grid.Row="1" Columns="6" Margin="0,10" x:Name="Cards"/>
+  <StackPanel Grid.Row="2">
+   <WrapPanel>
+    <TextBlock Text="측정 시간 " VerticalAlignment="Center"/>
+    <ComboBox x:Name="Duration" Width="98" SelectedIndex="3" Margin="4">
+     <ComboBoxItem>5분 간이</ComboBoxItem><ComboBoxItem>10분 간이</ComboBoxItem>
+     <ComboBoxItem>20분</ComboBoxItem><ComboBoxItem>30분 권장</ComboBoxItem>
+     <ComboBoxItem>60분</ComboBoxItem><ComboBoxItem>직접 입력</ComboBoxItem><ComboBoxItem>수동 종료</ComboBoxItem>
+    </ComboBox>
+    <TextBox x:Name="Custom" Width="45" Text="30" ToolTip="직접 입력 시 1~720분"/>
+    <TextBlock Text="빌드" VerticalAlignment="Center"/><TextBox x:Name="BuildTag" Width="122" MaxLength="48"/>
+    <Button Click="ApkClick" Content="APK 크기"/><TextBlock x:Name="SizeText" VerticalAlignment="Center" Text="N/A"/>
+    <Button x:Name="Start" Click="StartClick" Content="정밀 측정 시작" Background="#73E4D4" Foreground="#0B2630"/>
+    <Button x:Name="Stop" Click="StopClick" Content="종료"/>
+    <TextBlock x:Name="Status" Margin="6" Foreground="#81DFD3" VerticalAlignment="Center"/>
+   </WrapPanel>
+   <Expander Header="비교 조건 · 수업 경고 · 선택형 ADB" Foreground="#A8BED9" Margin="0,5">
+    <StackPanel>
+     <WrapPanel>
+      <TextBlock Text="경로" VerticalAlignment="Center"/><TextBox x:Name="Route" Width="145" MaxLength="80"/>
+      <TextBlock Text="밝기" VerticalAlignment="Center"/><TextBox x:Name="Brightness" Width="70" MaxLength="24"/>
+      <TextBlock Text="렌더 설정" VerticalAlignment="Center"/><TextBox x:Name="RenderMode" Width="128" MaxLength="60"/>
+      <CheckBox Foreground="White" x:Name="Keep" IsChecked="True" Margin="6" Content="창을 닫아도 측정"/>
+      <Button Click="AdbClick" Content="허용된 adb.exe 선택"/><CheckBox x:Name="UseAdb" Foreground="White" Margin="6" Content="ADB 사용"/>
+     </WrapPanel>
+     <WrapPanel>
+      <TextBlock Text="수업 남은 분" VerticalAlignment="Center"/><TextBox x:Name="Minutes" Width="45"/>
+      <TextBlock Text="잔량 %" VerticalAlignment="Center"/><TextBox x:Name="Low" Width="44"/>
+      <TextBlock Text="미응답 초" VerticalAlignment="Center"/><TextBox x:Name="Lost" Width="44"/>
+      <TextBlock Text="온도 알림 °C (선택)" VerticalAlignment="Center"/><TextBox x:Name="Heat" Width="48"/>
+      <Button Click="ApplyClick" Content="경고 적용"/>
+      <CheckBox x:Name="Off" Foreground="White" Margin="6" Content="추가 측정 끄기" Click="OffClick"/>
+      <TextBlock Text="온도 기준은 사용자가 정한 참고값입니다." Foreground="#EBC486" VerticalAlignment="Center"/>
+     </WrapPanel>
+    </StackPanel>
+   </Expander>
+  </StackPanel>
+  <DataGrid Grid.Row="3" x:Name="Rows" SelectionMode="Extended" SelectionUnit="FullRow" MinHeight="120"
+   SelectionChanged="SelectRows" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+   <DataGrid.RowStyle>
+    <Style TargetType="DataGridRow">
+     <Style.Triggers><DataTrigger Binding="{Binding Alert}" Value="True">
+      <Setter Property="Background" Value="#502B32"/><Setter Property="Foreground" Value="#FFE3BB"/>
+     </DataTrigger></Style.Triggers>
+    </Style>
+   </DataGrid.RowStyle>
+  </DataGrid>
+  <DockPanel Grid.Row="4" Margin="0,9">
+   <ComboBox x:Name="Metric" Width="164" SelectionChanged="SelectRows" Margin="0,0,10,0"/>
+   <TextBlock x:Name="Stats" Foreground="#B5CEE9" VerticalAlignment="Center" TextWrapping="Wrap"/>
+  </DockPanel>
+  <Canvas Grid.Row="5" x:Name="Plot" Background="#121F30" ClipToBounds="True"/>
+  <StackPanel Grid.Row="6">
+   <TextBlock x:Name="Detail" Foreground="#85E2D3" TextWrapping="Wrap" Margin="0,8"/>
+   <TextBlock Text="Ctrl로 여러 기기 선택  ·  * 간이 추정  ·  방전율은 기기 전체의 잔량 변화  ·  N/A는 측정 근거 없음  ·  USB 전원 연결 시 비교 제외" Foreground="#9DB3CD" TextWrapping="Wrap"/>
+  </StackPanel>
+ </Grid>
+ </ScrollViewer>
+</UserControl>

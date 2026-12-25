@@ -431,7 +431,7 @@ ResizeMode="CanResize">
 
                     <Button Click="OpenBatteryLedger_Click" Margin="0,0,0,7" Height="32"
                             Background="#193848" Foreground="#9DEBDA" FontSize="12"
-                            BorderBrush="#357780" Content="앱별 배터리" ToolTip="자동 기록 및 전체 누적 평균"/>
+                            BorderBrush="#357780" Content="배터리 · 성능" ToolTip="앱별 배터리 기록 및 성능 측정"/>
                     <!-- ── 프로파일 패널 ── -->
                     <Border Background="#1E2530" CornerRadius="10" Margin="0,0,0,8" Padding="8,6">
                         <StackPanel>

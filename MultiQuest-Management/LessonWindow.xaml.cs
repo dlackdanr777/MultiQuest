@@ -12,19 +12,33 @@ public partial class LessonWindow : Window
     private BatteryView? _shown;
     private bool _changing;
 
-    internal LessonWindow(LessonLedger ledger, IReadOnlyDictionary<string,string> names)
+    internal LessonWindow(LessonLedger ledger, IReadOnlyDictionary<string,string> names, PerfHub? hub = null)
     {
         InitializeComponent();
         _ledger = ledger;
         _names = names;
+        if (hub != null) MonitorView.Attach(hub, names);
         _timer.Tick += Tick;
         Closed += OnClosedWindow;
         Tick(null,EventArgs.Empty);
         _timer.Start();
     }
 
+    private async void VersionsSelected(object sender,SelectionChangedEventArgs e)
+    {
+        if(!VersionsTab.IsSelected || Versions==null)return;
+        try
+        {
+            var rows=await Task.Run(PerfVersions.Read);
+            Versions.ItemsSource=rows;
+            VersionInfo.Text=$"{rows.Length}개 그룹 · 유효 구간의 총 감소폭 ÷ 총 시간 · 간이/충전/버전 불명/앱 전환 제외";
+        }
+        catch(Exception ex){VersionInfo.Text="버전 이력 읽기 실패 · "+ex.GetType().Name;}
+    }
+
     private void OnClosedWindow(object? sender,EventArgs e)
     {
+        MonitorView.Detach();
         _timer.Stop();
         _timer.Tick -= Tick;
         Closed -= OnClosedWindow;
