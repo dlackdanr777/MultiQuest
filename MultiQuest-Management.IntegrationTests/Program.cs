@@ -9,7 +9,7 @@ using MultiQuest.AgentSimulator;
 using MultiQuest.TestTools;
 using MultiQuest_Management;
 
-internal static class Program
+internal static partial class Program
 {
     private static readonly List<double> HttpDurations = [];
     private static TestRunReport _report = new() { Kind = "integration" };
@@ -20,7 +20,7 @@ internal static class Program
     {
         string suite = (Option(args, "--suite") ?? "integration")
             .ToLowerInvariant();
-        if (suite is not ("integration" or "faults" or "diagnostics" or "video" or "all"))
+        if (suite is not ("integration" or "faults" or "diagnostics" or "video" or "local-video" or "all"))
         {
             Console.Error.WriteLine($"지원하지 않는 suite: {suite}");
             return 2;
@@ -98,6 +98,15 @@ internal static class Program
             await Scenario(
                 "영상 검증 도구 상태",
                 VideoToolAvailabilityAsync);
+        }
+
+        if (suite is "local-video")
+        {
+            await Scenario(
+                "독립 loopback RTSP 실제 디코딩",
+                () => LocalVideoIntegrationAsync(
+                    requestedCount,
+                    args));
         }
 
         if (suite is "diagnostics" or "all")
@@ -1466,7 +1475,11 @@ internal static class Program
 
     private static Task VideoToolAvailabilityAsync()
     {
-        bool ffmpeg = ResolveCommand("ffmpeg") != null;
+        bool ffmpeg =
+            MediaToolResolver.TryResolve(
+                "ffmpeg",
+                out _,
+                FindRepositoryRoot());
         if (!ffmpeg)
         {
             _report.Warnings.Add(
@@ -2574,7 +2587,11 @@ internal static class Program
                 Environment.GetEnvironmentVariable("ANDROID_HOME") ??
                 Environment.GetEnvironmentVariable("ANDROID_SDK_ROOT") ??
                 string.Empty,
-            FfmpegAvailable = ResolveCommand("ffmpeg") != null
+            FfmpegAvailable =
+                MediaToolResolver.TryResolve(
+                    "ffmpeg",
+                    out _,
+                    FindRepositoryRoot())
         };
     }
 

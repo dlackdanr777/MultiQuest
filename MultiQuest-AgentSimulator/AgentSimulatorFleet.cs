@@ -42,7 +42,8 @@ public sealed class AgentSimulatorFleet : IAsyncDisposable
                     index,
                     host,
                     port,
-                    options.Seed);
+                    options.Seed,
+                    options);
                 await agents[index].StartAsync(cancellationToken);
             }
 

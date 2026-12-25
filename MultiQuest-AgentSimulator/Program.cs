@@ -6,7 +6,9 @@ if (Has(args, "--help") || Has(args, "/?"))
     Console.WriteLine(
         "MultiQuest-AgentSimulator --count 1..128 --base-port 19080 " +
         "--address-mode same-ip|device-loopback --seed 303 " +
-        "--manifest path [--duration-seconds 0]");
+        "--manifest path [--duration-seconds 0] " +
+        "[--local-video --video-profile 640x360-12 " +
+        "--ffmpeg path --video-output path]");
     return 0;
 }
 
@@ -14,6 +16,7 @@ int count = Int32Option(args, "--count", 1);
 int seed = Int32Option(args, "--seed", defaultSeed);
 int basePort = Int32Option(args, "--base-port", 19080);
 int durationSeconds = Int32Option(args, "--duration-seconds", 0);
+bool localVideo = Has(args, "--local-video");
 bool sameIp = !string.Equals(
     Option(args, "--address-mode"),
     "device-loopback",
@@ -28,11 +31,27 @@ await using var fleet = await AgentSimulatorFleet.StartAsync(
         Seed = seed,
         BasePort = basePort,
         SameIp = sameIp,
-        ManifestPath = manifest
+        ManifestPath = manifest,
+        LocalVideo = localVideo,
+        VideoProfile =
+            Option(args, "--video-profile") ??
+            "640x360-12",
+        FfmpegPath =
+            Option(args, "--ffmpeg") ??
+            string.Empty,
+        VideoOutputRoot =
+            Option(args, "--video-output") ??
+            Path.Combine(
+                Path.GetDirectoryName(
+                    Path.GetFullPath(
+                        manifest)) ??
+                "TestResults",
+                "local-video")
     });
 
 Console.WriteLine(
-    $"READY count={fleet.Agents.Count} seed={seed} manifest={manifest}");
+    $"READY count={fleet.Agents.Count} seed={seed} " +
+    $"localVideo={localVideo} manifest={manifest}");
 foreach (SimulatedAgent agent in fleet.Agents)
     Console.WriteLine(
         $"  {agent.Index + 1:D2} {agent.Host}:{agent.Port} {agent.State.DeviceId}");

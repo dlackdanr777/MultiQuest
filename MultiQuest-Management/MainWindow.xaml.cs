@@ -1069,6 +1069,8 @@ namespace MultiQuest_Management
         private async Task RunIntegrationProductTileActionsAsync()
         {
             if (!IntegrationTestRuntime.UsesProductTile ||
+                IntegrationTestRuntime.ReceiveIsolation ||
+                IntegrationTestRuntime.UsesLocalVideoTargets ||
                 IntegrationTestRuntime
                     .LoadInjectedTargets()
                     .Count > 2 ||
@@ -8026,6 +8028,13 @@ namespace MultiQuest_Management
 
             bool allowDuringManualRecovery =
                 manualRecovery;
+            if (IntegrationTestRuntime.UsesLocalVideoTargets)
+            {
+                Console.Error.WriteLine(
+                    $"{DateTime.UtcNow:O} local-video-recovery " +
+                    $"device={device.AgentDeviceId} " +
+                    $"operation={operation} reason={reason}");
+            }
             return new RtspRecoveryRequest
             {
                 Device = device,
@@ -12153,6 +12162,7 @@ namespace MultiQuest_Management
         private RtspTileViewModel _rtsp;
         private string _agentHost;
         private int _agentStatusPort;
+        private string _agentDeviceId;
         private string _rtspUrl;
         private bool _isCharging;
         private string _chargingStatus;
@@ -12327,7 +12337,24 @@ namespace MultiQuest_Management
         internal DateTime AgentStoppedSinceUtc = DateTime.MinValue;
 
         /// <summary>Agent가 보내는 고유 기기 ID (deviceId). IP가 중복되는 환경에서 실쭴 식별용.</summary>
-        public string AgentDeviceId { get; set; }
+        public string AgentDeviceId
+        {
+            get => _agentDeviceId;
+            set
+            {
+                if (string.Equals(
+                        _agentDeviceId,
+                        value,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    return;
+                }
+
+                _agentDeviceId = value;
+                ResetPowerPoll();
+                OnPropertyChanged();
+            }
+        }
 
         internal long AppCommandEpoch;
 
@@ -12438,9 +12465,7 @@ namespace MultiQuest_Management
                     _rtsp = value;
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(HasRtsp));
-                    OnPropertyChanged(nameof(ShowSourceWarning));
-                    OnPropertyChanged(nameof(ConnectionStatusText));
-                    OnPropertyChanged(nameof(StatusIndicatorColor));
+                    NotifyPowerEvidenceChanged();
                 }
             }
         }
@@ -12457,12 +12482,6 @@ namespace MultiQuest_Management
                     _agentHost = value;
                     ResetPowerPoll();
                     OnPropertyChanged();
-                    OnPropertyChanged(nameof(HasIdleHint));
-                    OnPropertyChanged(nameof(PowerGuidance));
-                    OnPropertyChanged(
-                        nameof(ConnectionStatusText));
-                    OnPropertyChanged(
-                        nameof(StatusIndicatorColor));
                 }
             }
         }
@@ -12477,12 +12496,6 @@ namespace MultiQuest_Management
                     _agentStatusPort = value;
                     ResetPowerPoll();
                     OnPropertyChanged();
-                    OnPropertyChanged(nameof(HasIdleHint));
-                    OnPropertyChanged(nameof(PowerGuidance));
-                    OnPropertyChanged(
-                        nameof(ConnectionStatusText));
-                    OnPropertyChanged(
-                        nameof(StatusIndicatorColor));
                 }
             }
         }
@@ -12608,31 +12621,75 @@ namespace MultiQuest_Management
             (string.Equals(Status, "AgentOnly", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(AgentHost));
 
         private long _lastSourceAdvance;
+        private bool _hasSourceBaseline;
         internal bool HasFreshSource =>
-            _lastSourceAdvance != 0 && !_lastPowerPollMissing &&
+            _hasSourceBaseline &&
+            _lastSourceAdvance != 0 &&
+            !_lastPowerPollMissing &&
             Stopwatch.GetElapsedTime(_lastSourceAdvance).TotalMilliseconds <= 8_000 &&
             _lastPowerPollStatus?.FrameAgeMs is >= 0 and <= 8_000 &&
             string.Equals(AgentDeviceId, _lastPowerPollStatus.DeviceId, StringComparison.OrdinalIgnoreCase);
 
+        internal bool HasSourceWarningEvidence =>
+            _hasSourceBaseline &&
+            !_lastPowerPollMissing &&
+            _lastPowerPollStatus?.StreamState == "RUNNING" &&
+            _lastPowerPollStatus.EncodedFrameCount is > 0 &&
+            string.Equals(
+                AgentDeviceId,
+                _lastPowerPollStatus.DeviceId,
+                StringComparison.OrdinalIgnoreCase) &&
+            !HasFreshSource;
+
         public bool ShowSourceWarning =>
-            HasRtsp && _lastPowerPollStatus?.StreamState == "RUNNING" &&
-            _lastPowerPollStatus.EncodedFrameCount.HasValue && !HasFreshSource;
+            HasRtsp && HasSourceWarningEvidence;
 
         public void ObservePowerPoll(
             QuestAgentInfo? status)
         {
-            // A replay can advance VLC counters without a new frame from the headset.
-            if (status?.StreamState != "RUNNING" || status.StreamGeneration is null or <= 0 ||
-                status.EncodedFrameCount is null or <= 0 || !AgentIdentity.IsValidDeviceId(AgentDeviceId) ||
-                status.FrameAgeMs is null or < 0 or > 8_000 ||
-                !string.Equals(status.DeviceId, AgentDeviceId, StringComparison.OrdinalIgnoreCase) ||
-                _lastPowerPollMissing || _lastPowerPollStatus?.StreamState != "RUNNING" ||
-                _lastPowerPollStatus.StreamGeneration != status.StreamGeneration ||
-                !string.Equals(status.DeviceId, _lastPowerPollStatus.DeviceId, StringComparison.OrdinalIgnoreCase) ||
-                status.EncodedFrameCount < _lastPowerPollStatus.EncodedFrameCount)
+            bool validRunningSample =
+                status?.StreamState == "RUNNING" &&
+                status.StreamGeneration is > 0 &&
+                status.EncodedFrameCount is > 0 &&
+                AgentIdentity.IsValidDeviceId(AgentDeviceId) &&
+                string.Equals(
+                    status.DeviceId,
+                    AgentDeviceId,
+                    StringComparison.OrdinalIgnoreCase);
+            bool comparableSample =
+                validRunningSample &&
+                !_lastPowerPollMissing &&
+                _lastPowerPollStatus?.StreamState == "RUNNING" &&
+                _lastPowerPollStatus.StreamGeneration ==
+                    status!.StreamGeneration &&
+                string.Equals(
+                    _lastPowerPollStatus.DeviceId,
+                    status.DeviceId,
+                    StringComparison.OrdinalIgnoreCase);
+
+            if (!validRunningSample || !comparableSample)
+            {
                 _lastSourceAdvance = 0;
-            else if (status.EncodedFrameCount > _lastPowerPollStatus.EncodedFrameCount)
-                _lastSourceAdvance = Stopwatch.GetTimestamp();
+                _hasSourceBaseline = false;
+            }
+            else
+            {
+                _hasSourceBaseline = true;
+                if (
+                    status!.FrameAgeMs is null or < 0 or > 8_000 ||
+                    status.EncodedFrameCount <
+                        _lastPowerPollStatus!.EncodedFrameCount)
+                {
+                    _lastSourceAdvance = 0;
+                }
+                else if (
+                    status.EncodedFrameCount >
+                        _lastPowerPollStatus.EncodedFrameCount)
+                {
+                    _lastSourceAdvance =
+                        Stopwatch.GetTimestamp();
+                }
+            }
 
             _lastPowerPollMissing =
                 status == null;
@@ -12650,16 +12707,14 @@ namespace MultiQuest_Management
                         : 18080;
             }
 
-            OnPropertyChanged(nameof(ShowSourceWarning));
-            OnPropertyChanged(nameof(ConnectionStatusText));
-            OnPropertyChanged(nameof(HasIdleHint));
-            OnPropertyChanged(nameof(PowerGuidance));
-            OnPropertyChanged(nameof(StatusIndicatorColor));
+            NotifyPowerEvidenceChanged();
         }
 
         private void ResetPowerPoll()
         {
             _lastSourceAdvance = 0;
+            _hasSourceBaseline =
+                false;
             _lastPowerPollStatus =
                 null;
             _lastPowerPollTimestamp =
@@ -12670,6 +12725,16 @@ namespace MultiQuest_Management
                 string.Empty;
             _lastPowerPollPort =
                 0;
+            NotifyPowerEvidenceChanged();
+        }
+
+        private void NotifyPowerEvidenceChanged()
+        {
+            OnPropertyChanged(nameof(ShowSourceWarning));
+            OnPropertyChanged(nameof(ConnectionStatusText));
+            OnPropertyChanged(nameof(HasIdleHint));
+            OnPropertyChanged(nameof(PowerGuidance));
+            OnPropertyChanged(nameof(StatusIndicatorColor));
         }
 
         private bool HasRecentIdleEvidence(

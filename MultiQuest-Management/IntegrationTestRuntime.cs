@@ -28,6 +28,29 @@ public static class IntegrationTestRuntime
             VideoMode,
             VideoModeProductTile,
             StringComparison.OrdinalIgnoreCase);
+    internal static bool UsesLocalVideoTargets
+    {
+        get
+        {
+            if (
+                !IsEnabled ||
+                string.IsNullOrWhiteSpace(
+                    ManifestPath))
+            {
+                return false;
+            }
+
+            IReadOnlyList<RegisteredAgentTarget> targets =
+                LoadInjectedTargets();
+            return targets.Count > 0 &&
+                targets.All(
+                    target =>
+                        string.Equals(
+                            target.Source,
+                            "local-rtsp",
+                            StringComparison.OrdinalIgnoreCase));
+        }
+    }
     public static int ExitAfterMilliseconds { get; private set; }
     internal static bool ReceiveIsolation { get; private set; }
     internal static bool LongReceiveIsolation { get; private set; }
@@ -53,7 +76,9 @@ public static class IntegrationTestRuntime
         targets.Count == 2 &&
         targets.All(t => t.Host == "127.0.0.1" && t.RtspHost == t.Host &&
             AgentIdentity.IsValidDeviceId(t.DeviceId) && t.DeviceId == t.DeviceId.Trim() &&
-            t.Source == "android-emulator" && t.Port is > 0 and <= 65535 &&
+            (t.Source == "android-emulator" ||
+             t.Source == "local-rtsp") &&
+            t.Port is > 0 and <= 65535 &&
             t.RtspPort is > 0 and <= 65535) &&
         !string.Equals(targets[0].DeviceId, targets[1].DeviceId, StringComparison.OrdinalIgnoreCase) &&
         targets.SelectMany(t => new[] { t.Port, t.RtspPort }).Distinct().Count() == 4;
@@ -198,10 +223,14 @@ public static class IntegrationTestRuntime
                         StringComparison.OrdinalIgnoreCase) &&
                     candidate.Port == port);
         return target != null &&
-            string.Equals(
+            (string.Equals(
                 target.Source,
                 "android-emulator",
-                StringComparison.OrdinalIgnoreCase);
+                StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(
+                target.Source,
+                "local-rtsp",
+                StringComparison.OrdinalIgnoreCase));
     }
 
     public static void ApplyEndpointOverrides(

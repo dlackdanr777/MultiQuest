@@ -76,6 +76,7 @@ copy TestTools\multiquest-test-paths.local.cmd.example TestTools\multiquest-test
 | `15-RunEmulatorStress.cmd` | 1~16대 단계별 자원 보호 부하 |
 | `16-StopTestEmulators.cmd` | 테스트 소유 AVD/forward 정리 |
 | `17-RunEmulatorQuick.cmd` | 1대 자동 준비·실행·검증·정리 |
+| `18-RunLocalVideoIntegration.cmd` | 동의 없이 loopback RTSP/H.264 실제 Manager 디코딩 |
 
 전체 실행:
 
@@ -136,6 +137,68 @@ ffprobe 메타데이터와 FFmpeg 디코드를 검사합니다. `08`에서는
 `MQ_RTSP_TEST_ENDPOINT`와 `MQ_RTSP_TEST_PROFILE`을 설정하면 해당 검사를
 자동 포함합니다. 가상 환경 CPU는 실제 Quest CPU·미러링 성능으로 보고하지
 않습니다.
+
+## 동의 없는 로컬 실제 영상
+
+Android/Quest의 MediaProjection 동의와 ADB forwarding 없이
+Manager의 실제 LibVLC H.264 디코딩 경로를 검증할 수 있습니다.
+TestTools는 결정적인 YUV420p 프레임을 로컬에서 생성하고 기존 FFmpeg
+libx264로 Annex-B H.264를 인코딩한 뒤, C# loopback RTSP 서버가
+RTSP-over-TCP/RTP로 전달합니다. 외부 송출 서버, UDP 포트,
+방화벽 변경, 운영 Agent 권한 변경은 필요하지 않습니다.
+
+```cmd
+18-RunLocalVideoIntegration.cmd
+```
+
+기본값은 2대, 3분, `640x360-12`입니다. 환경변수로 대상을
+바꿀 수 있습니다.
+
+```cmd
+set MQ_LOCAL_VIDEO_COUNT=16
+set MQ_LOCAL_VIDEO_DURATION_SECONDS=180
+set MQ_LOCAL_VIDEO_PROFILE=640x360-12
+18-RunLocalVideoIntegration.cmd
+```
+
+240분 시험은 다음처럼 분 단위를 지정합니다.
+
+```cmd
+set MQ_LOCAL_VIDEO_COUNT=2
+set MQ_LOCAL_VIDEO_DURATION_MINUTES=240
+18-RunLocalVideoIntegration.cmd
+```
+
+명령줄 인자가 앞에 오므로 같은 실행에서 임시로 덮어쓸 수도 있습니다.
+
+```cmd
+18-RunLocalVideoIntegration.cmd --count 4 --duration-seconds 180
+```
+
+2대의 짧은 시험은 B만 RTSP 일시 중단, 네트워크 지연, 프레임 카운터 정체,
+명시적 STOP과 fresh START로 검증하고 A의 Player 세대는 유지되는지
+확인합니다. `--source-outage-seconds`를 지정하면 B만 5/30/120초
+송출 중단하는 별도 시험으로 바뀝니다. 240분 N2 시험은 Manager의
+15~40분, 90~150분 B 수신 격리와 50분 STOP, 80분 fresh START를 함께
+사용합니다.
+
+직접 송출기만 띄울 때는 TestTools 명령을 사용할 수 있습니다.
+
+```cmd
+dotnet run --project TestTools -- local-video ^
+  --rtsp-port 24554 --duration-seconds 30 ^
+  --profile 640x360-12 --source-id LOCAL-A ^
+  --output TestResults\local-source
+```
+
+통합 결과에는 실제 `DecodedVideoBlocks`, `DisplayedPictures`,
+Player 세대, RTSP client 수, 5초 간격 프로세스 자원 샘플,
+`checkpoints.json`, `resource-samples.json`,
+`performance-summary.json`이 기록됩니다. 외부 FFmpeg가 PATH에
+없어도 기존 GOM 경로를 읽기 전용으로 탐색합니다. 명시 경로가
+필요하면 `MQ_LOCAL_VIDEO_FFMPEG` 또는 `--ffmpeg`를 사용합니다.
+이 시험은 실제 Android MediaProjection 동의, 권한, Quest 3
+하드웨어/배터리/센서 동작을 검증하지 않습니다.
 
 ## 실제 Quest
 

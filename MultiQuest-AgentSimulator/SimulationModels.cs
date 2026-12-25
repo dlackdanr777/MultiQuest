@@ -27,6 +27,11 @@ public sealed class SimulatorOptions
     public int Seed { get; init; } = 303;
     public string ManifestPath { get; init; } = string.Empty;
     public string Fault { get; init; } = string.Empty;
+    public bool LocalVideo { get; init; }
+    public string VideoProfile { get; init; } =
+        "640x360-12";
+    public string FfmpegPath { get; init; } = string.Empty;
+    public string VideoOutputRoot { get; init; } = string.Empty;
 }
 
 public sealed class AgentSimulationState

@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using MultiQuest.TestTools;
 
 namespace MultiQuest.AgentSimulator;
 
@@ -14,6 +15,8 @@ public sealed class SimulatedAgent : IAsyncDisposable
     private readonly ConcurrentDictionary<string, SimulatedOperation> _operations =
         new(StringComparer.Ordinal);
     private readonly int _seed;
+    private readonly SimulatorOptions _options;
+    private LoopbackRtspSource? _localVideoSource;
     private TcpListener? _listener;
     private CancellationTokenSource? _lifetime;
     private Task? _acceptTask;
@@ -28,12 +31,17 @@ public sealed class SimulatedAgent : IAsyncDisposable
         int index,
         string host,
         int port,
-        int seed)
+        int seed,
+        SimulatorOptions options)
     {
         Index = index;
         Host = host;
         Port = port;
         _seed = seed;
+        _options =
+            options ??
+            throw new ArgumentNullException(
+                nameof(options));
         State = CreateInitialState(index);
     }
 
@@ -44,6 +52,8 @@ public sealed class SimulatedAgent : IAsyncDisposable
     public SimulatorFaultState Fault { get; } = new();
     public bool IsRunning => _listener != null;
     public long RequestCount => Interlocked.Read(ref _requestSequence);
+    public int LocalVideoEncoderProcessId =>
+        _localVideoSource?.EncoderProcessId ?? 0;
     public long ManagerEvidenceRequestCount =>
         Interlocked.Read(ref _managerEvidenceRequestSequence);
     public long ExecutedCommandCount =>
@@ -64,7 +74,7 @@ public sealed class SimulatedAgent : IAsyncDisposable
         int port,
         CancellationToken cancellationToken = default)
     {
-        await StopAsync();
+        await StopHttpAsync();
         Host = host;
         Port = port;
         ApplyEndpoint();
@@ -77,9 +87,25 @@ public sealed class SimulatedAgent : IAsyncDisposable
             cancellationToken);
         _acceptTask = AcceptLoopAsync(listener, _lifetime.Token);
         ApplyEndpoint();
+        if (_options.LocalVideo &&
+            _localVideoSource == null)
+        {
+            await StartLocalVideoAsync(
+                cancellationToken);
+        }
     }
 
     public async Task StopAsync()
+    {
+        await StopHttpAsync();
+        LoopbackRtspSource? source =
+            _localVideoSource;
+        _localVideoSource = null;
+        if (source != null)
+            await source.DisposeAsync();
+    }
+
+    private async Task StopHttpAsync()
     {
         CancellationTokenSource? lifetime = _lifetime;
         TcpListener? listener = _listener;
@@ -110,7 +136,7 @@ public sealed class SimulatedAgent : IAsyncDisposable
         Fault.Mode = mode;
         Fault.DelayMs = delayMs;
         if (mode == NetworkFault.ConnectionRefused)
-            _ = StopAsync();
+            _ = StopHttpAsync();
     }
 
     public async Task SetStreamStateAsync(
@@ -136,6 +162,17 @@ public sealed class SimulatedAgent : IAsyncDisposable
             }
             if (advanceFrames && state == "RUNNING")
                 State.EncodedFrameCount++;
+        }
+        if (_options.LocalVideo &&
+            _localVideoSource != null)
+        {
+            _localVideoSource
+                .SetPublishing(
+                    state.Equals(
+                        "RUNNING",
+                        StringComparison.OrdinalIgnoreCase));
+            _localVideoSource.SetGeneration(
+                (int)State.StreamGeneration);
         }
         await Task.CompletedTask;
     }
@@ -168,12 +205,85 @@ public sealed class SimulatedAgent : IAsyncDisposable
             State.AutoCapturePause.RemainingMs =
                 long.MaxValue;
         }
+        _localVideoSource?.SetPublishing(false);
+    }
+
+    public async Task ResumeCaptureExplicitlyAsync()
+    {
+        lock (_lock)
+        {
+            State.AutoCapturePause.Paused =
+                false;
+            State.AutoCapturePause.Indefinite =
+                false;
+            State.AutoCapturePause.Reason =
+                string.Empty;
+            State.AutoCapturePause
+                .CaptureIntentRevision++;
+            State.AutoCapturePause.PauseUntilMs =
+                0;
+            State.AutoCapturePause.RemainingMs =
+                0;
+            State.StreamGeneration++;
+            State.StreamState = "RUNNING";
+            State.CaptureServiceAlive = true;
+            State.CaptureCleanupInProgress = false;
+            State.UserManuallyStopped = false;
+            State.EncodedFrameCount = 1;
+            State.ScreenShareApproved = true;
+            State.FrameAgeMs = 0;
+            ApplyEndpoint();
+        }
+        _localVideoSource?.SetGeneration(
+            (int)State.StreamGeneration);
+        _localVideoSource?.SetPublishing(true);
+        await Task.CompletedTask;
+    }
+
+    public Task PauseVideoPublishingAsync()
+    {
+        _localVideoSource?.SetPublishing(false);
+        return Task.CompletedTask;
+    }
+
+    public Task ResumeVideoPublishingAsync()
+    {
+        _localVideoSource?.SetPublishing(
+            State.StreamState == "RUNNING" &&
+            !State.UserManuallyStopped);
+        return Task.CompletedTask;
+    }
+
+    public async Task DisconnectVideoClientsAsync()
+    {
+        if (_localVideoSource != null)
+            await _localVideoSource
+                .DisconnectClientsAsync();
+    }
+
+    public void SetFrameCounterFrozen(bool frozen)
+    {
+        Fault.FreezeEncodedFrames = frozen;
+    }
+
+    public void AdvanceVideoGeneration()
+    {
+        lock (_lock)
+        {
+            State.StreamGeneration++;
+            State.EncodedFrameCount =
+                1;
+            State.FrameAgeMs = 0;
+            ApplyEndpoint();
+            _localVideoSource?.SetGeneration(
+                (int)State.StreamGeneration);
+        }
     }
 
     public async Task DisconnectAsync()
     {
         Fault.Mode = NetworkFault.ConnectionRefused;
-        await StopAsync();
+        await StopHttpAsync();
     }
 
     public Task ReconnectAsync(CancellationToken cancellationToken = default)
@@ -189,10 +299,66 @@ public sealed class SimulatedAgent : IAsyncDisposable
             Host = Host,
             Port = Port,
             DeviceId = State.DeviceId,
-            Name = State.DeviceName
+            Name = State.DeviceName,
+            RtspHost =
+                _localVideoSource?.Host ??
+                string.Empty,
+            RtspPort =
+                _localVideoSource?.RtspPort ??
+                0,
+            Source =
+                _localVideoSource == null
+                    ? string.Empty
+                    : "local-rtsp"
         };
 
     public async ValueTask DisposeAsync() => await StopAsync();
+
+    private async Task StartLocalVideoAsync(
+        CancellationToken cancellationToken)
+    {
+        int rtspPort = State.RtspPort;
+        int rtpPort = rtspPort + 10_000 <= 65535
+            ? rtspPort + 10_000
+            : rtspPort - 10_000;
+        string outputRoot =
+            string.IsNullOrWhiteSpace(
+                _options.VideoOutputRoot)
+                ? Path.Combine(
+                    Path.GetTempPath(),
+                    "MultiQuest-LocalVideo")
+                : _options.VideoOutputRoot;
+        var source =
+            new LoopbackRtspSource(
+                new LoopbackRtspSourceOptions
+                {
+                    RtspPort = rtspPort,
+                    RtpPort = rtpPort,
+                    SourceId = State.DeviceId,
+                    Generation =
+                        (int)State.StreamGeneration,
+                    Profile =
+                        LocalVideoProfile.Parse(
+                            _options.VideoProfile),
+                    FfmpegPath =
+                        _options.FfmpegPath,
+                    OutputDirectory =
+                        Path.Combine(
+                            outputRoot,
+                            $"agent-{Index + 1:D2}")
+                });
+        try
+        {
+            await source.StartAsync(
+                cancellationToken);
+            _localVideoSource = source;
+        }
+        catch
+        {
+            await source.DisposeAsync();
+            throw;
+        }
+    }
 
     private AgentSimulationState CreateInitialState(int index)
     {
@@ -421,7 +587,32 @@ public sealed class SimulatedAgent : IAsyncDisposable
             string json;
             lock (_lock)
             {
-                if (State.StreamState == "RUNNING" &&
+                LoopbackRtspSource? video =
+                    _localVideoSource;
+                if (
+                    video != null &&
+                    State.StreamState == "RUNNING")
+                {
+                    State.RtspClientCount =
+                        video.ActiveClientCount;
+                    if (!Fault.FreezeEncodedFrames)
+                    {
+                        State.EncodedFrameCount =
+                            video.PublishedFrameCount;
+                        State.LastFrameAtMs =
+                            video.LastFrameAtUtcMilliseconds;
+                    }
+                    State.FrameAgeMs =
+                        State.LastFrameAtMs > 0
+                            ? Math.Max(
+                                0,
+                                DateTimeOffset.UtcNow
+                                    .ToUnixTimeMilliseconds() -
+                                State.LastFrameAtMs)
+                            : long.MaxValue;
+                }
+                if (_localVideoSource == null &&
+                    State.StreamState == "RUNNING" &&
                     !State.UserManuallyStopped &&
                     !Fault.FreezeEncodedFrames)
                 {
@@ -655,6 +846,15 @@ public sealed class SimulatedAgent : IAsyncDisposable
                         ApplyEndpoint();
                     }
                 }
+                if (
+                    accepted &&
+                    !asleep)
+                {
+                    _localVideoSource?.SetGeneration(
+                        (int)State.StreamGeneration);
+                    _localVideoSource?.SetPublishing(
+                        true);
+                }
 
                 if (!accepted)
                 {
@@ -685,6 +885,7 @@ public sealed class SimulatedAgent : IAsyncDisposable
                 State.StreamState = "STOPPED";
                 State.UserManuallyStopped = true;
                 State.CaptureServiceAlive = false;
+                _localVideoSource?.SetPublishing(false);
             }
             else if (request.Path == "/command/stopAllStoryWing" ||
                 request.Path == "/command/home")

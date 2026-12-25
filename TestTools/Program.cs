@@ -8,15 +8,143 @@ return args.FirstOrDefault()?.ToLowerInvariant() switch
     "environment" => await RunEnvironmentAsync(args.Skip(1).ToArray()),
     "real-device" => await RunRealDeviceSafelyAsync(args.Skip(1).ToArray()),
     "video" => await RunVideoAsync(args.Skip(1).ToArray()),
+    "local-video" => await RunLocalVideoAsync(args.Skip(1).ToArray()),
     _ => PrintUsage()
 };
 
 static int PrintUsage()
 {
     Console.Error.WriteLine(
-        "사용법: dotnet run --project TestTools -- environment|real-device|video [옵션]");
+        "사용법: dotnet run --project TestTools -- " +
+        "environment|real-device|video|local-video [옵션]");
     return 2;
 }
+
+static async Task<int> RunLocalVideoAsync(string[] args)
+{
+    string output = Option(args, "--output") ??
+        Path.Combine(
+            "TestResults",
+            "local-video");
+    int rtspPort =
+        IntOption(args, "--rtsp-port", 24554);
+    int rtpPort =
+        IntOption(args, "--rtp-port", 24600);
+    int durationSeconds =
+        IntOption(args, "--duration-seconds", 0);
+    string profileName =
+        Option(args, "--profile") ??
+        "640x360-12";
+    string sourceId =
+        Option(args, "--source-id") ??
+        "LOCAL-A";
+    string ffmpegPath =
+        Option(args, "--ffmpeg") ??
+        string.Empty;
+    LocalVideoProfile profile =
+        LocalVideoProfile.Parse(profileName);
+    Directory.CreateDirectory(output);
+
+    await using var source =
+        new LoopbackRtspSource(
+            new LoopbackRtspSourceOptions
+            {
+                RtspPort = rtspPort,
+                RtpPort = rtpPort,
+                SourceId = sourceId,
+                Profile = profile,
+                FfmpegPath = ffmpegPath,
+                OutputDirectory = output
+            });
+    using var stop =
+        new CancellationTokenSource();
+    Console.CancelKeyPress += (_, eventArgs) =>
+    {
+        eventArgs.Cancel = true;
+        stop.Cancel();
+    };
+
+    try
+    {
+        await source.StartAsync(stop.Token);
+        await File.WriteAllTextAsync(
+            Path.Combine(
+                output,
+                "local-video.json"),
+            JsonSerializer.Serialize(
+                new
+                {
+                    readyAtUtc = DateTime.UtcNow,
+                    sourceId,
+                    source.Url,
+                    source.RtspPort,
+                    source.RtpPort,
+                    source.Generation,
+                    Profile = profile
+                },
+                new JsonSerializerOptions
+                {
+                    WriteIndented = true
+                }));
+        Console.WriteLine(
+            $"READY url={source.Url} " +
+            $"profile={profile.Name} " +
+            $"pid={source.EncoderProcessId}");
+
+        if (durationSeconds > 0)
+        {
+            await Task.Delay(
+                TimeSpan.FromSeconds(
+                    durationSeconds),
+                stop.Token);
+        }
+        else
+        {
+            await Task.Delay(
+                Timeout.InfiniteTimeSpan,
+                stop.Token);
+        }
+    }
+    catch (OperationCanceledException)
+        when (stop.IsCancellationRequested)
+    {
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine(
+            $"FAIL local RTSP source: " +
+            $"{ex.GetType().Name}: {ex.Message}");
+        await File.WriteAllTextAsync(
+            Path.Combine(
+                output,
+                "local-video-error.json"),
+            JsonSerializer.Serialize(
+                new
+                {
+                    failedAtUtc = DateTime.UtcNow,
+                    sourceId,
+                    Error = ex.Message
+                },
+                new JsonSerializerOptions
+                {
+                    WriteIndented = true
+                }));
+        return 1;
+    }
+
+    Console.WriteLine(
+        $"STOPPED frames={source.PublishedFrameCount} " +
+        $"error={source.LastError}");
+    return 0;
+}
+
+static int IntOption(
+    string[] args,
+    string name,
+    int fallback) =>
+    int.TryParse(Option(args, name), out int value)
+        ? value
+        : fallback;
 
 static async Task<int> RunEnvironmentAsync(string[] args)
 {
@@ -689,50 +817,10 @@ static bool TryResolveMediaCommand(
     out string path,
     string? managerRoot = null)
 {
-    string envName = command.Equals(
-        "mediamtx",
-        StringComparison.OrdinalIgnoreCase)
-            ? "MQ_MEDIAMTX_PATH"
-            : $"MQ_{command.ToUpperInvariant()}_PATH";
-    string? explicitPath =
-        Environment.GetEnvironmentVariable(envName);
-    if (!string.IsNullOrWhiteSpace(explicitPath) &&
-        File.Exists(explicitPath))
-    {
-        path = Path.GetFullPath(explicitPath);
-        return true;
-    }
-
-    string root = managerRoot ?? FindParent(
-        Array.Empty<string>(),
-        "MultiQuest-Management");
-    string executable = command.EndsWith(".exe")
-        ? command
-        : command + ".exe";
-    string[] localCandidates =
-    [
-        Path.Combine(
-            root,
-            "TestTools",
-            "LocalTools",
-            executable),
-        Path.Combine(
-            root,
-            "tools",
-            executable),
-        Path.Combine(
-            AppContext.BaseDirectory,
-            "LocalTools",
-            executable)
-    ];
-    string? local = localCandidates.FirstOrDefault(File.Exists);
-    if (!string.IsNullOrWhiteSpace(local))
-    {
-        path = Path.GetFullPath(local);
-        return true;
-    }
-
-    return TryResolveCommand(command, out path);
+    return MediaToolResolver.TryResolve(
+        command,
+        out path,
+        managerRoot);
 }
 
 static string FindParent(string[] args, string marker)

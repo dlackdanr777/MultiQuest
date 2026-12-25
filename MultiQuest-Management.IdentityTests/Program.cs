@@ -1303,20 +1303,57 @@ internal static class Program
             Interactive = false, DeviceIdle = true
         };
         device.ObservePowerPoll(Frame(3));
+        Require(
+            !device.HasSourceWarningEvidence,
+            "첫 RUNNING 표본에서 원본 정체 경고가 표시됐습니다.");
         device.ObservePowerPoll(Frame(3));
         Require(!device.HasFreshSource, "정지 프레임 재전송 오판");
+        Require(
+            device.HasSourceWarningEvidence,
+            "동일 세대 두 번째 표본의 실제 정체를 감지하지 못했습니다.");
         device.ObservePowerPoll(Frame(4));
         Require(device.HasFreshSource, "절전 정보만으로 실제 신규 프레임을 거부");
+        Require(
+            !device.HasSourceWarningEvidence,
+            "신규 프레임 증가 후 원본 정체 경고가 유지됐습니다.");
         var stale = Frame(4);
         stale.FrameAgeMs = 9000;
         device.ObservePowerPoll(stale);
         Require(!device.HasFreshSource, "오래된 원본 프레임 오판");
+        Require(
+            device.HasSourceWarningEvidence,
+            "오래된 원본 프레임을 영상 정상으로 유지했습니다.");
         device.ObservePowerPoll(Frame(9, 2));
         Require(!device.HasFreshSource, "이전 세대와 비교");
         device.ObservePowerPoll(Frame(10, 2, "B000000000000002"));
         Require(!device.HasFreshSource, "다른 기기 프레임 혼입");
         device.ObservePowerPoll(Frame(11, 2));
         device.ObservePowerPoll(Frame(12, 2));
+        var changes = new HashSet<string>(StringComparer.Ordinal);
+        device.PropertyChanged += (_, args) =>
+            changes.Add(args.PropertyName ?? string.Empty);
+        device.AgentHost = "127.0.0.2";
+        Require(
+            !device.HasFreshSource &&
+            !device.HasSourceWarningEvidence,
+            "Host 변경 후 이전 기기 영상 근거가 남았습니다.");
+        Require(
+            changes.Contains(nameof(device.ShowSourceWarning)) &&
+            changes.Contains(nameof(device.ConnectionStatusText)) &&
+            changes.Contains(nameof(device.StatusIndicatorColor)),
+            "Host 변경 후 영상 상태 표시 알림이 누락됐습니다.");
+        changes.Clear();
+        device.AgentStatusPort = 19002;
+        Require(
+            changes.Contains(nameof(device.ShowSourceWarning)),
+            "Port 변경 후 영상 상태 표시 알림이 누락됐습니다.");
+        changes.Clear();
+        device.AgentDeviceId = "C000000000000003";
+        Require(
+            changes.Contains(nameof(device.ShowSourceWarning)) &&
+            !device.HasSourceWarningEvidence &&
+            !device.HasFreshSource,
+            "DeviceId 변경 후 이전 기기 영상 경고가 남았습니다.");
         device.ObservePowerPoll(null);
         Require(!device.HasFreshSource, "통신 단절 후 이전 화면 오판");
         return Task.CompletedTask;
@@ -1335,13 +1372,36 @@ internal static class Program
 
     private static Task IsolationTargets()
     {
-        RegisteredAgentTarget Target(string id, int port, int rtsp, string host = "127.0.0.1") => new()
+        RegisteredAgentTarget Target(
+            string id,
+            int port,
+            int rtsp,
+            string host = "127.0.0.1",
+            string source = "android-emulator") => new()
         {
-            DeviceId = id, Host = host, RtspHost = host, Port = port, RtspPort = rtsp, Source = "android-emulator"
+            DeviceId = id,
+            Host = host,
+            RtspHost = host,
+            Port = port,
+            RtspPort = rtsp,
+            Source = source
         };
         const string a = "A000000000000001", b = "B000000000000002";
         var first = Target(a, 19001, 20001);
         Require(IntegrationTestRuntime.IsIsolatedPair([first, Target(b, 19002, 20002)]) &&
+            IntegrationTestRuntime.IsIsolatedPair(
+                [
+                    Target(
+                        a,
+                        19001,
+                        20001,
+                        source: "local-rtsp"),
+                    Target(
+                        b,
+                        19002,
+                        20002,
+                        source: "local-rtsp")
+                ]) &&
             !IntegrationTestRuntime.IsIsolatedPair([first, Target(a.ToLowerInvariant(), 19002, 20002)]) &&
             !IntegrationTestRuntime.IsIsolatedPair([first, Target(b, 20001, 20002)]) &&
             !IntegrationTestRuntime.IsIsolatedPair([first, Target(b, 19002, 20002, "192.0.2.1")]),
