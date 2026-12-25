@@ -604,6 +604,8 @@ namespace MultiQuest_Management
             this.Loaded += Window_Loaded;
             this.ContentRendered += Window_ContentRendered;
             this.Closed += OnClose;
+            if (!IntegrationTestRuntime.IsEnabled)
+                _lessonLedger = new LessonLedger();
 
             // 통합 상태 체크 타이머: 배터리, RTSP, 오프라인 감지 (3초 주기)
             _statusCheckTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
@@ -1587,6 +1589,7 @@ namespace MultiQuest_Management
 
                             if (identityFailure)
                             {
+                                _lessonLedger?.Break(item.Device.AgentDeviceId);
                                 if (item.StatusResult.FailureKind ==
                                     AgentStatusFailureKind
                                         .DeviceIdentityMismatch)
@@ -1628,6 +1631,7 @@ namespace MultiQuest_Management
                                     status.DeviceId) &&
                                 duplicateIds.ContainsKey(status.DeviceId))
                             {
+                                _lessonLedger?.Break(status.DeviceId);
                                 item.Device.IdentityConflictMessage =
                                     $"동일 DeviceId가 여러 주소에서 확인됨: " +
                                     $"{status.DeviceId}";
@@ -1647,6 +1651,7 @@ namespace MultiQuest_Management
                             Device d = resolvedDevice;
                             if (d == null)
                             {
+                                _lessonLedger?.Break(item.Device.AgentDeviceId);
                                 ResolveDeviceForStatus(
                                     item.Device,
                                     item.QueryHost,
@@ -1666,6 +1671,7 @@ namespace MultiQuest_Management
                                 item.QueryHost,
                                 "STATUS_POLL"))
                         {
+                            _lessonLedger?.Break(d.AgentDeviceId);
                             InvalidateRtspRecovery(
                                 d,
                                 "identity:rejected");
@@ -1677,7 +1683,10 @@ namespace MultiQuest_Management
                         }
 
                         if (status == null)
+                        {
+                            _lessonLedger?.Break(d.AgentDeviceId);
                             d.ObservePowerPoll(null);
+                        }
                         if (status != null)
                             d.LastAgentStatus = status;
 
@@ -1740,6 +1749,7 @@ namespace MultiQuest_Management
                             }
 
                             d.ApplyBatteryStatus(status);
+                            ObserveLesson(d, status);
                             if (!string.IsNullOrEmpty(status.Serial) && string.IsNullOrEmpty(d.Serial))
                                 d.Serial = status.Serial;
 
@@ -7779,6 +7789,7 @@ namespace MultiQuest_Management
 
             _isShuttingDown = true;
             _fleetReport?.Close();
+            _batteryWindow?.Close();
             _recoveryLifetimeCts.Cancel();
             _scanCancelSource?.Cancel();
             _automaticDiscoveryUiTimer?.Stop();
@@ -7800,6 +7811,8 @@ namespace MultiQuest_Management
             {
                 try
                 {
+                    if (_lessonLedger != null)
+                        await _lessonLedger.StopAsync();
                     await _automaticDiscoveryTask.WaitAsync(
                         TimeSpan.FromSeconds(3.5));
                 }
@@ -11268,6 +11281,8 @@ namespace MultiQuest_Management
         public long? LastScreenPowerEventAtElapsedMs { get; set; }
         public long? LastScreenPowerEventAgeMs { get; set; }
         public long DeviceUptimeMs { get; set; }
+        public JsonElement? LastApp { get; set; }
+        public JsonElement? LessonActiveSinceMs { get; set; }
 
         public int ThermalStatus { get; set; }
         public string ThermalStatusName { get; set; }

@@ -1,0 +1,88 @@
+<Window x:Class="MultiQuest_Management.LessonWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="MultiQuest · 앱별 배터리" Width="930" Height="650" MinWidth="680" MinHeight="480"
+ Background="#0D1522" Foreground="#F3F6FF" WindowStartupLocation="CenterOwner">
+ <Window.Resources>
+  <Style TargetType="DataGrid">
+   <Setter Property="Background" Value="#121F30"/>
+   <Setter Property="Foreground" Value="#F2F6FF"/>
+   <Setter Property="BorderThickness" Value="0"/>
+   <Setter Property="AutoGenerateColumns" Value="False"/>
+   <Setter Property="IsReadOnly" Value="True"/>
+   <Setter Property="RowBackground" Value="#142235"/>
+   <Setter Property="AlternatingRowBackground" Value="#182A40"/>
+   <Setter Property="HeadersVisibility" Value="Column"/>
+   <Setter Property="GridLinesVisibility" Value="None"/>
+   <Setter Property="RowHeight" Value="36"/>
+   <Setter Property="FontSize" Value="13"/>
+   <Setter Property="SelectionMode" Value="Single"/>
+   <Setter Property="CanUserReorderColumns" Value="False"/>
+   <Setter Property="CanUserSortColumns" Value="False"/>
+  </Style>
+  <Style TargetType="DataGridColumnHeader">
+   <Setter Property="Background" Value="#233753"/>
+   <Setter Property="Foreground" Value="#C1D4ED"/>
+   <Setter Property="Padding" Value="6,8"/>
+  </Style>
+  <Style TargetType="DataGridCell">
+   <Setter Property="VerticalContentAlignment" Value="Center"/>
+   <Setter Property="BorderThickness" Value="0"/>
+   <Setter Property="Padding" Value="6,0"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="DataGridCell">
+      <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+       <ContentPresenter VerticalAlignment="Center"/>
+      </Border>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+   <Style.Triggers>
+    <Trigger Property="IsSelected" Value="True">
+     <Setter Property="Background" Value="#235365"/>
+     <Setter Property="Foreground" Value="#C1FFF2"/>
+    </Trigger>
+   </Style.Triggers>
+  </Style>
+ </Window.Resources>
+ <Grid Margin="22">
+  <Grid.RowDefinitions>
+   <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
+   <RowDefinition Height="Auto"/><RowDefinition Height="0.76*"/><RowDefinition Height="Auto"/>
+  </Grid.RowDefinitions>
+  <DockPanel>
+   <Border DockPanel.Dock="Right" Background="#173D40" CornerRadius="7" Padding="12,6">
+    <TextBlock Foreground="#7DF2D9" Text="이 PC · 누적 기록" VerticalAlignment="Center"/>
+   </Border>
+   <TextBlock FontSize="23" FontWeight="SemiBold" Text="앱별 배터리 소모"/>
+  </DockPanel>
+  <TextBlock x:Name="Summary" Grid.Row="1" Margin="0,10,0,14" Foreground="#ACC3E1" TextWrapping="Wrap"/>
+  <Grid Grid.Row="2">
+   <DataGrid x:Name="Apps" SelectionChanged="AppChanged" MinColumnWidth="65">
+    <DataGrid.Columns>
+     <DataGridTextColumn Header="수업 앱" Binding="{Binding Name}" Width="2*" MinWidth="170"/>
+     <DataGridTextColumn Header="10분당 평균" Binding="{Binding Rate}" Width="*" MinWidth="100"/>
+     <DataGridTextColumn Header="10%p 사용 예상" Binding="{Binding Duration}" Width="*" MinWidth="113"/>
+     <DataGridTextColumn Header="기기 수" Binding="{Binding Count}" Width="0.7*"/>
+     <DataGridTextColumn Header="합산 시간" Binding="{Binding Time}" Width="*" MinWidth="92"/>
+     <DataGridTextColumn Header="최근 기록" Binding="{Binding Last}" Width="*" MinWidth="113"/>
+    </DataGrid.Columns>
+   </DataGrid>
+   <TextBlock x:Name="Empty" TextAlignment="Center" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="#ABBDD8" Margin="16,30,16,0"/>
+  </Grid>
+  <TextBlock x:Name="Detail" Grid.Row="3" Margin="0,16,0,9" FontSize="15" FontWeight="SemiBold"/>
+  <DataGrid Grid.Row="4" x:Name="Units">
+   <DataGrid.Columns>
+    <DataGridTextColumn Header="Agent 관리 ID" Binding="{Binding Name}" Width="*" MinWidth="110"/>
+    <DataGridTextColumn Header="시리얼" Binding="{Binding Serial}" Width="1.5*" MinWidth="135"/>
+    <DataGridTextColumn Header="10분당 평균" Binding="{Binding Rate}" Width="*" MinWidth="104"/>
+    <DataGridTextColumn Header="합산 시간" Binding="{Binding Time}" Width="*" MinWidth="86"/>
+    <DataGridTextColumn Header="잔량 감소 합계" Binding="{Binding Loss}" Width="*" MinWidth="108"/>
+    <DataGridTextColumn Header="유효 구간" Binding="{Binding Count}" Width="*"/>
+   </DataGrid.Columns>
+  </DataGrid>
+  <TextBlock Grid.Row="5" TextWrapping="Wrap" Margin="0,12,0,0" Foreground="#9EB6D3" LineHeight="19"
+    Text="앱이 활성 상태라고 알린 동안 미러링을 포함한 기기 전체 소모량입니다. 2분 이상 연속 기록을 합산해 누적 10분부터 시간 가중 평균을 표시합니다. 충전·절전·수동 중지 구간은 제외합니다."/>
+ </Grid>
+</Window>

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.34" />
+    <Compile Include="../../MultiQuest-Management/LessonStore.cs" Link="LessonStore.cs" />
+    <Compile Include="../../MultiQuest-Management/LessonLedger.cs" Link="LessonLedger.cs" />
+    <Compile Include="../../MultiQuest-Management/LessonObservation.cs" Link="LessonObservation.cs" />
+    <Compile Include="../../MultiQuest-Management/AgentIdentityMatcher.cs" Link="AgentIdentityMatcher.cs" />
+  </ItemGroup>
+</Project>

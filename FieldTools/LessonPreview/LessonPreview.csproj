@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.34" />
+    <Compile Include="../../MultiQuest-Management/LessonStore.cs" Link="LessonStore.cs"/>
+    <Compile Include="../../MultiQuest-Management/LessonLedger.cs" Link="LessonLedger.cs"/>
+    <Compile Include="../../MultiQuest-Management/LessonWindow.xaml.cs" Link="LessonWindow.xaml.cs"/>
+    <Page Include="../../MultiQuest-Management/LessonWindow.xaml" Link="LessonWindow.xaml"/>
+  </ItemGroup>
+</Project>
