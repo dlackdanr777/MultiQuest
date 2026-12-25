@@ -47,8 +47,8 @@ def integer(value, upper=2**53 - 1):
     return None
 
 
-def project(raw, expected):
-    """Project an allowlist. Never persist untrusted text, IP, device IDs or a raw body."""
+def project(raw, expected, identified=False):
+    """Project only approved fields from an identity-matched status."""
     if not isinstance(raw, dict) or raw.get("ok") is not True:
         return {"error": "invalid"}
     actual = raw.get("deviceId")
@@ -67,7 +67,7 @@ def project(raw, expected):
               and isinstance(reason, str) and any(code in reason.upper() for code in MANUAL)):
             stopped = True
     state = raw.get("streamState")
-    return {
+    data = {
         "battery": integer(raw.get("battery"), 100) if battery else None,
         "batteryTick": integer(raw.get("batterySampleAtElapsedMs")) if battery else None,
         "supply": ("drain" if raw.get("isCharging") is False and status == "Discharging"
@@ -86,7 +86,24 @@ def project(raw, expected):
     }
 
 
-def sample(target):
+    if identified:
+        sn = raw.get("serial")
+        sn = sn.strip().upper() if isinstance(sn, str) else ""
+        if (not re.fullmatch(r"[A-Z0-9][A-Z0-9_-]{3,63}", sn) or sn==expected
+                or re.fullmatch(r"UNKNOWN.*|TEMP|TEMPORARY|NONE|NULL|MQSIM.*|EMULATOR-.*|0+", sn)):
+            sn = None
+        cleared = raw.get("deviceNameExplicitlyCleared") is True
+        name = raw.get("deviceName")
+        name = name.strip() if isinstance(name, str) else ""
+        if (cleared or raw.get("deviceNameSource") != "custom" or not name or len(name)>64
+                or not name.isprintable() or name.upper()==expected or name.upper().startswith("QUEST3_")
+                or re.fullmatch(r"(?:[0-9]+\.){3}[0-9]+", name)):
+            name = None
+        data.update(deviceId=expected, serial=sn, agentId=name, agentIdCleared=cleared)
+    return data
+
+
+def sample(target, identified=False):
     host, port, expected = target
     conn = HTTPConnection(host, port, timeout=1.5)
     try:
@@ -98,7 +115,7 @@ def sample(target):
             data = response.read(MAX_BODY + 1)
             if len(data) > MAX_BODY:
                 return {"error": "size"}
-            return project(json.loads(data.decode("utf-8")), expected)
+            return project(json.loads(data.decode("utf-8")), expected, identified)
     except (OSError, HTTPException):
         return {"error": "unreachable"}
     except (ValueError, RecursionError):
@@ -143,6 +160,7 @@ def main():
     parser.add_argument("--validate-only", action="store_true", help="Check local input, no network or output")
     parser.add_argument("--minutes", type=int, default=100)
     parser.add_argument("--approved", action="store_true", help="I have approval to sample these devices.")
+    parser.add_argument("--anonymous", action="store_true", help="Exclude stable, management and serial IDs")
     args = parser.parse_args()
     if args.validate_only and (args.output or args.approved):
         parser.error("--validate-only cannot be combined with a recording")
@@ -155,7 +173,8 @@ def main():
             print(f"Checked {len(targets)} target(s) locally. No device request sent.")
             return 0
         with args.output.open("x", encoding="utf-8") as out:
-            record(targets, out, args.minutes)
+            print("Identifiers excluded" if args.anonymous else "Internal log includes device IDs, serials and Agent IDs")
+            record(targets, out, args.minutes, poll=lambda target: sample(target, not args.anonymous))
     except KeyboardInterrupt:
         print("Stopped. Completed rows were preserved.")
         return 130

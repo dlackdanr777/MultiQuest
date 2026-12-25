@@ -8,7 +8,51 @@ const time=n=>n==null?'—':n<60?Math.round(n*10)/10+'초':clock(n);
 const level=n=>n==null?'—':n+'%';
 const pp=n=>n==null?'미확인':n+'%p';
 const reportMax=xs=>xs.length?xs.reduce((a,b)=>Math.max(a,b)):null;
-let data, example, selected, page;
+let data, example, selected, page, lookup=null, report;
+function refreshLabels() {
+  if(!data) return;
+  report=MQA.summary(data,example,$('includeIds').checked,lookup);
+  const rows=report.devices;
+  $('matched').textContent=example?'예시 · 식별 정보 없음':!report.identifiersIncluded?'외부 공유용 · 두 항목 제외':
+    (lookup?'등록 파일 연결됨 · ':'')+'시리얼 '+rows.filter(d=>d.serial).length+'/'+rows.length+
+    ' · 관리 ID '+rows.filter(d=>d.agentId).length+'/'+rows.length;
+  const d=rows[selected];
+  $('asset').textContent=!report.identifiersIncluded?'': '시리얼  '+(d.serial??'미확인')+
+    '    ·    Agent 관리 ID  '+(d.agentId??(d.agentIdSource==='cleared'?'초기화됨':'미확인'))+
+    ([d.serialSource,d.agentIdSource].includes('conflict')?'    ·    등록 충돌 확인 필요':'')+
+    ([d.serialSource,d.agentIdSource].includes('registry')?'    ·    등록부 참조':'');
+}
+$('includeIds').onchange=()=>{ $('saveInfo').textContent=''; refreshLabels(); };
+$('loadRegistry').onclick=()=>$('registry').click();
+function unlink() {
+  lookup=null;
+  $('unlink').hidden=true;
+  $('saveInfo').textContent='';
+  refreshLabels();
+}
+$('unlink').onclick=unlink;
+$('registry').onchange=async e=>{
+  const f=e.target.files[0];
+  if(!f) return;
+  const token=data;
+  unlink();
+  $('save').disabled=true;
+  $('loadRegistry').disabled=true;
+  try {
+    if(f.size>4000000) throw Error();
+    const parsed=MQA.registry(JSON.parse(await f.text()));
+    if(token!==data) return;
+    lookup=parsed;
+    $('unlink').hidden=false;
+    refreshLabels();
+  } catch {
+    if(token===data) $('saveInfo').textContent='연결 실패 · 등록 파일 v2 형식과 ID·시리얼 중복을 확인하세요.';
+  } finally {
+    $('save').disabled=!data;
+    $('loadRegistry').disabled=!data||example;
+    e.target.value='';
+  }
+};
 function el(tag,value,cls) {
   const node = document.createElement(tag);
   if(value!==undefined) node.textContent=value;
@@ -78,6 +122,7 @@ function rows() {
 }
 function select(i) {
   selected=i;
+  refreshLabels();
   page=0;
   const d=data.devices[i];
   document.querySelectorAll('.series').forEach((b,j)=>{
@@ -158,6 +203,10 @@ function plotSignals() {
 }
 $('point').oninput=plotSignals;
 function show(result,demo=false) {
+  lookup=null;
+  $('unlink').hidden=true;
+  $('saveInfo').textContent='';
+  $('loadRegistry').disabled=demo;
   data=result;
   example=demo;
   $('error').hidden=true;
@@ -220,7 +269,10 @@ $('input').onchange=async e=>{
   if(!file) return;
   $('error').hidden=true;
   $('dash').hidden=true;
-  data=null;
+  data=report=lookup=null;
+  $('loadRegistry').disabled=true;
+  $('unlink').hidden=true;
+  $('matched').textContent=$('saveInfo').textContent=$('asset').textContent='';
   const buttons=['open','videoDemo','fieldDemo'];
   for(const id of buttons) { $(id).disabled=true; $(id).classList.remove('active'); }
   $('save').disabled=true;
@@ -238,12 +290,17 @@ $('input').onchange=async e=>{
 };
 $('save').onclick=()=>{
   if(!data) return;
-  const url=URL.createObjectURL(new Blob([JSON.stringify({format:'MQ-Review-1', demo:example, ...data},null,2)],{type:'application/json'}));
+  refreshLabels();
+  const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));
   const a=el('a');
   a.href=url;
   a.download='MQ-'+(example?'DEMO-':'')+(data.field?'field':'video')+'-summary.json';
+  a.download=a.download.replace('.json',report.identifiersIncluded?'-internal.json':'-shared.json');
+  document.body.append(a);
   a.click();
-  setTimeout(()=>URL.revokeObjectURL(url),1000);
+  a.remove();
+  $('saveInfo').textContent='저장을 요청했습니다. 다운로드 목록에서 확인하세요. 파일이 없으면 Edge 또는 Chrome으로 열거나 export.cjs를 사용하세요.';
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
 };
 let redraw;
 window.addEventListener('resize',()=>{

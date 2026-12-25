@@ -124,38 +124,56 @@ namespace MultiQuest_Management
         // “시리얼 목록 새로고침” 버튼
         private void RefreshSerials_Click(object sender, RoutedEventArgs e) => VM.RefreshSerials();
 
-        private async void ExportRegistry_Click(
-            object sender,
-            RoutedEventArgs e)
+        private bool _exporting;
+
+        private async void ExportRegistry_Click(object sender, RoutedEventArgs e)
         {
-            using var dialog = new SaveFileDialog
-            {
-                Filter = "MultiQuest 등록 파일 (*.json)|*.json",
-                FileName =
-                    $"multiquest-registry-{DateTime.UtcNow:yyyyMMdd-HHmmss}.json",
-                OverwritePrompt = true
-            };
-
-            if (dialog.ShowDialog() !=
-                    System.Windows.Forms.DialogResult.OK)
-            {
+            if (_exporting)
                 return;
-            }
-
+            _exporting = true;
+            ExportRegistryButton.IsEnabled = false;
+            ExportNotice.Text = "저장 위치 확인 중…";
+            bool test = IntegrationTestRuntime.IsEnabled;
             try
             {
-                await _mainWindow.AgentRegistry
-                    .ExportAsync(dialog.FileName);
-                MessageBox.Show(
-                    "기기 등록 정보와 변경 이력을 내보냈습니다.");
+                string? selected = null;
+                if (!test)
+                {
+                    var dialog = new Microsoft.Win32.SaveFileDialog
+                    {
+                        Filter = "MultiQuest 등록 파일 (*.json)|*.json",
+                        DefaultExt = ".json",
+                        FileName = $"multiquest-registry-{DateTime.Now:yyyyMMdd-HHmmss}.json",
+                        OverwritePrompt = true
+                    };
+                    if (dialog.ShowDialog(this) != true)
+                    {
+                        ExportNotice.Text = "내보내기를 취소했습니다.";
+                        return;
+                    }
+                    selected = dialog.FileName;
+                }
+
+                ExportNotice.Text = "등록 정보 저장 중…";
+                AgentNameRecoveryStore store = _mainWindow.AgentRegistry;
+                string? root = test ? IntegrationTestRuntime.DataRoot : null;
+                string path = await Task.Run(() => RegistryExport.SaveAsync(store, root, selected));
+                ExportNotice.Text = $"저장 완료 · {path}";
+                if (test)
+                    Console.WriteLine($"MQ_REGISTRY_EXPORT_OK {System.IO.Path.GetFileName(path)}");
             }
             catch (Exception ex)
             {
-                MessageBox.Show(
-                    $"내보내기에 실패했습니다.\n{ex.Message}",
-                    "내보내기 오류",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Error);
+                ExportNotice.Text = test
+                    ? $"시험 내보내기 실패 · {ex.GetType().Name}"
+                    : $"내보내기에 실패했습니다. {ex.Message}";
+                if (test)
+                    Console.Error.WriteLine($"MQ_REGISTRY_EXPORT_FAILED {ex.GetType().Name}");
+            }
+            finally
+            {
+                _exporting = false;
+                ExportRegistryButton.IsEnabled = true;
             }
         }
 

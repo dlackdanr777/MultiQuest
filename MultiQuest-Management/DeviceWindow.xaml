@@ -159,6 +159,7 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <!-- 헤더 -->
+                    <RowDefinition Height="Auto"/>
                     <RowDefinition/>
                     <!-- 미러 영역 -->
                 </Grid.RowDefinitions>
@@ -284,8 +285,14 @@
                     </StackPanel>
                 </Grid>
 
+                <Expander Grid.Row="1" Header="화면이 검거나 멈췄나요?" Foreground="#8CDEFF"
+                          Margin="10,0,10,6" IsExpanded="False">
+                    <TextBlock Text="{Binding CurrentDevice.ScreenGuide, Mode=OneWay}"
+                               Foreground="#DCEAFB" TextWrapping="Wrap" Margin="22,6,8,6"/>
+                </Expander>
+
                 <!-- 미러 호스트: RTSP VideoView -->
-                <Border Grid.Row="1"
+                <Border Grid.Row="2"
                         Style="{StaticResource MirrorSurface}">
                     <Grid x:Name="PART_MirrorHost">
                         <!-- RTSP 비디오 뷰 -->

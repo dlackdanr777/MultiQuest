@@ -1563,7 +1563,7 @@ ResizeMode="CanResize">
 
                                                     <Button Content="Refresh" Style="{StaticResource NeonMini}"
                                                             Click="RefreshTile_Click" CommandParameter="{Binding}"/>
-                                                    <Button Content="Open" Style="{StaticResource NeonMini}"
+                                                    <Button Content="Open" ToolTip="{Binding ScreenGuide, Mode=OneWay}" Style="{StaticResource NeonMini}"
                                                             Margin="3,0,0,0"
                                                             Click="OpenDeviceBtn_Click" CommandParameter="{Binding}"/>
                                                     <Button Content="&#x2715;" Width="16" Height="16" Margin="4,0,0,0"

@@ -9,7 +9,7 @@
 3. **배터리 예시**에서 Q03을 선택하고 슬라이더를 움직인다. 화면 활성, 관리 연결, RTSP 접속 수와 배터리를 같은 시각에 비교한다. Q04는 응답 공백 때문에 100분 소모량이 미확인이다.
 4. **기록 열기**로 완료된 시험의 UTF-8 JSONL 파일 한 개를 선택한다. **요약 저장**은 기기별 구간과 수치, 모의 여부를 JSON으로 내려받는다. 요약 파일은 입력 로그와 구분한다.
 
-한 파일은 단일 실행, 최대 512 MiB, 24시간, 관리자 10만 행 또는 현장 1만 행 이내다. 로그를 합치지 않는다. 데이터에 원문 IP, URL, 이름, 고유 ID가 있을 수 있으므로 원본은 승인된 PC에서만 다룬다. 출력에는 원본 식별자 대신 해당 파일 안에서만 의미 있는 번호를 쓴다. 브라우저 도구에는 파일 업로드나 외부 전송 기능이 없다. 결과 보관·공유는 기관 기준을 따른다.
+한 파일은 단일 실행, 최대 512 MiB, 24시간, 관리자 10만 행 또는 현장 1만 행 이내다. 로그를 합치지 않는다. 데이터에 원문 IP, URL, 이름, 고유 ID가 있을 수 있으므로 원본은 승인된 PC에서만 다룬다. 내부용에는 시리얼과 Agent 관리 ID가 포함될 수 있다. 외부 공유용은 체크를 해제해 두 항목을 빼고 별칭만 쓴다. 브라우저 도구에는 파일 업로드나 외부 전송 기능이 없다. 결과 보관·공유는 기관 기준을 따른다.
 
 ## 관리자의 영상 시험 기록
 
@@ -64,7 +64,7 @@ py -3 .\collect.py $targets "$HOME\mq-lesson-01.jsonl" --approved --minutes 100
 Node.js 20 이상과 Python 3.9 이상에서 이 폴더를 기준으로 실행한다. Python 시험은 임시 로컬 루프백 서버를 사용한다. 실제 Quest나 관리자를 시작하지 않는다.
 
 ```powershell
-node --test .\tests\audit.test.js
+node --test .\tests\audit.test.js .\tests\export.test.js
 py -3 -m unittest discover -s tests -p "test_*.py"
 ```
 
@@ -86,3 +86,30 @@ $run은 manifest.json, checkpoints.json, resource-samples.json, performance-summ
 - B_nativeResumeSeconds는 각 해제 직후 같은 플레이어 세대의 디코딩 및 표시 카운터 증가를 다시 확인하기까지의 표본 시간이다. 정상 순서는 수신 재개, 모의 STOP 해제, 수신 재개다. 복귀 직후 두 표본이 필요하다. 미확인 구간은 원본 로그에서 찾아본다.
 - 조사용 기준은 수신 경계 ±15초, STOP 경계 ±20초, 복귀 45초, 활성 중 증가 미확인 8초, 영상 표본 공백 4초다. 이는 현장 서비스 기준이 아니다. 시계 불일치와 누락도 검토한다. peakPending은 관측된 최대 대기 수다. 표본 사이의 중복 작업, 종료 후 자원 해제, 실제 장면 움직임은 별도 증거가 필요하다.
 - 브라우저 화면에는 영상 JSONL 한 개만 넣는다. 자원 JSON과 체크포인트는 이 명령줄 도구에서만 사용한다.
+
+## MQ-06R · 기기 배정 확인과 무인 시험
+
+내부용으로 저장하면 각 devices 항목에 serial(기업 기기 대조용 시리얼), agentId(Agent의 사용자 지정 관리 ID)가 함께 들어간다. D01/Q01 등 name은 이 파일 안의 표시 순서다. 두 번호로 지사와 학교 이름을 자동 추정하지 않는다. 보고서와 등록부는 기관 승인 위치에만 보관한다.
+
+- 새 영상 JSONL의 Serial, AgentId는 같은 DeviceId의 최근 응답에서만 읽는다. 실제 /status에서 시리얼을 읽지 못하면 UNKNOWN일 수 있다. 새 수집기 기본 모드는 내부용이다. 승인 후 실행하면 로컬 원본에는 등록 대조를 위한 기기 ID도 기록한다. 기존 비식별 원본을 유지하려면 --anonymous를 붙인다. 요약에는 내부 DeviceId와 IP를 넣지 않는다.
+- 예전 영상이나 빈 값은 기록 열기 → 등록 파일 연결로 v2 등록 파일의 DeviceId를 대조한다. 등록된 TrustedSerial과 UserId를 사용하며, 요약의 serialSource / agentIdSource에서 observation과 registry를 구분한다. 당시 값과 현재 등록 값이 다를 수 있다. 등록 파일을 바꾸거나 다른 로그를 열 때는 연결을 다시 확인한다.
+- 등록 파일에 같은 시리얼이 두 번 나타나면 연결을 거절한다. 식별 충돌은 conflict, 명시적 초기화는 cleared, 값이 없으면 null이다. LastGoodUserId, IP, 파일 순서로 추정하지 않는다. 기기 ID가 없는 옛 현장 로그는 연결할 수 없다. 모의 MQSIM 시리얼도 기관 시리얼로 사용하지 않는다.
+- 교사용 내부 전달 전 실제 기기 1대와 대조한다. 외부 공유 시 체크를 해제한 새 요약을 저장한다. 원본 로그와 등록 파일은 외부용이 아니다. 원본을 삭제하거나 전송하는 기능은 없다.
+
+### 파일 저장 창 없이 요약 검증
+
+VS Code 통합 브라우저가 다운로드를 지원하지 않으면 일반 Edge/Chrome 또는 아래 명령을 사용한다. PowerShell에서 $inputLog, $outputFile, $registry는 각각 완료된 JSONL, 존재하지 않는 출력 JSON, 선택한 등록 파일 경로다. 새 출력은 하드 링크를 지원하는 로컬 NTFS 폴더를 사용한다.
+
+```powershell
+$node = (Get-Command node.exe -CommandType Application -ErrorAction Stop).Source
+& $node .\export.cjs $inputLog $outputFile --registry $registry
+```
+
+등록 파일 없이 내부용은 끝의 두 인자를 생략한다. 외부용은 두 인자 대신 --shared를 쓴다. 종료 코드 0과 verified=true는 저장 후 다시 읽은 파일의 일치를 의미한다. 기존 파일은 덮어쓰지 않는다. 일반 브라우저의 저장 요청 메시지만으로 성공을 단정하지 않는다. Code.exe, code.cmd로 Node를 대체하지 않는다.
+
+### 관리자
+
+- 관리자 타일의 Open 위에 마우스를 두거나, 개별 기기 창에서 ‘화면이 검거나 멈췄나요?’를 펼친다. PC 재생 정보는 관리자 타일 기준이다. 유효한 절전 추정과 비교 가능한 원본 정체가 겹치면 불필요한 자동 재시작을 보류한다. 다시 활성화되면 기존 복구 조건을 평가한다. 수동 STOP은 유지한다. 착용 여부나 검은 픽셀을 판정하지 않는다.
+- 일반 설정의 등록 내보내기는 저장 위치를 선택하고 결과를 창 안에서 본다. 격리 시험 모드에서는 명시적으로 버튼을 누른 경우에만 시험 데이터 루트의 Exports 하위에 저장한 뒤 재검증한다. 파일 선택·완료·오류 대화상자를 띄우지 않는다. 일반 모드에서 시험 자동화를 실행하지 않는다.
+- 관리자 루트에서 dotnet run --project FieldTools/ManagerChecks/ManagerChecks.csproj -c Release로 독립 검사를 실행한다. WPF 및 실기기 검증은 별도다.
+- Windows 방화벽 창이 나타나면 표시된 실행 파일의 정확한 경로와 프로필을 확인한다. 승인된 환경에서 FieldTools/ManagerChecks/Inspect-Network.ps1 -Program "<실제 EXE 경로>"로 일치 프로세스와 리스너 및 규칙만 조회할 수 있다. 알림·규칙·네트워크 범주를 변경하지 않는다.

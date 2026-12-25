@@ -125,6 +125,21 @@ class CollectorTests(unittest.TestCase):
                 run.assert_not_called()
                 self.assertEqual([f], list(Path(td).iterdir()))
 
+    def test_internal_identification(self):
+        raw=dict(GOOD,deviceNameSource="custom",deviceName="A-05",serial="QTEST1234")
+        row=c.project(raw,KEY,True)
+        self.assertEqual((row['deviceId'],row['serial'],row['agentId']),(KEY,'QTEST1234','A-05'))
+        self.assertNotIn(HOST,json.dumps(row))
+        self.assertEqual(c.project(raw,'B'*16,True),{'error':'identity'})
+        self.assertNotIn('agentId',c.project(raw,KEY,False))
+
+    def test_cleared_and_unknown(self):
+        row=c.project(dict(GOOD,deviceNameSource="custom",deviceNameExplicitlyCleared=True,serial="UNKNOWN"),KEY,True)
+        self.assertIsNone(row["serial"])
+        self.assertIsNone(row["agentId"])
+        self.assertTrue(row["agentIdCleared"])
+        self.assertIsNone(c.project(dict(GOOD,deviceNameSource="generated"),KEY,True)["agentId"])
+
     def test_real_loopback_http_get_only(self):
         observed=[]
         class Handler(BaseHTTPRequestHandler):

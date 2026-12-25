@@ -156,3 +156,55 @@ test('screen, management, RTSP and source evidence stay independent',()=>{
 test('battery delta requires a matching elapsed time on the device',()=>{
   eq.equal(lesson(t=>({uptime:22000+t*500,batteryTick:20000+t*500})).delta,null);
 });
+
+const {summary,registry}=require('../audit.js');
+const makeLookup=(rows)=>registry({FormatVersion:2,Registrations:rows});
+const binding={DeviceId:a,TrustedSerial:'QTEST1234',UserId:'A-05',LastKnownIp:'192.168.0.5',LastGoodUserId:'OLD'};
+function output(c={},last=c,lookup=null) {
+  const s=create();
+  s.append(frame(0,[device(0,c)]));
+  s.append(frame(1,[device(1,last)]));
+  return summary(s.result(),false,true,lookup).devices[0];
+}
+test('registry uses stable identity only',()=>{
+  const d=output({}, {},makeLookup([binding]));
+  eq.equal(d.serial,'QTEST1234');
+  eq.equal(d.agentId,'A-05');
+  eq.equal(d.agentIdSource,'registry');
+  eq.equal(output({}, {},makeLookup([{...binding,DeviceId:b}])).serial,null);
+  for(const secret of [a,'192.168.0.5','OLD']) eq.ok(!JSON.stringify(d).includes(secret));
+});
+test('field labels and shared export',()=>{
+  const s=create();
+  for(const t of [0,10])s.append(field(t,{deviceId:a,agentId:'서울 05',serial:'QTEST1234'}));
+  const result=s.result(), d=summary(result).devices[0];
+  eq.equal(d.agentId,'서울 05');
+  eq.equal(d.serial,'QTEST1234');
+  for(const payload of [result,summary(result,false,false),summary(result,true)])
+    for(const secret of [a,'서울 05','QTEST1234']) eq.ok(!JSON.stringify(payload).includes(secret));
+});
+test('clear and name conflicts never use previous names',()=>{
+  const map=makeLookup([binding]);
+  eq.equal(output({AgentId:'A-05'},{AgentIdCleared:true},map).agentId,null);
+  eq.equal(output({},{},makeLookup([{...binding,NameExplicitlyCleared:true}])).agentId,null);
+  eq.equal(output({},{AgentId:'A-08'},map).agentIdSource,'conflict');
+  eq.equal(output({AgentId:'01'},{AgentId:'05'}).agentId,'05');
+});
+test('serial mismatch, duplicates and placeholders',()=>{
+  eq.throws(()=>makeLookup([binding,{...binding,DeviceId:b}]));
+  eq.throws(()=>makeLookup([binding,binding]));
+  eq.equal(output({Serial:'OTHER789'},{},makeLookup([binding])).serial,null);
+  for(const Serial of ['MQSIM000001','UNKNOWN','UnknownSerial','192.168.1.1',a])
+    eq.equal(output({Serial}).serial,null);
+  const s=create();
+  for(let t=0;t<=1;t++)s.append(frame(t,[a,b].map(DeviceId=>device(t,{DeviceId,Serial:'QTEST1234',AgentId:'01'}))));
+  eq.ok(summary(s.result()).devices.every(d=>d.serial===null && d.agentId===null));
+});
+test('field slot reuse or identity failure discards labels',()=>{
+  for(const change of [{deviceId:b},{error:'identity'}]){
+    const s=create();
+    s.append(field(0,{deviceId:a,agentId:'01',serial:'QTEST1234'}));
+    s.append(field(10,change));
+    eq.equal(summary(s.result()).devices[0].serialSource,'conflict');
+  }
+});

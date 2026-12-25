@@ -25,9 +25,11 @@
         <WrapPanel Grid.Row="0" HorizontalAlignment="Right" Margin="0,0,0,8">
             <Button Content="시리얼 새로고침" Width="120" Margin="0,0,6,0" Click="RefreshSerials_Click"/>
             <Button Content="연결된 시리얼로 행 추가" Width="160" Margin="0,0,6,0" Click="AddFromDevices_Click"/>
-            <Button Content="등록 내보내기" Width="110" Margin="0,0,6,6" Click="ExportRegistry_Click"/>
+            <Button x:Name="ExportRegistryButton" Content="등록 내보내기" Width="110" Margin="0,0,6,6" Click="ExportRegistry_Click"/>
             <Button Content="등록 가져오기" Width="110" Margin="0,0,6,6" Click="ImportRegistry_Click"/>
             <Button Content="최근 백업 복원" Width="110" Margin="0,0,0,6" Click="RestoreRegistryBackup_Click"/>
+            <TextBlock x:Name="ExportNotice" Foreground="#9DE5D3" MaxWidth="555"
+                       TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
         </WrapPanel>
 
         <!-- 설정 표 -->

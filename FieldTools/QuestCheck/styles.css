@@ -82,3 +82,8 @@ h1{font-size:24px}
 #batteryPlot{height:80px}
 #point{width:100%;margin:0;accent-color:var(--mint)}
 #at{color:#ffcb74}
+.privacy{display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:#c4d5f6;font-size:13px;margin-bottom:12px}
+.privacy button{font-size:12px;padding:4px 10px}
+#matched,#asset{color:#84e0d5}
+#asset{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px}
+#saveInfo{color:#ffcc84;margin-bottom:10px}

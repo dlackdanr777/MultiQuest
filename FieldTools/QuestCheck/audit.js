@@ -15,6 +15,82 @@
     response:'응답 확인 실패', identity:'기기 불일치', unknown:'근거 부족'
   };
   function guard(condition, reason) { if (!condition) throw new Error(reason); }
+  // Keep stable keys in memory only. Never attach a registry record to the result.
+  const labels = new WeakMap();
+  function serial(v) {
+    const s=norm(v);
+    return /^[A-Z0-9][A-Z0-9_-]{3,63}$/.test(s) &&
+      !/^(UNKNOWN.*|NULL|TEMP|TEMPORARY|NONE|MQSIM.*|EMULATOR-.*|0+)$/.test(s) ? s : null;
+  }
+  function name(v,id) {
+    const s=typeof v==='string' ? v.trim() : '';
+    return s && s.length<=64 && norm(s)!==id &&
+      !/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(s) &&
+      !/^(quest3_|quest-sim-|unknown$|null$|none$|n\/a$|(?:\d+\.){3}\d+$)/i.test(s) ? s : null;
+  }
+  function note(d,row,key,field) {
+    let label=labels.get(d);
+    if(!label) {
+      label={id:null,serial:null,agentId:null,cleared:false,conflict:false};
+      labels.set(d,label);
+    }
+    if(field && row.error==='identity') label.conflict=true;
+    if(field && Object.hasOwn(row,'error')) return;
+    const id=field?norm(row.deviceId):key;
+    if(!idOK(id)) return;
+    if(label.id && label.id!==id) label.conflict=true;
+    label.id=id;
+    const sn=serial(field?row.serial:row.Serial);
+    if(sn && sn!==id) {
+      if(label.serial && label.serial!==sn) label.conflict=true;
+      label.serial=sn;
+    }
+    const cleared=field?row.agentIdCleared:row.AgentIdCleared;
+    const custom=name(field?row.agentId:row.AgentId,id);
+    if(cleared===true || custom) {
+      label.cleared=cleared===true;
+      label.agentId=label.cleared?null:custom;
+    }
+  }
+  function registry(doc) {
+    guard(doc?.FormatVersion===2 && Array.isArray(doc.Registrations),'등록 파일 v2를 선택하세요.');
+    const map=new Map(), seen=new Map();
+    for(const item of doc.Registrations) {
+      const id=norm(item?.DeviceId);
+      guard(idOK(id) && !map.has(id),'등록 파일의 기기 ID가 잘못되었거나 중복됩니다.');
+      const sn=serial(item.TrustedSerial);
+      if(sn && sn!==id) {
+        guard(!seen.has(sn),'등록 파일의 시리얼이 중복됩니다. 기기 배정을 확인하세요.');
+        seen.set(sn,id);
+      }
+      map.set(id,{serial:sn===id?null:sn,agentId:name(item.UserId,id),cleared:item.NameExplicitlyCleared===true});
+    }
+    return {map,seen};
+  }
+  function summary(result, demo=false, include=true, lookup=null) {
+    const seen=new Map(), conflicts=new Set();
+    const devices=result.devices.map(d=>{
+      const info=labels.get(d);
+      if(!include || demo || !info) return {...d};
+      const mapped=lookup?.map.get(info.id);
+      const sn=info.serial || mapped?.serial || null;
+      const conflict=info.conflict || (sn && lookup?.seen.has(sn) && lookup.seen.get(sn)!==info.id) ||
+        (info.serial && mapped?.serial && info.serial!==mapped.serial);
+      const cleared=info.cleared || mapped?.cleared===true;
+      const mismatch=info.agentId && mapped?.agentId && info.agentId!==mapped.agentId;
+      const agentId=cleared||mismatch ? null : info.agentId || mapped?.agentId || null;
+      const line={...d,serial:sn,agentId,serialSource:!sn?null:info.serial?'observation':'registry',
+        agentIdSource:cleared?'cleared':mismatch?'conflict':!agentId?null:info.agentId?'observation':'registry'};
+      if(conflict) conflicts.add(line);
+      for(const token of [sn && 's'+sn,info.id && 'i'+info.id].filter(Boolean)){
+        if(seen.has(token)){conflicts.add(line); conflicts.add(seen.get(token));}
+        seen.set(token,line);
+      }
+      return line;
+    });
+    for(const d of conflicts) Object.assign(d,{serial:null,agentId:null,serialSource:'conflict',agentIdSource:'conflict'});
+    return {format:'MQ-Review-1',demo,identifiersIncluded:include&&!demo,...result,devices};
+  }
   function slot(key, field, i) {
     return {name:(field?'Q':'D') + String(field?key:i).padStart(2,'0'), segments:[], seconds:{},
       framesAt:null, firstGood:null, lastGood:null, changes:0, playerChanges:0, retries:0,
@@ -185,6 +261,7 @@
           slots.set(key,d);
           span(d,'missing',0,t);
         }
+        note(slots.get(key),r,key,field);
       }
       for (const [key,d] of slots) {
         if (last !== null && d.lastState) {
@@ -232,7 +309,9 @@
           if (end && !reasons.size) delta = b[0].level - end.level;
         }
         const {previous,framesAt,baseline,wake,lastPower,windowReasons,...view} = d;
-        return {...view, delta, reasons:[...reasons], battery:b.map(({t,level})=>({t,level}))};
+        const record={...view, delta, reasons:[...reasons], battery:b.map(({t,level})=>({t,level}))};
+        labels.set(record,labels.get(d));
+        return record;
       });
       return {field, count, duration:last, devices, maxDelay, maxPending, lifetime, anchor, isolation:iso};
     }
@@ -263,7 +342,7 @@
     consume(partial+decoder.decode());
     return analysis.result();
   }
-  const api = {create,parse,clock,names};
+  const api = {create,parse,clock,names,registry,summary};
   if (typeof module==='object') module.exports=api;
   else root.MQA = api;
 })(globalThis);

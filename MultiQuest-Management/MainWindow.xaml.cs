@@ -763,6 +763,9 @@ namespace MultiQuest_Management
                         new
                         {
                             DeviceId = device.AgentDeviceId,
+                            Serial = device.ObservedSerial,
+                            AgentId = device.ObservedAgentId,
+                            AgentIdCleared = device.ObservedNameCleared,
                             StreamState = device.StreamState,
                             CaptureGeneration = device.LastAgentStatus?.StreamGeneration,
                             // 전원 표본과 신규 인코딩을 PC 표시 카운터와 분리해 기록한다.
@@ -1809,7 +1812,7 @@ namespace MultiQuest_Management
                                         }
                                     }
                                 }
-                                else if (rtspFrozen && httpSaysRunning)
+                                else if (rtspFrozen && httpSaysRunning && !d.DeferIdleStall)
                                 {
                                     // Android Agent는 RUNNING입니다.
                                     // WPF RTSP 타일만 멈춘 상태이므로 StreamState는 Agent 값을 유지합니다.
@@ -1953,7 +1956,7 @@ namespace MultiQuest_Management
                             bool agentRunning = string.Equals(
                                 d.StreamState, "RUNNING", StringComparison.OrdinalIgnoreCase);
 
-                            if (agentRunning && d.Rtsp != null)
+                            if (agentRunning && d.Rtsp != null && !d.DeferIdleStall)
                             {
                                 bool hasTelemetry =
                                     status.EncodedFrameCount.HasValue ||
@@ -8377,6 +8380,11 @@ namespace MultiQuest_Management
             if (request.AllowDuringManualRecovery || request.Reason == "url-changed")
                 return true;
 
+            // Preserve reconnect and stream-up requests. Only stale-frame retries wait for wake.
+            if (request.Player != null && request.Device.DeferIdleStall &&
+                request.Reason is not ("reconnected" or "RTSP recovered by Agent streamState"))
+                return false;
+
             var tile = request.Player;
             if (tile != null && AgentRtspRecoveryPolicy.HasRecentVideo(
                     tile.HasVideoOutputEvidence, tile.VideoEvidenceAgeMilliseconds))
@@ -8584,7 +8592,7 @@ namespace MultiQuest_Management
                 status != null &&
                 ConnectionDiagnosticPolicy
                     .IsManualStop(status);
-            if (!statusCurrent || manualStop || _receiveGuard.IsBlocked(device.AgentDeviceId))
+            if (!statusCurrent || manualStop || device.DeferIdleStall || _receiveGuard.IsBlocked(device.AgentDeviceId))
                 return;
             bool receivingSuppressed =
                 _rtspMirroringControl
@@ -12302,6 +12310,7 @@ namespace MultiQuest_Management
                 return;
 
             _manualReconnectInProgress = isInProgress;
+            OnPropertyChanged(nameof(ScreenGuide));
             OnPropertyChanged(nameof(CanRequestReconnect));
             OnPropertyChanged(nameof(DiagnosticIsRecovering));
         }
@@ -12310,6 +12319,7 @@ namespace MultiQuest_Management
             ConnectionDiagnosticSnapshot snapshot)
         {
             _connectionDiagnostic.Update(snapshot);
+            OnPropertyChanged(nameof(ScreenGuide));
             OnPropertyChanged(nameof(HasDiagnostic));
             OnPropertyChanged(nameof(DiagnosticCode));
             OnPropertyChanged(nameof(DiagnosticTitle));
@@ -12630,6 +12640,45 @@ namespace MultiQuest_Management
             _lastPowerPollStatus?.FrameAgeMs is >= 0 and <= 8_000 &&
             string.Equals(AgentDeviceId, _lastPowerPollStatus.DeviceId, StringComparison.OrdinalIgnoreCase);
 
+        private QuestAgentInfo? CurrentScreenSample =>
+            !HasIdentityNotice && !_lastPowerPollMissing && _lastPowerPollTimestamp != 0 &&
+            Stopwatch.GetElapsedTime(_lastPowerPollTimestamp).TotalSeconds <= 30 &&
+            AgentIdentity.IsValidDeviceId(AgentDeviceId) &&
+            string.Equals(AgentDeviceId, _lastPowerPollStatus?.DeviceId, StringComparison.OrdinalIgnoreCase)
+                ? _lastPowerPollStatus : null;
+
+        internal string? ObservedSerial =>
+            CurrentScreenSample is { } s && AgentIdentity.IsTrustedSerial(s.Serial)
+                ? s.Serial.Trim() : null;
+
+        internal bool ObservedNameCleared =>
+            CurrentScreenSample?.DeviceNameExplicitlyCleared == true;
+
+        internal string? ObservedAgentId =>
+            CurrentScreenSample is { DeviceNameExplicitlyCleared: false } s &&
+            string.Equals(s.DeviceNameSource, "custom", StringComparison.OrdinalIgnoreCase) &&
+            !AgentIdentity.IsGeneratedName(s.DeviceName, s.DeviceId, s.Host, s.Model)
+                ? s.DeviceName.Trim() : null;
+
+        internal bool DeferIdleStall =>
+            CurrentScreenSample is { } s &&
+            ScreenObservation.DeferStall(HasRecentIdleEvidence(false), HasFreshSource,
+                HasSourceWarningEvidence, ConnectionDiagnosticPolicy.IsManualStop(s));
+
+        public string ScreenGuide
+        {
+            get
+            {
+                var s = CurrentScreenSample;
+                return ScreenObservation.Guide(HasIdentityNotice, s != null,
+                    s != null && (ConnectionDiagnosticPolicy.IsManualStop(s) || DiagnosticCode == "MQ-STREAM-003"),
+                    DiagnosticCode == "MQ-STREAM-004", DiagnosticCode == "MQ-STREAM-002",
+                    HasRecentIdleEvidence(false), HasFreshSource, _hasSourceBaseline,
+                    Rtsp is { IsPlaying: true, IsFrozen: false, HasVideoOutputEvidence: true },
+                    DiagnosticIsRecovering, s?.StreamState);
+            }
+        }
+
         internal bool HasSourceWarningEvidence =>
             _hasSourceBaseline &&
             !_lastPowerPollMissing &&
@@ -12730,6 +12779,7 @@ namespace MultiQuest_Management
 
         private void NotifyPowerEvidenceChanged()
         {
+            OnPropertyChanged(nameof(ScreenGuide));
             OnPropertyChanged(nameof(ShowSourceWarning));
             OnPropertyChanged(nameof(ConnectionStatusText));
             OnPropertyChanged(nameof(HasIdleHint));
@@ -12853,7 +12903,7 @@ namespace MultiQuest_Management
                 }
 
                 if (ShowSourceWarning)
-                    return "신규 영상 미확인";
+                    return DeferIdleStall ? "절전 추정 · 착용 확인" : "신규 영상 미확인";
 
                 if (TryGetBatteryWarning(out string warning))
                 {
