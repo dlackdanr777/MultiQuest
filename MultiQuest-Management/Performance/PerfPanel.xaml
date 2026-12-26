@@ -69,10 +69,22 @@
     </Style>
    </DataGrid.RowStyle>
   </DataGrid>
-  <DockPanel Grid.Row="4" Margin="0,9">
-   <ComboBox x:Name="Metric" Width="164" SelectionChanged="SelectRows" Margin="0,0,10,0"/>
-   <TextBlock x:Name="Stats" Foreground="#B5CEE9" VerticalAlignment="Center" TextWrapping="Wrap"/>
-  </DockPanel>
+  <StackPanel Grid.Row="4" Margin="0,9">
+   <WrapPanel Margin="0,0,0,5">
+    <TextBlock Text="기록" VerticalAlignment="Center"/>
+    <ComboBox x:Name="BuildFilter" Width="196" SelectionChanged="SelectRows" Margin="4,0"/>
+    <TextBlock Text="앱·버전" VerticalAlignment="Center"/>
+    <ComboBox x:Name="VersionFilter" Width="196" SelectionChanged="SelectRows" Margin="4,0"/>
+    <TextBlock Text="씬" VerticalAlignment="Center"/>
+    <ComboBox x:Name="SceneFilter" Width="116" SelectionChanged="SelectRows" Margin="4,0"/>
+    <TextBlock Text="이벤트" VerticalAlignment="Center"/>
+    <ComboBox x:Name="EventFilter" Width="116" SelectionChanged="SelectRows" Margin="4,0"/>
+   </WrapPanel>
+   <DockPanel>
+    <ComboBox x:Name="Metric" Width="164" SelectionChanged="SelectRows" Margin="0,0,10,0"/>
+    <TextBlock x:Name="Stats" Foreground="#B5CEE9" VerticalAlignment="Center" TextWrapping="Wrap"/>
+   </DockPanel>
+  </StackPanel>
   <Canvas Grid.Row="5" x:Name="Plot" Background="#121F30" ClipToBounds="True"/>
   <StackPanel Grid.Row="6">
    <TextBlock x:Name="Detail" Foreground="#85E2D3" TextWrapping="Wrap" Margin="0,8"/>

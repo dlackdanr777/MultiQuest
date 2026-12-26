@@ -10,6 +10,7 @@ internal sealed class Meter
     internal string AutoId="";
     internal Reading? Last;
     internal ProbeStats? Extra;
+    internal FrameStats? LastXr;
     internal long Seen,ExtraAt,NextProbe,LastStamp=-1,LastUptime=-1;
     internal int Epoch;
     internal bool Busy,Lost;
@@ -88,7 +89,7 @@ internal sealed class PerfHub
         int slot=0;
         foreach(var m in Fleet.Values)
         {
-            FinishAuto(m);m.Epoch++;m.Extra=null;m.LastStamp=-1;
+            FinishAuto(m);m.Epoch++;m.Extra=null;m.LastXr=null;m.LastStamp=-1;
             m.NextProbe=Active.StartMs+slot++*550;
         }
         Notice="측정 중";
@@ -107,7 +108,7 @@ internal sealed class PerfHub
                 if(t.EndMs-list[^1].Ms>t.Interval*1500 || m.Lost)
                     list[^1]=list[^1] with {Gap="end_missing"};
             }
-            m.Extra=null;m.Epoch++;
+            m.Extra=null;m.LastXr=null;m.Epoch++;
         }
         Active=null;Latest=t;Notice=state+" · "+t.Tracks.Count+"대";Revision++;
         QueueSave(t);
@@ -155,7 +156,7 @@ internal sealed class PerfHub
     {
         if(string.IsNullOrEmpty(key) || !Fleet.TryGetValue(key,out var m) || m.Lost) return;
         FinishAuto(m);
-        m.Lost=true;m.Epoch++;m.Extra=null;m.Recent.Clear();Revision++;
+        m.Lost=true;m.Epoch++;m.Extra=null;m.LastXr=null;m.Recent.Clear();Revision++;
         if(Active?.Tracks.TryGetValue(key.ToUpperInvariant(),out var a)==true && a.Count>0)
             a[^1]=a[^1] with {Gap="disconnect"};
     }
@@ -188,7 +189,21 @@ internal sealed class PerfHub
             var value=await Task.Run(()=>probe.Read(exe,serial,pkg,uptime,token),token);
             if(ticket==m.Epoch && !token.IsCancellationRequested)
             {
-                if(value.Xr!=null && value.Xr.stamp==m.Extra?.Xr?.stamp) value=value with {Xr=null,Error="중복 XR 표본"};
+                var previousPacket=m.LastXr;
+                if(value.Xr is { } current && current.stamp==previousPacket?.stamp)
+                    value=value with {Xr=null,Error="중복 XR 표본"};
+                else if(value.Xr is { } next)
+                {
+                    if(previousPacket is {schema:3,seq:>0} && next.schema==3 &&
+                        previousPacket.seq is int previous)
+                    {
+                        int delta=next.seq.GetValueOrDefault(previous)-previous-1;
+                        if(delta>=0)next=next with {seqGap=delta};
+                        else value=value with {Error="XR seq 재시작"};
+                    }
+                    value=value with {Xr=next};
+                    m.LastXr=next;
+                }
                 m.Extra=value;m.ExtraAt=Environment.TickCount64;Revision++;
             }
         }
@@ -234,7 +249,7 @@ internal sealed class PerfHub
         bool change=m.Last?.App!=app || m.Last.AppStart!=since || m.Last.Active!=active ||
             m.Last.Mirror!=mirror || m.Serial!=serial || m.Lost;
         if(change || m.Last?.Version!=(version==""?null:version) || m.Last?.Generation!=s.StreamGeneration)
-        {m.Epoch++;m.Extra=null;m.Recent.Clear();}
+        {m.Epoch++;m.Extra=null;m.LastXr=null;m.Recent.Clear();}
         if(m.Label!=label || change)Revision++;
         m.Label=label;m.Seen=now;m.Serial=serial;m.Lost=false;
         if(Active?.Adb==true && active && serial.Length>0 && !m.Busy && now>=m.NextProbe)

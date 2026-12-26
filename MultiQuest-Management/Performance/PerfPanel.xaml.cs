@@ -45,13 +45,18 @@ public partial class PerfPanel : System.Windows.Controls.UserControl
             Cards.Children.Add(new Border{Background=new Media.SolidColorBrush(Media.Color.FromRgb(23,39,60)),
                 CornerRadius=new CornerRadius(9),Padding=new Thickness(12),Margin=new Thickness(3),Child=stack});
         }
-        string[] headers=["ID","상태","확인 필요","실행 앱","잔량","전원","배터리 °C","%p/h","잔여","CPU %","GPU %","Unity FPS","PSS MiB","열 상태","XR Hz","앱 버전","측정 시각"];
+        string[] headers=["ID","상태","확인 필요","실행 앱","잔량","전원","배터리 °C","%p/h","잔여","CPU %","GPU %","앱 루프 FPS","PSS MiB","열 상태","XR Hz","앱 버전","측정 시각"];
         string[] paths=["Id","State","Warning","App","Battery","Power","Temp","Rate","Remaining","Cpu","Gpu","Fps","Pss","Thermal","Hz","Version","Time"];
         for(int i=0;i<paths.Length;i++)
             Rows.Columns.Add(new DataGridTextColumn{Header=headers[i],Binding=new System.Windows.Data.Binding(paths[i]),MinWidth=62,MaxWidth=220});
         Rows.FrozenColumnCount=2;
-        Metric.ItemsSource=new[]{"배터리 잔량 %","배터리 온도 °C","앱 CPU %","GPU 사용률 %","Unity FPS","앱 PSS MiB","주기 초과 표본 수","CPU 프레임 ms","GPU 프레임 ms"};
+        Metric.ItemsSource=new[]{"배터리 잔량 %","배터리 온도 °C","앱 CPU %","GPU 사용률 %","앱 루프 FPS","앱 PSS MiB","주기 초과 표본 수","CPU 프레임 ms","GPU 프레임 ms",
+            "메인 스레드 ms","렌더 스레드 ms","GC 할당 B","배치 수","드로 콜","뷰포트 비율",
+            "루프 간격 P50 ms","루프 간격 P95 ms","루프 간격 P99 ms"};
         Metric.SelectedIndex=0;
+        BuildFilter.ItemsSource=new[]{"전체 기록"};BuildFilter.SelectedIndex=0;
+        foreach(var filter in new[]{VersionFilter,SceneFilter,EventFilter})
+        {filter.ItemsSource=new[]{"전체"};filter.SelectedIndex=0;}
         clock.Tick+=(_,_)=>Refresh();
         Plot.SizeChanged+=(_,_)=>Draw();
         IsVisibleChanged+=(_,_)=>{
@@ -88,6 +93,7 @@ public partial class PerfPanel : System.Windows.Controls.UserControl
         revision=h.Revision;
         last=session??new Trial("live",DateTimeOffset.Now,0,"일반","","","",null,false,30)
             {State="일반",Tracks=h.Fleet.Where(x=>x.Value.Recent.Count>0).ToDictionary(x=>x.Key,x=>x.Value.Recent)};
+        RefreshFilters();
         var keys=history==null?h.Fleet.Keys.AsEnumerable():history.Tracks.Keys.AsEnumerable();
         var view=new List<Line>();
         var rates=new List<double>();var left=new List<double>();var temps=new List<double>();var levels=new List<double>();
@@ -142,6 +148,24 @@ public partial class PerfPanel : System.Windows.Controls.UserControl
         Draw();
     }
     private void SelectRows(object sender,SelectionChangedEventArgs e){if(!updating)Draw();}
+    private static void SetFilter(System.Windows.Controls.ComboBox box,string all,IEnumerable<string> values,bool sort=true)
+    {
+        string? selected=box.SelectedItem as string;
+        var distinct=values.Where(x=>!string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.Ordinal);
+        var items=new[]{all}.Concat(sort?distinct.Order(StringComparer.Ordinal):distinct).ToArray();
+        box.ItemsSource=items;
+        box.SelectedIndex=selected!=null && Array.IndexOf(items,selected) is var index && index>=0?index:0;
+    }
+    private void RefreshFilters()
+    {
+        var trials=new List<(Trial Trial,bool Current)>{(last! ,true)};
+        if(baseline!=null)trials.Add((baseline,false));
+        var rows=trials.SelectMany(x=>x.Trial.Tracks.Values.SelectMany(y=>y)).ToArray();
+        SetFilter(BuildFilter,"전체 기록",trials.Select(x=>$"{(x.Current?"현재":"기준")} · {(string.IsNullOrWhiteSpace(x.Trial.Build)?"N/A":x.Trial.Build)}"),false);
+        SetFilter(VersionFilter,"전체",rows.Select(x=>$"{x.App} · {x.Version??"N/A"}"));
+        SetFilter(SceneFilter,"전체",rows.Select(x=>x.Probe?.Xr?.scene?.ToString()??"N/A"));
+        SetFilter(EventFilter,"전체",rows.Select(x=>x.Probe?.Xr?.marker??"N/A"));
+    }
     private void Draw()
     {
         if(last==null || !IsVisible || Plot.ActualWidth<90 || Metric.SelectedIndex<0)return;
@@ -149,42 +173,97 @@ public partial class PerfPanel : System.Windows.Controls.UserControl
         int metric=Metric.SelectedIndex;
         var chosen=Rows.SelectedItems.Cast<Line>().Where(x=>last.Tracks.ContainsKey(x.Key)).ToArray();
         if(chosen.Length==0)return;
-        var tracks=chosen.Select(x=>last.Tracks[x.Key]).ToArray();
         bool overlay=chosen.Length==1 && baseline!=null && baseline.Tracks.ContainsKey(chosen[0].Key);
-        if(overlay)
+        List<Reading> Filter(List<Reading> source)
         {
-            var reference=baseline!.Tracks[chosen[0].Key];
-            long shift=tracks[0][0].Ms-reference[0].Ms;
-            tracks=[tracks[0],reference.Select(r=>r with {Ms=r.Ms+shift}).ToList()];
+            IEnumerable<Reading> rows=source;
+            string version=VersionFilter.SelectedItem as string??"전체";
+            if(version!="전체")rows=rows.Where(x=>$"{x.App} · {x.Version??"N/A"}"==version);
+            string scene=SceneFilter.SelectedItem as string??"전체";
+            if(scene!="전체")rows=rows.Where(x=>(x.Probe?.Xr?.scene?.ToString()??"N/A")==scene);
+            string marker=EventFilter.SelectedItem as string??"전체";
+            if(marker!="전체")rows=rows.Where(x=>(x.Probe?.Xr?.marker??"N/A")==marker);
+            return rows.ToList();
         }
-        var all=tracks.SelectMany(x=>x).ToArray();
+
+        var series=new List<(string Label,Trial Trial,List<Reading> Rows,bool Current)>();
+        int buildChoice=BuildFilter.SelectedIndex<0?0:BuildFilter.SelectedIndex;
+        if(buildChoice!=2)
+            for(int i=0;i<chosen.Length;i++)
+                series.Add((chosen.Length==1?"현재":"현재 #"+(i+1),last,Filter(last.Tracks[chosen[i].Key]),true));
+        if(buildChoice!=1 && overlay)
+            series.Add(("기준",baseline!,Filter(baseline!.Tracks[chosen[0].Key]),false));
+        series.RemoveAll(x=>x.Rows.Count==0);
+        if(series.Count==0)
+        {
+            Stats.Text="N/A · 선택한 기록·버전·씬·이벤트에 표본이 없습니다.";
+            return;
+        }
+        var primary=series.FirstOrDefault(x=>x.Current);
+        if(primary.Rows==null)primary=series[0];
+        var comparison=series.FirstOrDefault(x=>!x.Current);
+        if(!primary.Current && comparison.Rows!=null && !ReferenceEquals(primary.Rows,comparison.Rows))
+        {
+            var temp=primary;primary=comparison;comparison=temp;
+        }
+        if(comparison.Rows!=null)
+        {
+            long shift=primary.Rows[0].Ms-comparison.Rows[0].Ms;
+            int index=series.FindIndex(x=>!x.Current);
+            var aligned=comparison.Rows.Select(r=>r with {Ms=r.Ms+shift}).ToList();
+            series[index]=(comparison.Label,comparison.Trial,aligned,comparison.Current);
+            comparison=series[index];
+        }
+        var all=series.SelectMany(x=>x.Rows).ToArray();
         if(all.Length==0)return;
         var vals=all.Select(x=>PerfMath.Metric(x,metric)).OfType<double>().ToArray();
-        var current=overlay?tracks[0].Select(x=>PerfMath.Metric(x,metric)).OfType<double>().ToArray():vals;
-        var one=tracks[0];var first=one[0];var end=one[^1];var rate=Analyze(one,last.Interval);
+        var current=primary.Rows.Select(x=>PerfMath.Metric(x,metric)).OfType<double>().ToArray();
+        var one=primary.Rows;var first=one[0];var end=one[^1];var rate=Analyze(one,primary.Trial.Interval);
         Detail.Text=$"{chosen[0].Id}  ·  {rate.Seconds/60:0.0}분  ·  {N(first.Battery)} → {N(end.Battery,"%")}  ·  연속 {Min(rate.Full)}  ·  "+
             $"온도 {N(first.Temp)} / 평균 {N(one.Average(s=>s.Temp))} / 최고 {N(one.Max(s=>s.Temp))} / 종료 {N(end.Temp)} °C  ·  "+
             $"미러링 {(end.Mirror?"켜짐":"꺼짐")}  ·  {end.Probe?.Error}  "+string.Join(", ",rate.Reasons);
+        if(end.Probe?.Xr is {schema:3} packet)
+            Detail.Text+=$"  ·  씬 {N(packet.scene)} / 이벤트 {packet.marker} / 표본 {N(packet.seq)}";
+        var windows=XrWindows(one);
+        if(windows.Length>0)
+        {
+            Detail.Text+=$"  ·  XR 관측 {windows.Length}구간 / {windows.Sum(x=>x.Probe!.Xr!.windowMs)/1000:0.0}초 / seq 공백 {windows.Sum(x=>x.Probe!.Xr!.seqGap??0)}";
+            int groups=windows.Select(r=>(r.App,r.Version,r.Probe!.Xr!.scene,r.Probe.Xr.marker,
+                r.Probe.Xr.hz,r.Probe.Xr.width,r.Probe.Xr.height,r.Probe.Xr.scale)).Distinct().Count();
+            if(groups>1)Detail.Text+="  ·  XR 혼합 구간이므로 필터 후 비교";
+        }
+        else if(RequiresXr(metric))Detail.Text+="  ·  XR 관측 N/A";
         if(saved.Length>0)Detail.Text+="\n"+saved;
-        if(baseline!=null)
+        if(overlay && baseline!=null && buildChoice==0 && series.Count>1)
         {
             var k=chosen[0].Key;
             if(!baseline.Tracks.TryGetValue(k,out var old))Detail.Text+="  |  동일 기기 없음";
             else
             {
                 var reasons=Differences(baseline,k,last,k);
-                Detail.Text+=$"\n{old[0].Version} {baseline.Build} → {first.Version} {last.Build}  ·  {N(Analyze(old,baseline.Interval).Rate)} → {N(rate.Rate)} %p/h  ·  "+
+                Detail.Text+=$"\n{old[0].Version} {baseline.Build} → {first.Version} {last.Build}  ·  {N(Analyze(comparison.Rows??old,baseline.Interval).Rate)} → {N(rate.Rate)} %p/h  ·  "+
                     (reasons.Length==0?"조건 일치":"직접 비교 주의  "+string.Join(", ",reasons));
+                if(RequiresXr(metric) && comparison.Rows!=null && series.Count>1)
+                {
+                    var xrReasons=XrDifferences(primary.Rows,comparison.Rows);
+                    Detail.Text+="  |  XR "+(xrReasons.Length==0?"조건 일치":"직접 비교 보류 · "+string.Join(", ",xrReasons));
+                }
             }
         }
-        if(current.Length==0){Stats.Text="N/A · 지원하지 않거나 유효한 표본이 없습니다.";return;}
+        else if(overlay && baseline!=null && buildChoice==0)
+            Detail.Text+="\n기준 기록에 선택한 버전·씬·이벤트 표본이 없어 직접 비교를 보류합니다.";
+        if(current.Length==0)
+        {Stats.Text="N/A · 지원하지 않거나 선택한 구간의 유효 표본이 없습니다.";return;}
+        if(RequiresXr(metric) && current.Length<2)
+        {Stats.Text="N/A · XR 비교에는 서로 다른 유효 관측 구간이 2개 이상 필요합니다.";return;}
         double min=vals.Min(),max=vals.Max(),span=Math.Max(1,max-min);
         long begin=all.Min(x=>x.Ms),duration=Math.Max(1,all.Max(x=>x.Ms)-begin);
         double w=Plot.ActualWidth-60,h=Plot.ActualHeight-52;
         if(h<=0)return;
         string stats=$"n={current.Length}   최소 {N(current.Min())}   평균 {N(current.Average())}   최대 {N(current.Max())}";
-        foreach(int p in new[]{50,95,99})stats+=$"   P{p} {N(ReuseKit.DischargeSeries.NearestRank(current,p))}";
-        Stats.Text=stats+"   ·   "+string.Join(" / ",chosen.Select(v=>v.Id));
+        if(metric>=15)stats+="  ·  관측 구간별 통계";
+        else foreach(int p in new[]{50,95,99})stats+=$"   P{p} {N(ReuseKit.DischargeSeries.NearestRank(current,p))}";
+        Stats.Text=stats+"   ·   "+string.Join(" / ",series.Select(v=>v.Label));
         void Label(string value,double x,double y,Brush color)
         {
             var label=new TextBlock{Text=value,Foreground=color,FontSize=11};Canvas.SetLeft(label,x);Canvas.SetTop(label,y);Plot.Children.Add(label);
@@ -196,13 +275,13 @@ public partial class PerfPanel : System.Windows.Controls.UserControl
             Label(N(min+span*(3-j)/3),3,y-6,Brushes.LightSteelBlue);
             Label($"{duration*j/180000d:0.#}m",36+(w-18)*j/3,h+28,Brushes.LightSteelBlue);
         }
-        for(int i=0;i<tracks.Length;i++)
+        for(int i=0;i<series.Count;i++)
         {
             Brush color=new Brush[]{Brushes.Turquoise,Brushes.Orange,Brushes.CornflowerBlue,Brushes.Plum,
                 Brushes.YellowGreen,Brushes.Salmon,Brushes.SkyBlue,Brushes.Khaki}[i%8];
-            Label(overlay?(i==0?"현재":"기준"):"#"+(i+1),46+i*38,0,color);
+            Label(series[i].Label,46+i*58,0,color);
             Polyline? curve=null;long previous=-1;
-            foreach(var s in tracks[i])
+            foreach(var s in series[i].Rows)
             {
                 var value=PerfMath.Metric(s,metric);
                 if(!value.HasValue || s.Gap!=null){curve=null;continue;}

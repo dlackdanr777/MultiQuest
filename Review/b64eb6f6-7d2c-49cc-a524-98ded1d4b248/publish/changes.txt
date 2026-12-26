@@ -1,0 +1,14 @@
+startHead=b0b45b9f5881e1454b63d57199790c23bd36e15b
+agentStartHead=43c164d7796374f8739d10970efc814192bc76f5
+endHead=b0b45b9f5881e1454b63d57199790c23bd36e15b
+branch=HTTP_Test
+commit=false
+push=false
+staged=false
+patchSha256=f1a5a4b85adfcac466e55e4c558e8313f4e8cb6ef863cdd3f5c33a67c31dab22
+modifiedTracked=8
+newPatchFiles=7
+trackedInsertions=257
+trackedDeletions=60
+newFilesTotal=7
+reviewedSurfaces=11 supplied files plus compatibility and WPF compile repair

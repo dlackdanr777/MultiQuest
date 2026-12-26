@@ -68,6 +68,9 @@ foreach(int n in new[]{1,4,8,16})
     finally {if(File.Exists(file))File.Delete(file);}
 }
 var rows=Enumerable.Range(0,121).Select(Sample).ToList();
+var plain=Session();
+plain.Tracks["PLAIN"]=rows.Select(x=>x with{Probe=null}).ToList();
+Check(PerfMath.Differences(plain,"PLAIN",plain,"PLAIN").Length==0,"battery without XR");
 foreach(var s in new[]{Sample(4) with{Battery=100},Sample(4) with{Battery=null},
     Sample(4) with{Discharge=null},Sample(4) with{Discharge=false},Sample(4) with{Active=false},
     Sample(4) with{Gap="disconnect"},Sample(4) with{Mirror=false},Sample(4) with{App="other"},

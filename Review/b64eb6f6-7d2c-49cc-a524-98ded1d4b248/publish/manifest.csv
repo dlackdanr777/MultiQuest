@@ -1,0 +1,6 @@
+evidenceId,path,kind,platform,environment,sourceVersion,featureId,testId,runId,capturedUtc,relativeTimeMs,width,height,fps,bytes,sha256,status,notes
+E01,Review/b64eb6f6-7d2c-49cc-a524-98ded1d4b248/publish/Review.md,markdown,WPF,Windows,b0b45b9f,MQ-PERF-03,,,2026-12-26T11:59:54.3078381Z,,,,,3444,fb933689e14f7ee092f60540de7b2ba2d3f3a4bd46431331373f08f13386c4a5,VERIFIED,final
+E02,Review/b64eb6f6-7d2c-49cc-a524-98ded1d4b248/publish/tests.csv,csv,WPF,Windows,b0b45b9f,MQ-PERF-03,multiple,,2026-12-26T11:59:54.3078381Z,,,,,1712,76bb6da70c189e18c9ebc5755f261a1a752d79dbe5f74fcf99cbe445842ec1d5,VERIFIED,final
+E03,Review/b64eb6f6-7d2c-49cc-a524-98ded1d4b248/publish/changes.txt,text,WPF,Windows,b0b45b9f,MQ-PERF-03,,,2026-12-26T11:59:54.3078381Z,,,,,470,2f166822d3f479440bd6eca8251d3a5acff054283ceab5d4a4e987480053c049,VERIFIED,final
+E04,Review/b64eb6f6-7d2c-49cc-a524-98ded1d4b248/publish/metrics.csv,csv,WPF,Windows,b0b45b9f,MQ-PERF-03,,,2026-12-26T11:59:54.3078381Z,,,,,1626,09259faad7f2243cf21db48daf12bfb6b88c7875b9660a8a23e4998a2609af7d,VERIFIED,final
+E05,Review/b64eb6f6-7d2c-49cc-a524-98ded1d4b248/publish/timeline.csv,csv,WPF,Windows,b0b45b9f,MQ-PERF-03,perf02n.longrun,frozen-b64eb6f6,2026-12-26T11:59:54.3078381Z,,,,,5996,4b8f5f84e9417568e95bb20e5c44ce6112457350da39342d51042bfd6a724965,VERIFIED,final

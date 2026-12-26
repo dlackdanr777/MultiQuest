@@ -7,7 +7,8 @@ namespace MultiQuest_Management;
 
 internal static class PerfReport
 {
-    internal static readonly string[] Metrics=["Battery_pct","Battery_C","CPU_pct","GPU_pct","Unity_fps","PSS_MiB","OverPeriod_count","CpuFrame_ms","GpuFrame_ms"];
+    internal static readonly string[] Metrics=["Battery_pct","Battery_C","CPU_pct","GPU_pct","Unity_fps","PSS_MiB","OverPeriod_count","CpuFrame_ms","GpuFrame_ms",
+        "Main_ms","Render_ms","GC_bytes","Batches","DrawCalls","ViewportScale","Loop_p50_ms","Loop_p95_ms","Loop_p99_ms"];
     private static object Summary(Trial t,string key,string alias)
     {
         var l=t.Tracks[key];
@@ -53,13 +54,42 @@ internal static class PerfReport
             Json(dir+"conditions.json",new {trial.Start,trial.Minutes,trial.Build,trial.Route,trial.Render,
                 trial.Brightness,trial.ApkBytes,trial.Adb,trial.Interval,trial.State,
                 rollup=Rollup(trial),
-                notes="Rate %p/h; Remaining and Full minutes. CPU from cpuinfo, PSS MiB. XR sampled windows, not compositor frames."});
+                notes="Rate %p/h; Remaining and Full minutes. CPU from cpuinfo, PSS MiB. XR sampled windows, not compositor frames. Loop quantiles refer to sampled windows only. Counters are snapshots; seq gaps describe collected windows, not missed frames."});
+            // A repeated ADB sample is one observation. Unknown or interrupted data is not attributed.
+            var groups=trial.Tracks.SelectMany(pair=>{
+                var candidates=pair.Value.Where(r=>r.Active && r.Gap==null &&
+                    r.Probe?.Xr is {schema:3,seq:>0,windowMs:>0,frames:>0}).ToArray();
+                var unique=XrWindows(pair.Value);
+                static (string App,string? Version,long? Start,bool Mirror,string Stream,long? Generation,
+                    int? Scene,string? Marker,double? Hz,int? Width,int? Height,double? Scale) GroupKey(Reading r)
+                {
+                    var f=r.Probe!.Xr!;
+                    return (r.App,r.Version,r.AppStart,r.Mirror,r.Stream,r.Generation,
+                        f.scene,f.marker,f.hz,f.width,f.height,f.scale);
+                }
+                return unique.GroupBy(GroupKey)
+                .Select(g=>new {
+                    device=keys[pair.Key], g.Key.App,g.Key.Version,g.Key.Mirror,g.Key.Stream,
+                    scene=g.Key.Scene,marker=g.Key.Marker,hz=g.Key.Hz,width=g.Key.Width,height=g.Key.Height,scale=g.Key.Scale,
+                    firstUtc=g.Min(r=>r.Utc),lastUtc=g.Max(r=>r.Utc), windows=g.Count(),
+                    duplicates=candidates.Count(r=>GroupKey(r)==g.Key)-g.Count(),
+                    sequenceGaps=g.Sum(r=>r.Probe!.Xr!.seqGap??0),
+                    firstSequence=g.Min(r=>r.Probe!.Xr!.seq),lastSequence=g.Max(r=>r.Probe!.Xr!.seq),
+                    observedSeconds=g.Sum(r=>r.Probe!.Xr!.windowMs)/1000d,
+                    sampledMs=g.Sum(r=>r.Probe!.Xr!.windowMs),
+                    observedFrames=g.Sum(r=>(long?)r.Probe!.Xr!.frames),
+                    meanLoopFps=1000d*g.Sum(r=>(long?)r.Probe!.Xr!.frames)/g.Sum(r=>r.Probe!.Xr!.windowMs),
+                    worstWindowP95Ms=g.Max(r=>r.Probe!.Xr!.p95Ms),
+                    peakPssMiB=g.Max(r=>r.Probe!.Pss),comparable=g.Count()>=2
+                });
+            }).ToArray();
+            Json(dir+"xr-windows.json",groups);
             Json(dir+"summary.json",trial.Tracks.Keys.Select(k=>Summary(trial,k,keys[k])).ToArray());
             foreach(var (k,list) in trial.Tracks)
                 Json(dir+keys[k]+".json",list);
 
             using var csv=new StreamWriter(zip.CreateEntry(dir+"samples.csv").Open(),new UTF8Encoding(true));
-            csv.WriteLine("Device,UTC,App,Version,Power,Active,Mirror,Thermal,Gap,ProbeError,"+string.Join(",",Metrics)+",Hz,Period_ms,Scene,Frames");
+            csv.WriteLine("Device,UTC,App,Version,Power,Active,Mirror,Thermal,Gap,ProbeError,"+string.Join(",",Metrics.Take(9))+",Hz,Period_ms,Scene,Frames,"+string.Join(",",Metrics.Skip(9))+",EventCode,XRSeq,Window_ms,XRStamp_ms");
             foreach(var (k,list) in trial.Tracks)
             {
                 foreach(var s in list)
@@ -67,7 +97,11 @@ internal static class PerfReport
                     var f=s.Probe?.Xr;
                     csv.WriteLine(string.Join(",",new[]{keys[k],s.Utc.UtcDateTime.ToString("O"),Csv(s.App),Csv(s.Version??""),
                         Csv(s.Power),s.Active.ToString(),s.Mirror.ToString(),N(s.Thermal),Csv(s.Gap??""),Csv(s.Probe?.Error??"")}
-                        .Concat(Metrics.Select((_,i)=>N(Metric(s,i)))).Concat(new[]{N(f?.hz),N(1000d/f?.hz),N(f?.scene),N(f?.frames)})));
+                        .Concat(Metrics.Take(9).Select((_,i)=>N(Metric(s,i))))
+                        .Concat(new[]{N(f?.hz),N(1000d/f?.hz),N(f?.scene),N(f?.frames)})
+                        .Concat(Metrics.Skip(9).Select((_,i)=>N(Metric(s,i+9))))
+                        .Concat(new[]{Csv(f?.marker??""),N(f?.seq),N(f?.windowMs),
+                            f==null?"N/A":f.stamp.ToString(System.Globalization.CultureInfo.InvariantCulture)})));
                 }
             }
         }
@@ -78,8 +112,11 @@ internal static class PerfReport
             Json("comparison.json",keys.Keys.Select(k=>{
                 bool match=now.Tracks.ContainsKey(k)&&before.Tracks.ContainsKey(k);
                 var warnings=match?Differences(before,k,now,k):new[]{"동일 기기 없음"};
-                return new {device=keys[k],warnings,baseline=before.Tracks.ContainsKey(k)?Summary(before,k,keys[k]):null,
+                var xrWarnings=match?XrDifferences(before.Tracks[k],now.Tracks[k]):new[]{"동일 기기 없음"};
+                return new {device=keys[k],baselineBuild=before.Build,currentBuild=now.Build,warnings,
+                    baseline=before.Tracks.ContainsKey(k)?Summary(before,k,keys[k]):null,
                     current=now.Tracks.ContainsKey(k)?Summary(now,k,keys[k]):null,
+                    xrWarnings,xrComparable=xrWarnings.Length==0,
                     apkDeltaBytes=now.ApkBytes-before.ApkBytes,deltaPph=warnings.Length==0?
                     Analyze(now.Tracks[k],now.Interval).Rate-Analyze(before.Tracks[k],before.Interval).Rate:null};
             }).ToArray());
@@ -95,6 +132,11 @@ internal static class PerfReport
         {
             if(archive.GetEntry(dir+"conditions.json")==null || archive.GetEntry(dir+"summary.json")==null ||
                 archive.GetEntry(dir+"samples.csv")==null) throw new InvalidDataException("Missing ZIP files.");
+            using(var groups=archive.GetEntry(dir+"xr-windows.json")?.Open()
+                ?? throw new InvalidDataException("Missing XR windows"))
+            using(var json=JsonDocument.Parse(groups))
+                if(json.RootElement.ValueKind!=JsonValueKind.Array)
+                    throw new InvalidDataException("Bad XR windows");
             int aliases=0;
             foreach(var entry in archive.Entries.Where(x=>x.FullName.StartsWith(dir+"D",StringComparison.Ordinal) &&
                          x.FullName.EndsWith(".json",StringComparison.Ordinal)))

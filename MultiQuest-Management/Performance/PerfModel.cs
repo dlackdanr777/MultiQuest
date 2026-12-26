@@ -6,7 +6,9 @@ namespace MultiQuest_Management;
 internal record FrameStats(double? hz=null,double? fps=null,double? cpuMs=null,double? gpuMs=null,
     double? mainMs=null,double? renderMs=null,double? gcBytes=null,double? batches=null,
     double? draws=null,double? gpuPct=null,double? scale=null,int? width=null,int? height=null,
-    int? slow=null,int? frames=null,int? scene=null,string? marker=null,long stamp=0);
+    int? slow=null,int? frames=null,int? scene=null,string? marker=null,long stamp=0,
+    int schema=0,int? seq=null,double? windowMs=null,double? p50Ms=null,double? p95Ms=null,double? p99Ms=null,
+    int? seqGap=null);
 internal record ProbeStats(double? Cpu=null,double? Pss=null,FrameStats? Xr=null,string? Error=null);
 internal record Reading(long Ms,DateTimeOffset Utc,string App,string? Version,int? Battery,double? Temp,
     bool? Discharge,string Power,int? Thermal,bool Mirror,bool Active,ProbeStats? Probe,string? Gap,
@@ -84,18 +86,49 @@ internal static class PerfMath
         Same("계측",a.Adb,b.Adb);Same("주기",a.Interval,b.Interval);
         Same("측정 시간",Math.Round(ax.Seconds),Math.Round(by.Seconds));
         if (x[0].Version==null || y[0].Version==null) r.Add("버전 미확인");
-        string? Config(List<Reading> track)
-        {
-            var set=track.Select(s=>s.Probe?.Xr).Where(f=>f?.hz>0 && f.width>0 && f.height>0)
-                .Select(f=>$"{f!.hz}/{f.width}x{f.height}/{f.scale}").Distinct().ToArray();
-            return set.Length==1?set[0]:null;
-        }
-        Same("XR 주사율·해상도",Config(x),Config(y));
         return r.ToArray();
+    }
+    internal static bool RequiresXr(int i)=>i is 3 or 4 or 6 or 7 or 8 or 9 or 10 or 11 or 12 or 13 or 14 or 15 or 16 or 17;
+    internal static Reading[] XrWindows(IReadOnlyList<Reading> list)=>list
+        .Where(r=>r.Active && r.Gap==null && r.Probe?.Xr is {schema:3,seq:>0,windowMs:>0,frames:>0})
+        .DistinctBy(r=>(r.App,r.Version,r.AppStart,r.Probe!.Xr!.stamp,r.Probe.Xr.seq))
+        .ToArray();
+    internal static string[] XrDifferences(IReadOnlyList<Reading> left,IReadOnlyList<Reading> right)
+    {
+        var x=XrWindows(left);
+        var y=XrWindows(right);
+        var warnings=new List<string>();
+        if(x.Length==0 || y.Length==0)
+        {
+            warnings.Add("XR 계측 없음");
+            return warnings.ToArray();
+        }
+        if(x.Length<2 || y.Length<2)warnings.Add("XR 표본 부족");
+        static (string App,int? Scene,string? Marker,double? Hz,int? Width,int? Height,double? Scale) Signature(Reading r)
+        {
+            var f=r.Probe!.Xr!;
+            return (r.App,f.scene,f.marker,f.hz,f.width,f.height,f.scale);
+        }
+        var xs=x.Select(Signature).Distinct().ToArray();
+        var ys=y.Select(Signature).Distinct().ToArray();
+        if(xs.Length!=1)warnings.Add("현재 XR 구간 혼합");
+        if(ys.Length!=1)warnings.Add("기준 XR 구간 혼합");
+        if(xs.Length==1 && ys.Length==1 && xs[0]!=ys[0])warnings.Add("XR 앱·씬·이벤트·설정 불일치");
+        if(x.Any(r=>r.Probe!.Xr!.scene==null) || y.Any(r=>r.Probe!.Xr!.scene==null))
+            warnings.Add("XR 씬 태그 없음");
+        if(x.Any(r=>string.IsNullOrWhiteSpace(r.Probe!.Xr!.marker)) ||
+            y.Any(r=>string.IsNullOrWhiteSpace(r.Probe!.Xr!.marker)))
+            warnings.Add("XR 이벤트 태그 없음");
+        int gaps=x.Concat(y).Sum(r=>r.Probe!.Xr!.seqGap??0);
+        if(gaps>0)warnings.Add($"XR seq 공백 {gaps}");
+        return warnings.Distinct().ToArray();
     }
     internal static double? Metric(Reading s,int i)=>i switch {
         0=>s.Battery,1=>s.Temp,2=>s.Probe?.Cpu,3=>s.Probe?.Xr?.gpuPct,4=>s.Probe?.Xr?.fps,
-        5=>s.Probe?.Pss,6=>s.Probe?.Xr?.slow,7=>s.Probe?.Xr?.cpuMs,8=>s.Probe?.Xr?.gpuMs,_=>null};
+        5=>s.Probe?.Pss,6=>s.Probe?.Xr?.slow,7=>s.Probe?.Xr?.cpuMs,8=>s.Probe?.Xr?.gpuMs,
+        9=>s.Probe?.Xr?.mainMs,10=>s.Probe?.Xr?.renderMs,11=>s.Probe?.Xr?.gcBytes,
+        12=>s.Probe?.Xr?.batches,13=>s.Probe?.Xr?.draws,14=>s.Probe?.Xr?.scale,
+        15=>s.Probe?.Xr?.p50Ms,16=>s.Probe?.Xr?.p95Ms,17=>s.Probe?.Xr?.p99Ms,_=>null};
     internal static object? Stats(IEnumerable<double?> input)
     {
         var v=input.OfType<double>().Where(double.IsFinite).ToArray();

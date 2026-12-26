@@ -19,6 +19,37 @@ internal sealed class PerfProbe
         var m=Regex.Match(text,@"(?m)^\s*(\d+(?:\.\d+)?)%\s+"+Regex.Escape(pid+"/"+pkg)+@":");
         return double.TryParse(m.Groups[1].Value,NumberStyles.Float,CultureInfo.InvariantCulture,out double n)?n:null;
     }
+    internal static FrameStats? ParseWindow(string log,long uptime)
+    {
+        foreach(var line in log.Split('\n').Reverse().Take(12))
+        {
+            if(line.Length>2048 || !line.StartsWith("{",StringComparison.Ordinal))continue;
+            try
+            {
+                var f=JsonSerializer.Deserialize<FrameStats>(line);
+                if(f==null || f.stamp<=0 || uptime-f.stamp is < -9000 or >15000 ||
+                    f.schema is not (0 or 3))continue;
+                if(f.schema==3 && !(f.seq is >0 && f.frames is >0 and <=512 &&
+                    f.windowMs is >=1999 and <=3001 && f.p50Ms is >0 &&
+                    f.p50Ms<=f.p95Ms && f.p95Ms<=f.p99Ms && f.p99Ms<=1000 &&
+                    f.fps is >0 && Math.Abs(f.fps.Value*f.windowMs.Value/1000-f.frames.Value)<0.02 &&
+                    (f.hz is >0 and <=1000 ? f.slow>=0 && f.slow<=f.frames : f.slow==-1)))continue;
+                static double? Valid(double? x)=>x>=0 && double.IsFinite(x.Value)?x:null;
+                return f with {hz=f.hz is >=1 and <=1000?f.hz:null,fps=Valid(f.fps),
+                    cpuMs=Valid(f.cpuMs),gpuMs=Valid(f.gpuMs),mainMs=Valid(f.mainMs),
+                    renderMs=Valid(f.renderMs),gcBytes=Valid(f.gcBytes),batches=Valid(f.batches),
+                    draws=Valid(f.draws),gpuPct=f.gpuPct is >=0 and <=100?f.gpuPct:null,
+                    scale=Valid(f.scale),slow=f.slow>=0?f.slow:null,scene=f.scene>=0?f.scene:null,
+                    width=f.width>0?f.width:null,height=f.height>0?f.height:null,
+                    marker=int.TryParse(f.marker,out var code)?code.ToString():null,
+                    seq=f.schema==3?f.seq:null,windowMs=f.schema==3?f.windowMs:null,
+                    p50Ms=f.schema==3?f.p50Ms:null,p95Ms=f.schema==3?f.p95Ms:null,
+                    p99Ms=f.schema==3?f.p99Ms:null,seqGap=null};
+            }
+            catch(JsonException){}
+        }
+        return null;
+    }
     internal async Task<ProbeStats> Read(string adb,string serial,string pkg,long uptime,CancellationToken cancel)
     {
         if (!Regex.IsMatch(serial,@"\A[A-Za-z0-9_-]{5,64}\z") ||
@@ -62,25 +93,7 @@ internal sealed class PerfProbe
             var cpu=Cpu(await Shell("dumpsys","cpuinfo"),pid,pkg);
             var pss=mem.Contains("["+pkg+"]",StringComparison.Ordinal)?Pss(mem):null;
             var log=await Shell("logcat","-d","--pid="+pid,"-t","150","-v","raw","-s","XRPerfProbe:I");
-            FrameStats? xr=null;
-            foreach(var line in log.Split('\n').Reverse().Take(12))
-            {
-                if (!line.StartsWith("{",StringComparison.Ordinal) || line.Length>2048) continue;
-                try {
-                    var f=JsonSerializer.Deserialize<FrameStats>(line);
-                    if(f!=null && uptime-f.stamp is >=-9000 and <=15000)
-                    {
-                        static double? Valid(double? x)=>x>=0?x:null;
-                        xr=f with {hz=f.hz is >=1 and <=1000?f.hz:null,fps=Valid(f.fps),cpuMs=Valid(f.cpuMs),
-                            gpuMs=Valid(f.gpuMs),mainMs=Valid(f.mainMs),renderMs=Valid(f.renderMs),gcBytes=Valid(f.gcBytes),
-                            batches=Valid(f.batches),draws=Valid(f.draws),gpuPct=f.gpuPct is >=0 and <=100?f.gpuPct:null,
-                            scale=Valid(f.scale),slow=f.slow>=0?f.slow:null,
-                            width=f.width>0?f.width:null,height=f.height>0?f.height:null,
-                            marker=int.TryParse(f.marker,out var eventCode)?eventCode.ToString():null};
-                        break;
-                    }
-                } catch(JsonException){}
-            }
+            var xr=ParseWindow(log,uptime);
             if ((await Shell("pidof",pkg)).Trim()!=pid) return new(Error:"PID 변경");
             return new(cpu,pss,xr, cpu==null || pss==null || xr==null?"일부 미지원":null);
         }

@@ -1,0 +1,19 @@
+evidenceId,metric,value,unit,environment,status,notes
+M01,XR03 checks,18,count,Windows .NET 8,PASS,base 13 plus 5 compatibility/coverage checks
+M02,PerfChecks,59,count,Windows .NET 8,PASS,
+M03,Manager errors,0,count,Debug isolated output,PASS,existing warnings remain
+M04,Manager warnings,696,count,Debug isolated output,KNOWN,"pre-existing nullable warnings"
+M05,XR metric mappings,18,count,Manager/XR03,PASS,indices 0-17
+M06,Legacy CSV prefix,23,count,XR03 ZIP regression,PASS,first 23 columns unchanged
+M07,CSV columns,36,count,XR03 ZIP regression,PASS,9 new metrics and 4 identifiers appended
+M08,Performance classes scanned LINQ lines,59,count,5 hot/coupled C# files,INFO,no measured bottleneck; graph recreation unchanged
+M09,Performance classes scanned async/IO lines,33,count,5 hot/coupled C# files,INFO,
+M10,Frozen active time,43200,seconds,new 02N folder,PASS,verdict elapsed 43200.047 seconds
+M11,Frozen checks,168,count,new 02N folder,PASS,168 ok / 0 errors
+M12,Frozen gap-error-missing-resume,0,count,new 02N folder,PASS,
+M15,Frozen readings,46080,count,new 02N samples.db,PASS,2880 ticks / 16 devices
+M16,Frozen ledger windows,2688,count,new 02N samples.db,PASS,168 ticks / 16 devices
+M17,Frozen build generation,1,count,new 02N run,PASS,9a001403 built once and used 168/168
+M18,Frozen DLL SHA256,a7484768a15a7994b182f0ff63e697c04f8affd28f0723333e05dfba07c8f8b6,hash,new 02N lock/build,PASS,lock and final binary match
+M13,WPF devices observed,2,count,actual Windows app UI,PASS,no physical Quest inference
+M14,WPF filter controls,4,count,actual Windows app UI,PASS,record/version/scene/event

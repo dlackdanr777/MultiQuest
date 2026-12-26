@@ -1,0 +1,12 @@
+evidenceId,testId,runId,platform,target,expected,actual,result,durationMs,causeStatus,cause,fix
+T01,perf03.patch,f1a5a4b-check,Static,Manager b0b45b9f,"patch SHA; forward check; reverse check","SHA match; forward clean; applied reverse clean",PASS,,,,
+T02,perf02n.control,frozen-3-control,Python,Locked02 control,3 accelerated controls,3/3 PASS,PASS,15100,,,
+T03,perf02n.longrun,frozen-b64eb6f6,WPF,16 synthetic devices / new frozen folder,43200s 2880 ticks 46080 rows 168 checks 2688 windows,"43200.047s; 2880 ticks; 46080 rows; 168/168; 2688 windows; integrity ok",PASS,43200047,Confirmed,,
+T04,xr03.check,xr03-initial,DotNetConsole,XR03 Release,18 checks,13 PASS before added tests,PARTIAL,,Confirmed,"Test expectation classified mixed as mismatch","기대값 수정 후 18/18 재검증"
+T05,manager.debug,manager-initial,WPF,Manager Debug,0 errors,20 compile errors,FAIL,,Confirmed,"Code: PerfCheckpoints.cs lacked System.IO",using System.IO 추가
+T06,xr03.check,xr03-final,DotNetConsole,XR03 Release,18 checks,18/18 PASS,PASS,,,,
+T07,perf03.compat,perfchecks-final,DotNetConsole,PerfChecks Release,compatibility suite,59/59 PASS,PASS,,,,
+T08,manager.debug,manager-final,WPF,Manager Debug,0 errors,0 errors / 696 warnings,PASS,,,,
+T09,wpf.actual,wpf-ui-b64eb6f6,WPF,Windows Manager debug,performance screen entry and controls,actual entry; 2 devices; 18 metrics; four filters observed,PASS,,,,
+T10,unity.qa,,UnityXR,Unity 2022.3 Android QA compile,ON and OFF compile,NOT_RUN,NOT_RUN,,Unknown,"Environment: Unity 2022.3.11f1 and QA copy absent",
+T11,quest.qa,,UnityXR,approved Quest QA device,1-device event/CSV comparison,NOT_RUN,NOT_RUN,,Unknown,"Environment: approved QA runtime unavailable",
