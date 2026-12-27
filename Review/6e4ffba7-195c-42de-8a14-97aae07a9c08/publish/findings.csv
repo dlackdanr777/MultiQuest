@@ -1,0 +1,5 @@
+id,severity,area,finding,action,status,evidence
+MQ436A-F01,info,Git state,"HEAD and origin advanced externally to d3ec3bf during the task.","Did not run commit/stage/push or revert external work. Verified the commit has the exact 16-path patch.","OBSERVED_EXTERNAL_CHANGE","reflog 21:34:08 and reverse patch check 0"
+MQ436A-F02,info,UIA,"Windows firewall permission prompt captured focus during the DeviceWindow run.","Did not allow or change firewall. CUA cancel attempt was rejected after focus changed; later UI actions were not forced.","BLOCKED","Main/Device AX trees and CUA screenshot captured before block"
+MQ436A-F03,info,Profiles,820x500 is not a supported LocalVideoProfile value.,"Did not create a non-product resolution solely for the test. 1280x720 and 800x448 were executed.","NOT_RUN","No unrelated profile parser expansion"
+MQ436A-F04,info,Tooling,Node is unavailable on PATH.,"Did not install or alter system policy. Check436 10 decisions remain NOT_RUN.","NOT_RUN","Node command not found"

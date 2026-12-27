@@ -1,0 +1,58 @@
+{
+  "correlationId": "6e4ffba7-195c-42de-8a14-97aae07a9c08",
+  "featureRunId": "fa1f7d70-780e-4b06-a29a-b17f54db9889",
+  "patch": "After436.patch",
+  "selectedPreimageHead": "57b32f8f5d84dabfc399f7c85e411517ebc5f288",
+  "postimageCommitObserved": "d3ec3bfe0aa6a37b6bd4692f842475e659f64e7c",
+  "agentHead": "df2204054778271ace3eb98f6fd8e03e43378ba2",
+  "removedReferences": {
+    "ProfileToggle": 0,
+    "TxtProfileName": 0,
+    "TxtAutoMode": 0,
+    "TxtProfileHint": 0,
+    "BtnProfile": 0
+  },
+  "lifetime": {
+    "one": "1 created / 0 disposed",
+    "thirteen": "13 created / 0 disposed",
+    "sixteen": "16 created / 0 disposed",
+    "detail1280": "1 created / 0 disposed",
+    "sleepPlayDelta": 0,
+    "sleepCaptureDelta": 0
+  },
+  "builds": {
+    "managerDebug": "PASS",
+    "managerRelease": "PASS",
+    "errors": 0
+  },
+  "tests": {
+    "identity": "114/114",
+    "picture": "32/32",
+    "wall": "535/535",
+    "integration": "17/17",
+    "loopback1": "PASS",
+    "loopback13": "PASS",
+    "loopback16": "PASS",
+    "loopback1280": "PASS",
+    "sleepGuard13": "PASS"
+  },
+  "uia": {
+    "previewCompared": true,
+    "mainWindowObserved": true,
+    "deviceWindowObserved": true,
+    "contentToggle": "PASS",
+    "searchSupportRegistration": "PASS",
+    "fullViewOpen": "PASS",
+    "f11EscAndCommandFlows": "NOT_RUN",
+    "reason": "Windows firewall permission popup retained focus; no permission or firewall change was made."
+  },
+  "notRun": [
+    "Node Check436 10 decisions",
+    "820x500 unsupported profile",
+    "DPI 125/150 global setting",
+    "Quest/ADB/APK install",
+    "F11/Esc and 10 window cycles",
+    "individual start/stop cancellation completion",
+    "physical 28-second/long soak"
+  ]
+}

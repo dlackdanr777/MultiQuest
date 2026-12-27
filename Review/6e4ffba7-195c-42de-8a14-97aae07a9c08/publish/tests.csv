@@ -1,0 +1,16 @@
+id,target,suite,result,passed,total,evidence,notes
+T01,Manager,Debug/Release build,PASS,2,2,isolated MQ436A artifacts,0 errors 642 existing warnings
+T02,Manager,IdentityTests,PASS,114,114,isolated console,5 auto-profile and 8 output assertions included
+T03,Manager,PictureChecks,PASS,32,32,isolated console,dark and source-evidence regressions
+T04,Manager,WallChecks,PASS,535,535,isolated console,TARGET 21 SCOPE 10 WALL 504
+T05,Manager,Integration,PASS,17,17,TestResults/20261227-123800/integration,contract and 16-device mock checks
+T06,UIA,MainWindow controls,PASS,5,5,CUA AX + screenshot,content toggle search support registration
+T07,UIA,DeviceWindow 1 device,PARTIAL,4,,CUA AX + screenshot,open/full-view/video/header observed; F11 and command flows blocked
+T08,WPF,UI loopback 1 device 120s,PASS,1,1,local-video ui-1,player/media 1->1 and real decode
+T09,WPF,Loopback 13 devices 30s,PASS,1,1,local-video video-13,13/13 decoded
+T10,WPF,Loopback 16 devices 30s,PASS,1,1,local-video video-16,16/16 decoded
+T11,WPF,Loopback 1280x720 30s,PASS,1,1,local-video video-1280,real decode
+T12,WPF,SleepGuard 13 devices 60s,PASS,1,1,local-video sleep13,PLAY/CAPTURE increments 0
+T13,Node,Check436.cjs,NOT_RUN,0,10,N/A,node unavailable
+T14,UI/DPI,820x500 and 125/150%,NOT_RUN,0,0,N/A,unsupported profile or global setting not changed
+T15,Hardware,Quest/ADB/install/physical UI,NOT_RUN,0,0,N/A,prohibited non-interference scope

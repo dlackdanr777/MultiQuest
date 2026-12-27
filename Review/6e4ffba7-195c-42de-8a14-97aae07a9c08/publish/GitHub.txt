@@ -1,0 +1,7 @@
+[Fix] 교실 UI와 자동 수신 정책 통합
+
+- 수신 프로파일 토글을 제거하고 15초 표본 기반 자동 선택을 다음 자연 재생 시작에만 적용했습니다.
+- DeviceWindow를 단일 기기 중심 구조로 정리하고 발표/F11 가드, 기존 HWND, 도움·정보·ID 이력·개별 실행을 유지했습니다.
+- Manager Debug/Release, Identity 114건, Picture 32건, Wall 535건, Integration 17건을 통과했습니다.
+- 1/13/16대 loopback, 1280x720 및 13대 SleepGuard를 통과했고 PLAY/CAPTURE 증가 0을 확인했습니다.
+- OS 방화벽 팝업으로 F11/Esc·10회 왕복과 일부 명령 흐름은 미실행입니다.
