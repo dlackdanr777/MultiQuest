@@ -25,6 +25,8 @@ public partial class MainWindow
         Environment.GetCommandLineArgs(),value=>value=="--mq-test-shared-mirror");
     private static readonly bool ParkedJoinRequested = Array.Exists(
         Environment.GetCommandLineArgs(),value=>value=="--mq-test-parked-join");
+    private static readonly bool LiveSyncRequested = Array.Exists(
+        Environment.GetCommandLineArgs(),value=>value=="--mq-test-live-sync");
 
     // Existing local-rtsp runs remain passive unless the isolated test opts in.
     // Verify every real endpoint as well as the manifest before each local action.

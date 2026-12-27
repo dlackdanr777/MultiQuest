@@ -105,6 +105,8 @@ public sealed class AgentSimulationState
     public long StateDurationMs { get; set; }
     public int RtspClientCount { get; set; }
     public int? MirrorDisplayState { get; set; } = 2;
+    public bool LiveSyncSupported { get; set; } = true;
+    public object? EncoderCadence { get; set; }
     public int StreamWidth { get; set; } = 640;
     public int StreamHeight { get; set; } = 360;
     public int StreamFps { get; set; } = 12;

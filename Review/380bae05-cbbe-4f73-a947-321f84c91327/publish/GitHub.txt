@@ -1,0 +1,6 @@
+[Fix] LiveSync 수동 복구와 Agent 재접속 IDR 안정화
+
+- Manager 수동 새로고침에서 generation·device·frame·playback를 함께 확인한 뒤 LiveSync 1회만 요청하도록 보완했습니다.
+- Agent가 새 PLAY와 정적 키프레임 뒤 실제 IDR까지 종속 프레임을 보류하고 5초 reconnect grace를 적용했습니다.
+- R4.3.2 현장 blob 충돌을 수동 병합해 SleepGuard·Parked·단일 HWND를 유지하고 1대 LiveSync·13대 sleep/dark·16대 회귀를 검증했습니다.
+- 실물 Quest, 권한 화면, DPI와 실제 eco/balanced/detail/legacy 무선 화질은 미검증입니다.

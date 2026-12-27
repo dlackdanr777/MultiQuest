@@ -2101,6 +2101,77 @@ internal static class Program
             parkedGate.ReserveParked(30_000) &&
             !parkedGate.ReserveParked(30_001),
             "parked join 30초·2회 예산이 지켜지지 않았습니다.");
+        var liveBaseline = new QuestAgentInfo
+        {
+            DeviceId = "AAAAAAAAAAAAAAAA",
+            RtspUrl = "rtsp://192.168.50.8:8554/live/1",
+            StreamGeneration = 7,
+            StreamState = "RUNNING",
+            CaptureServiceAlive = true,
+            CaptureCleanupInProgress = false,
+            Interactive = true,
+            DeviceIdle = false,
+            PowerSampleValid = true,
+            PowerSampleAgeMs = 0,
+            MirrorDisplayState = 2,
+            LastScreenEvent = string.Empty,
+            RtspClientCount = 1,
+            EncodedFrameCount = 100,
+            FrameAgeMs = 10,
+            EncoderCadence = new LiveEncoderSample
+            {
+                Generation = 7,
+                OutputBuffers = 100,
+                SyncFrames = 10
+            }
+        };
+        var liveNext = new QuestAgentInfo
+        {
+            DeviceId = liveBaseline.DeviceId,
+            RtspUrl = liveBaseline.RtspUrl,
+            StreamGeneration = 7,
+            StreamState = "RUNNING",
+            CaptureServiceAlive = true,
+            CaptureCleanupInProgress = false,
+            Interactive = true,
+            DeviceIdle = false,
+            PowerSampleValid = true,
+            PowerSampleAgeMs = 0,
+            MirrorDisplayState = 2,
+            LastScreenEvent = string.Empty,
+            RtspClientCount = 1,
+            EncodedFrameCount = 101,
+            FrameAgeMs = 131,
+            EncoderCadence = new LiveEncoderSample
+            {
+                Generation = 7,
+                OutputBuffers = 101,
+                SyncFrames = 11
+            }
+        };
+        Require(
+            MainWindow.LiveSessionMatches(liveNext, liveBaseline) &&
+            MainWindow.FreshOutput(liveNext, liveBaseline),
+            "131ms 신규 sync frame/output가 유효 출력으로 판정되지 않았습니다.");
+        liveNext.EncoderCadence!.SyncFrames = 10;
+        Require(
+            !MainWindow.FreshOutput(liveNext, liveBaseline),
+            "sync 없는 cache frame을 신규 출력으로 판정했습니다.");
+        liveNext.EncoderCadence.SyncFrames = 11;
+        liveNext.RtspClientCount = 0;
+        Require(
+            !MainWindow.FreshOutput(liveNext, liveBaseline),
+            "수신자 0 상태의 frame을 신규 출력으로 판정했습니다.");
+        liveNext.RtspClientCount = 1;
+        liveNext.StreamGeneration = 8;
+        Require(
+            !MainWindow.LiveSessionMatches(liveNext, liveBaseline),
+            "세대 교체를 같은 live session으로 판정했습니다.");
+        liveNext.StreamGeneration = 7;
+        liveNext.MirrorDisplayState = 1;
+        Require(
+            !MainWindow.LiveSessionMatches(liveNext, liveBaseline),
+            "화면 OFF 상태를 같은 live session으로 판정했습니다.");
         Require(
             !AgentRtspRecoveryPolicy
                 .IsStaggeredStartCurrent(

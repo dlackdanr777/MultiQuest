@@ -1,0 +1,6 @@
+findingId,status,severity,module,symptom,cause,fix,evidence,nextCheck
+R433-LIVE-CONTRACT,FIXED,P0,Manager/Agent LiveSync,Package R4.3.2 live fields and retry path need 3-way merge,Manager had local parked-join changes and AgentStatus had R4.3.1 display fields,Manual typed DTO merge plus only supported liveSync insertion,actual 1 PLAY 0 capture live-sync test,approve real PC restart and old Agent test
+R433-PREFLIGHT-HASH,RESOLVED,Environment,Apply preflight,Manager MainWindow and AgentStatus local blobs differed from package base,Expected R4.3.2 local improvements were present,External backup; exclude exact conflict paths; manual preservation and compile checks,preflight blocked plus final builds,none
+R433-QUALITY-ORIGINAL,NOT_RUN,Environment,Quality.py,Original numpy/lavfi script unavailable,Dependencies absent,stdlib generated-frame substitute,evidence summary,run original on approved environment
+R433-NODE-MODEL,NOT_RUN,Environment,Simulation.js,Node unavailable,No Node executable,Replay and C# Gate reused,tests.csv,run Node model on approved environment
+R433-DEVICE,NOT_RUN,P1,Physical Quest,Real display, sensor, permissions and bitrate evidence unavailable,Explicit scope exclusion,159 JVM and four APK builds,build outputs,approved one-device comparison

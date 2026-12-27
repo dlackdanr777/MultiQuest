@@ -29,16 +29,17 @@ internal static class LessonObservation
             s.FrameAgeMs is not (>=0 and <=3000)) return null;
         // Legacy T/VW lacks the final dimensions. Never combine settings across generations.
         int width=s.StreamWidth, height=s.StreamHeight, fps=s.StreamFps, bitrate=s.StreamBitrate;
-        if (s.EncoderCadence is { ValueKind: JsonValueKind.Object } c &&
-            c.TryGetProperty("classroom", out _))
+        if (s.EncoderCadence is { Classroom: true } c)
         {
-            if (!c.TryGetProperty("generation", out var generation) ||
-                generation.ValueKind != JsonValueKind.Number || !generation.TryGetInt64(out var gen) ||
-                gen != s.StreamGeneration.Value ||
-                !ReadSetting(c,"width",480,960,out width) || width%2 != 0 ||
-                !ReadSetting(c,"height",270,540,out height) || height%2 != 0 ||
-                !ReadSetting(c,"targetFps",5,15,out fps) ||
-                !ReadSetting(c,"bitrate",300000,800000,out bitrate)) return null;
+            if (c.Generation != s.StreamGeneration.Value ||
+                c.Width is not (>= 480 and <= 960) || c.Width.Value % 2 != 0 ||
+                c.Height is not (>= 270 and <= 540) || c.Height.Value % 2 != 0 ||
+                c.TargetFps is not (>= 5 and <= 15) ||
+                c.Bitrate is not (>= 300000 and <= 2500000)) return null;
+            width = c.Width.Value;
+            height = c.Height.Value;
+            fps = c.TargetFps.Value;
+            bitrate = c.Bitrate.Value;
         }
         string id = s.DeviceId.Trim().ToUpperInvariant();
         string label = !s.DeviceNameExplicitlyCleared && s.DeviceNameSource == "custom"
@@ -50,10 +51,4 @@ internal static class LessonObservation
             width,height,fps,bitrate);
     }
 
-    private static bool ReadSetting(JsonElement source,string key,int min,int max,out int value)
-    {
-        value=0;
-        return source.TryGetProperty(key,out var n) && n.ValueKind == JsonValueKind.Number &&
-            n.TryGetInt32(out value) && value >= min && value <= max;
-    }
 }

@@ -1099,7 +1099,9 @@ namespace MultiQuest_Management
         {
             if (!IntegrationTestRuntime.UsesProductTile ||
                 IntegrationTestRuntime.ReceiveIsolation ||
-                (!LocalTransferRequested && IntegrationTestRuntime.UsesLocalVideoTargets) ||
+                (!LocalTransferRequested &&
+                 !LiveSyncRequested &&
+                 IntegrationTestRuntime.UsesLocalVideoTargets) ||
                 IntegrationTestRuntime
                     .LoadInjectedTargets()
                     .Count > 2 ||
@@ -1124,6 +1126,8 @@ namespace MultiQuest_Management
                 if (_integrationActionStep==0)_integrationActionStep=14;
                 if (_integrationActionStep<14)return;
             }
+            if (LiveSyncRequested &&
+                _integrationActionStep > 0) return;
             _integrationActionRunning = true;
             _lastIntegrationActionUtc = DateTime.UtcNow;
             int step = _integrationActionStep;
@@ -1163,9 +1167,13 @@ namespace MultiQuest_Management
                         primary.Rtsp
                             .GetReadinessSnapshot()
                             .IsReady &&
-                        primary.Rtsp
-                            .PlayerSessionGeneration >
-                        beforeSession;
+                        (LiveSyncRequested
+                            ? primary.Rtsp
+                                .PlayerSessionGeneration ==
+                                beforeSession
+                            : primary.Rtsp
+                                .PlayerSessionGeneration >
+                                beforeSession);
                     _integrationActionResults.Add(
                         $"refresh:{step + 1}:" +
                         $"{(refreshSucceeded ? "passed" : "failed")}:" +
@@ -10475,6 +10483,8 @@ namespace MultiQuest_Management
                     device,
                     statusBeforePlayer);
                 return await RecoverPlayerOnlyAsync(
+                    host,
+                    port,
                     device,
                     statusBeforePlayer,
                     cancellationToken,
@@ -10666,7 +10676,25 @@ namespace MultiQuest_Management
                     level: 3);
         }
 
+        internal static bool LiveSessionMatches(QuestAgentInfo? s, QuestAgentInfo baseline) =>
+            s != null && s.StreamGeneration == baseline.StreamGeneration &&
+            !string.IsNullOrEmpty(s.DeviceId) &&
+            string.Equals(s.DeviceId, baseline.DeviceId, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(s.RtspUrl, baseline.RtspUrl, StringComparison.Ordinal) &&
+            s.StreamState == "RUNNING" && s.CaptureServiceAlive && !s.CaptureCleanupInProgress &&
+            s.Interactive && !s.DeviceIdle && s.PowerSampleValid == true &&
+            s.PowerSampleAgeMs is >= 0 and < 10000 &&
+            (s.MirrorDisplayState is null or 2) && s.LastScreenEvent != "SCREEN_OFF" &&
+            !ConnectionDiagnosticPolicy.IsManualStop(s);
+
+        internal static bool FreshOutput(QuestAgentInfo s, QuestAgentInfo baseline) =>
+            s.EncodedFrameCount > baseline.EncodedFrameCount && s.FrameAgeMs is >= 0 and < 2000 &&
+            s.RtspClientCount > 0 && s.EncoderCadence?.Generation == s.StreamGeneration &&
+            s.EncoderCadence?.OutputBuffers > baseline.EncoderCadence?.OutputBuffers &&
+            s.EncoderCadence?.SyncFrames > baseline.EncoderCadence?.SyncFrames;
+
         private async Task<MirroringRecoveryResult> RecoverPlayerOnlyAsync(
+            string host, int port,
             Device device,
             QuestAgentInfo healthyStatus,
             CancellationToken cancellationToken,
@@ -10676,6 +10704,54 @@ namespace MultiQuest_Management
                 device,
                 recoveryEpoch,
                 cancellationToken);
+            var initial = healthyStatus;
+            var tile = device.Rtsp;
+            var meter = initial.EncoderCadence;
+            bool measured = meter?.Generation is > 0 && meter.Generation == initial.StreamGeneration &&
+                meter.OutputBuffers.HasValue && meter.SyncFrames.HasValue && initial.EncodedFrameCount.HasValue;
+            MirroringRecoveryResult Inconclusive() => MirroringRecoveryResult.Failure(
+                "새 영상이 확인되지 않았습니다. 헤드셋 화면과 공유 상태를 확인해 주세요.",
+                null, initial.StreamGeneration, 1);
+            if (measured && (!LiveSessionMatches(initial, initial) ||
+                !TryGetRtspEndpoint(initial.RtspUrl, out string streamHost, out _) ||
+                !string.Equals(host, streamHost, StringComparison.OrdinalIgnoreCase))) return Inconclusive();
+            if (measured && initial.RtspClientCount > 0 && tile != null && tile.IsPlaying)
+            {
+                var playerSession = tile.PlayerSessionGeneration;
+                var pictures = tile.DisplayedPictures;
+                var ticks = tile.TimeChangedCount;
+                if (initial.LiveSyncSupported)
+                {
+                    var reply = await AgentApi.RequestLiveSyncAsync(host, port,
+                        initial.StreamGeneration!.Value, initial.DeviceId, cancellationToken);
+                    EnsureManualRecoveryCurrent(device, recoveryEpoch, cancellationToken);
+                    if (reply?.IsAcceptedSuccess != true) return Inconclusive();
+                }
+                for (int probe = 0; probe < (initial.LiveSyncSupported ? 3 : 5); probe++)
+                {
+                    await Task.Delay(800, cancellationToken);
+                    EnsureManualRecoveryCurrent(device, recoveryEpoch, cancellationToken);
+                    var next = await GetStatusForRecoveryAsync(device, host, port, cancellationToken);
+                    EnsureManualRecoveryCurrent(device, recoveryEpoch, cancellationToken);
+                    if (next == null || !LiveSessionMatches(next, initial) ||
+                        !ReferenceEquals(tile, device.Rtsp) || tile.PlayerSessionGeneration != playerSession)
+                        return Inconclusive();
+                    healthyStatus = next;
+                    if (FreshOutput(next, initial) && tile.IsPlaying && !tile.IsFrozen &&
+                        tile.HasVideoOutputEvidence &&
+                        (tile.DisplayedPictures > pictures || tile.TimeChangedCount > ticks))
+                        return MirroringRecoveryResult.Completed(1, null, initial.StreamGeneration,
+                            "연결을 유지하고 새 영상과 재생 진행을 확인했습니다.");
+                }
+                if (healthyStatus.RtspClientCount > 0 &&
+                    (!(healthyStatus.EncodedFrameCount > initial.EncodedFrameCount) ||
+                     (!tile.IsFrozen && tile.IsPlaying && tile.HasVideoOutputEvidence &&
+                      (tile.DisplayedPictures > pictures || tile.TimeChangedCount > ticks))))
+                    return Inconclusive();
+                if (healthyStatus.EncoderCadence?.Generation != initial.StreamGeneration ||
+                    healthyStatus.EncoderCadence?.SyncFrames == null ||
+                    healthyStatus.EncoderCadence?.OutputBuffers == null) return Inconclusive();
+            }
             bool playerRestarted =
                 await HardRestartRtspTileAsync(
                     device,
@@ -10697,6 +10773,24 @@ namespace MultiQuest_Management
                     TimeSpan.FromSeconds(22),
                     cancellationToken);
 
+            if (playerReady && measured)
+            {
+                bool verified = false;
+                for (int i = 0; i < 4; i++)
+                {
+                    await Task.Delay(750, cancellationToken);
+                    EnsureManualRecoveryCurrent(device, recoveryEpoch, cancellationToken);
+                    var next = await GetStatusForRecoveryAsync(device, host, port, cancellationToken);
+                    EnsureManualRecoveryCurrent(device, recoveryEpoch, cancellationToken);
+                    if (next == null || !LiveSessionMatches(next, initial)) return Inconclusive();
+                    if (FreshOutput(next, healthyStatus) && device.Rtsp?.GetReadinessSnapshot().IsReady == true)
+                    {
+                        verified = true;
+                        break;
+                    }
+                }
+                if (!verified) return Inconclusive();
+            }
             return playerReady
                 ? MirroringRecoveryResult.Completed(
                     level: 1,
@@ -11474,6 +11568,19 @@ namespace MultiQuest_Management
     }
 
     // ====================== Quest Agent Info ======================
+    public sealed class LiveEncoderSample
+    {
+        public long? Generation { get; set; }
+        public int? Width { get; set; }
+        public int? Height { get; set; }
+        public int? TargetFps { get; set; }
+        public int? Bitrate { get; set; }
+        public double? OutputFps { get; set; }
+        public long? SyncFrames { get; set; }
+        public long? OutputBuffers { get; set; }
+        public bool Classroom { get; set; }
+    }
+
     public sealed class QuestAgentInfo
     {
         public string Host { get; set; }
@@ -11568,7 +11675,8 @@ namespace MultiQuest_Management
         public bool KeepAliveEnabled { get; set; }
         public bool CpuWakeLockHeld { get; set; }
         public bool WifiLockHeld { get; set; }
-        public JsonElement? EncoderCadence { get; set; }
+        public LiveEncoderSample? EncoderCadence { get; set; }
+        public bool LiveSyncSupported { get; set; }
         public JsonElement? ClassroomDisplay { get; set; }
         public bool? KeepAliveSampleValid { get; set; }
         public long? KeepAliveSampleAtElapsedMs { get; set; }

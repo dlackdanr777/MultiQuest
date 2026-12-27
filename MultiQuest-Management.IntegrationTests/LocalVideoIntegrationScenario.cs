@@ -128,6 +128,12 @@ internal static partial class Program
                 value =>
                     value ==
                     "--mq-test-parked-join");
+        bool liveSync =
+            Array.Exists(
+                args,
+                value =>
+                    value ==
+                    "--mq-test-live-sync");
         if (sharedMirror)
         {
             managerArgs.Add(
@@ -136,6 +142,9 @@ internal static partial class Program
         if (parkedJoin)
             managerArgs.Add(
                 "--mq-test-parked-join");
+        if (liveSync)
+            managerArgs.Add(
+                "--mq-test-live-sync");
         bool longIsolation =
             durationMinutes >= 240 &&
             requestedCount == 2;
@@ -174,7 +183,7 @@ internal static partial class Program
                 TimeSpan.FromSeconds(
                     parkedJoin ? 90 : 45));
             long[] baselinePlayRequests =
-                sharedMirror || sleepGuard
+                sharedMirror || sleepGuard || parkedJoin || liveSync
                     ? fleet.Agents
                         .OrderBy(agent => agent.Index)
                         .Select(
@@ -183,7 +192,7 @@ internal static partial class Program
                         .ToArray()
                     : [];
             long[] baselineCaptureCommands =
-                sharedMirror || sleepGuard
+                sharedMirror || sleepGuard || parkedJoin || liveSync
                     ? fleet.Agents
                         .OrderBy(agent => agent.Index)
                         .Select(
@@ -567,6 +576,68 @@ internal static partial class Program
                                     .GetProperty(
                                         "PlayerSessionGeneration")
                                     .GetInt32()
+                        }));
+            }
+            if (liveSync)
+            {
+                long[] finalPlayRequests =
+                    fleet.Agents
+                        .OrderBy(agent => agent.Index)
+                        .Select(
+                            agent =>
+                                agent.RtspPlayRequestCount)
+                        .ToArray();
+                long[] finalCaptureCommands =
+                    fleet.Agents
+                        .OrderBy(agent => agent.Index)
+                        .Select(
+                            agent =>
+                                agent.CaptureCommandCount)
+                        .ToArray();
+                long[] newPlayRequests =
+                    finalPlayRequests
+                        .Zip(
+                            baselinePlayRequests,
+                            (final, baseline) =>
+                                final - baseline)
+                        .ToArray();
+                long[] newCaptureCommands =
+                    finalCaptureCommands
+                        .Zip(
+                            baselineCaptureCommands,
+                            (final, baseline) =>
+                                final - baseline)
+                        .ToArray();
+                Require(
+                    fleet.Agents.All(
+                        agent =>
+                            agent.LiveSyncCommandCount == 1),
+                    "liveSync command count가 1회가 아닙니다.");
+                Require(
+                    newPlayRequests.All(
+                        count => count == 0),
+                    "liveSync 중 추가 RTSP PLAY가 발생했습니다.");
+                Require(
+                    newCaptureCommands.All(
+                        count => count == 0),
+                    "liveSync 중 Agent 재캡처가 발생했습니다.");
+                await File.WriteAllTextAsync(
+                    Path.Combine(
+                        scenarioRoot,
+                        "live-sync.json"),
+                    JsonSerializer.Serialize(
+                        new
+                        {
+                            LiveSyncCommands =
+                                fleet.Agents
+                                    .Select(
+                                        agent =>
+                                            agent.LiveSyncCommandCount)
+                                    .ToArray(),
+                            NewPlayRequests =
+                                newPlayRequests,
+                            NewCaptureCommands =
+                                newCaptureCommands
                         }));
             }
             _report.Metrics.ManagerWorkingSetMb =

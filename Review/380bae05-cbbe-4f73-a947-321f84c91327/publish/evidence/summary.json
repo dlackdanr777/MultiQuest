@@ -1,0 +1,76 @@
+{
+  "source": "ACTUAL",
+  "managerStartHead": "3242066311a855c4b5d52dcbabb556b101dda6ba",
+  "agentStartHead": "3a730e480739bb03331ebc1ca1b553d69ee3c310",
+  "replay": {
+    "observations": 109,
+    "handoffGraceMs": [0, 4999, 5000],
+    "result": "PASS",
+    "claim": "offline model only"
+  },
+  "liveSync": {
+    "durationSeconds": 60,
+    "commands": 1,
+    "newPlayRequests": 0,
+    "newCaptureCommands": 0,
+    "playerSessionGeneration": 1,
+    "manualRecoveryMilliseconds": 835
+  },
+  "manager": {
+    "identity": 114,
+    "lesson": 38,
+    "gate": 28,
+    "releaseErrors": 0,
+    "debugWarnings": 643
+  },
+  "agent": {
+    "jvmTests": 159,
+    "jvmFailures": 0,
+    "debugBuild": "PASS",
+    "releaseCompile": "PASS",
+    "modes": ["eco", "balanced", "detail", "legacy"]
+  },
+  "sleep13": {
+    "playersBefore": 13,
+    "playersAfter": 13,
+    "newPlayRequests": 0,
+    "newCaptureCommands": 0,
+    "pendingRecoveries": 0
+  },
+  "dark13": {
+    "seconds": 300,
+    "checkpoints": 10,
+    "samples": 59,
+    "darkRecovery": true
+  },
+  "sharedMirror": {
+    "records": 40,
+    "roundtrips": 10,
+    "newPlayRequests": 0,
+    "newCaptureCommands": 0
+  },
+  "scale16": {
+    "devices": 16,
+    "playing": 16,
+    "sessionMismatch": 0,
+    "lostDeltaSum": 0,
+    "lostDeltaMax": 0
+  },
+  "syntheticQuality": {
+    "source": "stdlib generated YUV substitute",
+    "500": 48.135,
+    "800": 53.394,
+    "700": 46.325,
+    "1500": 55.273,
+    "2500": 54.738,
+    "units": "median Y-PSNR dB"
+  },
+  "unverified": [
+    "original Replay dependencies",
+    "Node Simulation.js",
+    "original Quality.py",
+    "Quest display sensors and wireless quality",
+    "ADB install and permissions",
+    "DPI and high contrast"
+  ]
+}

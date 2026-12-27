@@ -6,7 +6,7 @@ internal sealed record QuestAgentInfo
 {
     public string DeviceId="123456789ABCDEF0", DeviceName="01",DeviceNameSource="custom",Serial="DEMO01";
     public bool DeviceIdAvailable=true,DeviceNameExplicitlyCleared=false;
-    public JsonElement? EncoderCadence;
+    public LiveEncoderSample? EncoderCadence;
     public JsonElement? LastApp=JsonSerializer.SerializeToElement(new {appOpen=true,packageName="com.StoryWing.Solar_System"});
     public JsonElement? LessonActiveSinceMs=JsonSerializer.SerializeToElement(1L);
     public JsonElement? AutoCapturePause=JsonSerializer.SerializeToElement(new {paused=false});
@@ -19,4 +19,13 @@ internal sealed record QuestAgentInfo
     public long DeviceUptimeMs=5100;
     public int? RtspClientCount=1;
     public int Battery=90,StreamWidth=960,StreamHeight=540,StreamFps=10,StreamBitrate=700000;
+}
+
+public sealed class LiveEncoderSample
+{
+    public long? Generation;
+    public int? Width, Height, TargetFps, Bitrate;
+    public double? OutputFps;
+    public long? SyncFrames, OutputBuffers;
+    public bool Classroom;
 }

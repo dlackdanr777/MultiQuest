@@ -1,0 +1,21 @@
+managerStartHead=3242066311a855c4b5d52dcbabb556b101dda6ba
+managerBranch=HTTP_Test
+agentStartHead=3a730e480739bb03331ebc1ca1b553d69ee3c310
+zipSha256=b5f0c8f45d6b9173c1a369de859112f1260587eb4ae14c76cda1a1ece2c7bb9f
+managerPatchSha256=dc977dc0f25d83175f6e196bf1aa3567d2a071fd3b5122a7dbe0f3500e9bbb5d
+agentPatchSha256=73a563fb6f15c1009f5306ad5e372b0d97f231f784024a068e4b3c09afa3cf0d
+commit=false
+push=false
+stage=false
+
+Manual merge:
+Manager MainWindow.xaml.cs preserved R4.3.2 Parked/Sleep improvements and added liveSync/fresh-output typed cadence.
+Manager AgentApi insertion used the verified ASCII five-line addition.
+Manager LessonObservation and linked LessonChecks use typed LiveEncoderSample.
+Agent AgentStatus preserved R4.3.1 mirror fields and added liveSyncSupported.
+
+Additional test-only changes:
+MultiQuest-AgentSimulator/SimulatedAgent.cs and SimulationModels.cs
+MultiQuest-Management.IntegrationTests/LocalVideoIntegrationScenario.cs
+MultiQuest-Management/MainWindow.MirrorTrace.cs
+MultiQuest-Management.IdentityTests/Program.cs

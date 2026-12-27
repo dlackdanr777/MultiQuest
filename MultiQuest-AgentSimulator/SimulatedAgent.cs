@@ -25,6 +25,8 @@ public sealed class SimulatedAgent : IAsyncDisposable
     private long _executedCommandSequence;
     private long _nextOperation;
     private long _captureCommandSequence;
+    private long _liveSyncCommandSequence;
+    private long _liveSyncFrameSequence;
     private string _lastCaptureCommandBody = string.Empty;
 
     internal SimulatedAgent(
@@ -64,6 +66,8 @@ public sealed class SimulatedAgent : IAsyncDisposable
         Interlocked.Read(ref _executedCommandSequence);
     public long CaptureCommandCount =>
         Interlocked.Read(ref _captureCommandSequence);
+    public long LiveSyncCommandCount =>
+        Interlocked.Read(ref _liveSyncCommandSequence);
     public void SetDisplayState(bool on, long sampledAtElapsedMs)
     {
         lock (_lock)
@@ -648,6 +652,28 @@ public sealed class SimulatedAgent : IAsyncDisposable
                     State.EncodedFrameCount++;
                     State.FrameAgeMs = 16;
                 }
+                State.EncoderCadence =
+                    new
+                    {
+                        generation =
+                            State.StreamGeneration,
+                        classroom = true,
+                        width =
+                            State.StreamWidth,
+                        height =
+                            State.StreamHeight,
+                        targetFps =
+                            State.StreamFps,
+                        bitrate =
+                            State.StreamBitrate,
+                        outputFps =
+                            (double)State.StreamFps,
+                        syncFrames =
+                            Interlocked.Read(
+                                ref _liveSyncFrameSequence),
+                        outputBuffers =
+                            State.EncodedFrameCount
+                    };
                 State.DeviceUptimeMs =
                     (long)DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
                 json = State.ToJson();
@@ -823,6 +849,46 @@ public sealed class SimulatedAgent : IAsyncDisposable
                 State.DeviceNameExplicitlyCleared = clear;
                 State.DeviceNameRevision++;
                 State.DeviceNameUpdatedAtMs = now;
+            }
+            else if (request.Path == "/command/liveSync")
+            {
+                long generation = -1;
+                if (body != null &&
+                    body.RootElement.TryGetProperty(
+                        "generation",
+                        out JsonElement generationElement) &&
+                    generationElement.ValueKind ==
+                        JsonValueKind.Number)
+                {
+                    generationElement.TryGetInt64(
+                        out generation);
+                }
+                string expectedDeviceId =
+                    BodyString(body, "expectedDeviceId");
+                lock (_lock)
+                {
+                    if (generation <= 0 ||
+                        generation != State.StreamGeneration ||
+                        string.IsNullOrWhiteSpace(
+                            expectedDeviceId) ||
+                        !string.Equals(
+                            expectedDeviceId,
+                            State.DeviceId,
+                            StringComparison.OrdinalIgnoreCase) ||
+                        State.StreamState != "RUNNING" ||
+                        State.UserManuallyStopped ||
+                        !State.CaptureServiceAlive ||
+                        !State.Interactive ||
+                        State.DeviceIdle)
+                    {
+                        return (409, "application/json",
+                            "{\"ok\":false,\"accepted\":false,\"completed\":false,\"retryable\":false,\"error\":\"live_sync_blocked\",\"message\":\"Session unavailable\"}");
+                    }
+                }
+                Interlocked.Increment(
+                    ref _liveSyncCommandSequence);
+                Interlocked.Increment(
+                    ref _liveSyncFrameSequence);
             }
             else if (request.Path == "/command/restartCapture" ||
                 request.Path == "/command/startCaptureUi")
@@ -1168,6 +1234,7 @@ public sealed class SimulatedAgent : IAsyncDisposable
             "/command/home",
             "/command/restartCapture",
             "/command/startCaptureUi",
+            "/command/liveSync",
             "/command/appCommand",
             "/command/wake",
             "/command/keepAwake",

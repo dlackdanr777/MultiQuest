@@ -27,6 +27,18 @@ public partial class ConnectionDiagnosticWindow : Window
             ConnectionDiagnosticPolicy.BuildDetailText(
                 _device,
                 maskDeviceId: true);
+        var status = device.LastAgentStatus;
+        var meter = status?.EncoderCadence;
+        if (status != null && meter?.Generation is long generation &&
+            generation == status.StreamGeneration && meter.Width > 0 && meter.Height > 0 &&
+            meter.TargetFps > 0 && meter.Bitrate > 0)
+        {
+            var fps = meter.OutputFps?.ToString("0.0") ?? "N/A";
+            DetailTextBox.Text += Environment.NewLine +
+                $"인코더 적용값 {meter.Width}×{meter.Height} · 목표 {meter.TargetFps} fps · {meter.Bitrate / 1000} kbps" +
+                Environment.NewLine + $"최근 출력 {fps} fps · 마지막 새 영상 {status.FrameAgeMs?.ToString() ?? "N/A"} ms 전";
+        }
+        else DetailTextBox.Text += Environment.NewLine + "인코더 적용값 미확인";
     }
 
     private void Copy_Click(

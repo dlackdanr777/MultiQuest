@@ -937,6 +937,11 @@ namespace MultiQuest_Management
             return reply.IsAcceptedSuccess;
         }
 
+        internal static Task<AgentCommandReply> RequestLiveSyncAsync(
+            string host, int port, long generation, string expectedDeviceId, CancellationToken token)
+            => SendCommandAsync(host, port, "/command/liveSync",
+                new { generation, expectedDeviceId }, TimeSpan.FromSeconds(2), token, expectedDeviceId);
+
         public static Task<AgentCommandReply> RestartCaptureDetailedAsync(
             string host,
             int port = DefaultPort,
