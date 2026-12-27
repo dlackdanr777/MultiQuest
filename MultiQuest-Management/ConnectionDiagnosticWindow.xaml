@@ -6,8 +6,14 @@
         Height="540"
         MinWidth="520"
         MinHeight="420"
-        Background="#111827"
+        Background="#0B0D1B"
         WindowStartupLocation="CenterOwner">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ClassroomTools436.xaml"/>
+            </ResourceDictionary.MergedDictionaries>    </ResourceDictionary>
+    </Window.Resources>
     <Grid Margin="20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -29,7 +35,7 @@
         <Border Grid.Row="1"
                 BorderBrush="#31405A"
                 BorderThickness="1"
-                Background="#0E1420"
+                Background="#171B30"
                 CornerRadius="6"
                 Padding="8">
             <TextBox x:Name="DetailTextBox" AutomationProperties.Name="연결 진단 상세 정보"
@@ -52,7 +58,7 @@
                     Orientation="Horizontal"
                     HorizontalAlignment="Right"
                     Margin="0,12,0,0">
-            <Button Content="상세 정보 복사"
+            <Button Content="상세 정보 복사" Background="#604EE1"
                     Padding="14,7"
                     Margin="0,0,8,0"
                     Click="Copy_Click"/>

@@ -1,7 +1,13 @@
 <Window x:Class="MultiQuest_Management.AddDeviceWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="기기 추가" SizeToContent="Height" Width="360" Background="#121B30" Foreground="#F3F6FF" FontSize="14" WindowStartupLocation="CenterOwner" ResizeMode="NoResize">
+        Title="기기 추가" SizeToContent="Height" Width="360" Background="#0B0D1B" Foreground="#F3F6FF" FontSize="14" WindowStartupLocation="CenterOwner" ResizeMode="NoResize">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ClassroomTools436.xaml"/>
+            </ResourceDictionary.MergedDictionaries>    </ResourceDictionary>
+    </Window.Resources>
     <Grid Margin="18">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>

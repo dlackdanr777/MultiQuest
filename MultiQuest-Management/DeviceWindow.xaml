@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:MultiQuest_Management"
         xmlns:vlc="clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF"
-        Height="700" Width="1200" WindowStartupLocation="CenterScreen"
+        Height="760" Width="1216" MinHeight="380" MinWidth="620" WindowStartupLocation="CenterScreen"
         PreviewKeyDown="Presentation_PreviewKeyDown" PreviewKeyUp="Presentation_PreviewKeyUp"
         Loaded="FitTeacherWindow" DpiChanged="Presentation_DpiChanged"
         Background="#0B0D1B"
@@ -92,72 +92,35 @@
 
         <!-- 네온 버튼 -->
         <Style x:Key="NeonButton" TargetType="Button">
-            <Setter Property="Foreground" Value="{StaticResource Text}"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Padding" Value="14,8"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Background">
-                <Setter.Value>
-                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                        <GradientStop Color="#2A2F3C" Offset="0"/>
-                        <GradientStop Color="#1A2230" Offset="1"/>
-                    </LinearGradientBrush>
-                </Setter.Value>
-            </Setter>
-            <Setter Property="BorderBrush" Value="#2B3B56"/>
+            <Setter Property="Background" Value="#252944"/>
+            <Setter Property="Foreground" Value="#F4F5FF"/>
+            <Setter Property="BorderBrush" Value="#393D5A"/>
             <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="12,7"/>
+            <Setter Property="MinHeight" Value="34"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Grid>
-                            <Border x:Name="bg" CornerRadius="14"
-                                    Background="{TemplateBinding Background}"
-                                    BorderBrush="{TemplateBinding BorderBrush}"
-                                    BorderThickness="{TemplateBinding BorderThickness}"/>
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            <Border x:Name="neon" CornerRadius="14" Opacity="0" IsHitTestVisible="False">
-                                <Border.BorderBrush>
-                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                        <GradientStop Color="#5BD5FF" Offset="0"/>
-                                        <GradientStop Color="#7C5BFF" Offset="1"/>
-                                    </LinearGradientBrush>
-                                </Border.BorderBrush>
-                                <Border.BorderThickness>2</Border.BorderThickness>
-                            </Border>
-                        </Grid>
+                        <Border x:Name="Shell" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                        </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="neon" Property="Opacity" Value="1"/>
-                                <Setter TargetName="bg" Property="BorderBrush" Value="#3E5F8C"/>
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="neon" Property="Opacity" Value="1"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="bg" Property="RenderTransform">
-                                    <Setter.Value>
-                                        <ScaleTransform ScaleX="0.99" ScaleY="0.99"/>
-                                    </Setter.Value>
-                                </Setter>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Opacity" Value="0.5"/>
-                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Shell" Property="BorderBrush" Value="#ABAAFF"/></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Shell" Property="BorderBrush" Value="#FFFFFF"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Shell" Property="Opacity" Value="0.72"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Shell" Property="Opacity" Value="0.5"/></Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
-
-        <!-- 네온 미니 버튼 -->
-        <Style x:Key="NeonMini" BasedOn="{StaticResource NeonButton}" TargetType="Button">
-            <Setter Property="Padding" Value="10,4"/>
-            <Setter Property="FontSize" Value="12"/>
-            <Setter Property="MinWidth" Value="60"/>
-            <Setter Property="MinHeight" Value="30"/>
+        <Style x:Key="NeonMini" TargetType="Button" BasedOn="{StaticResource NeonButton}">
+            <Setter Property="Padding" Value="8,5"/>
+            <Setter Property="Margin" Value="3,2"/>
         </Style>
-
-        <!-- 헤더 텍스트 -->
         <Style x:Key="HeaderText" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{StaticResource Text}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
@@ -168,123 +131,109 @@
     <DockPanel>
         <!-- (상단 메뉴 제거됨) -->
 
-        <!-- 좌: 단일 미러  /  우: 아이콘+정지 -->
-        <Grid>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition/>
-                <!-- Left: 미러 전체 -->
-                <ColumnDefinition x:Name="TeacherColumn" Width="268"/>
-                <!-- Right: 컨트롤 패널 -->
-            </Grid.ColumnDefinitions>
 
             <!-- ====== Left: Single Mirror ====== -->
-            <Grid x:Name="MirrorArea" Grid.Column="0" Margin="10,20,10,24">
+            <Grid x:Name="MirrorArea" Grid.Column="0" Margin="0">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <!-- 헤더 -->
                     <RowDefinition Height="Auto"/>
                     <RowDefinition/>
-                    <!-- 미러 영역 -->
+                    <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <!-- 헤더(상태/이름/IP + 배터리 + Refresh) -->
-                <Grid x:Name="TeacherHeader" Grid.Row="0" Margin="10,0,10,8" MinHeight="30" VerticalAlignment="Center"
-                      DataContext="{Binding CurrentDevice}">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-
-                    <!-- 첫 번째 행: 상태점/이름/IP -->
-                    <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Ellipse Width="20" Height="20" Margin="0,0,8,0">
-                            <Ellipse.Style>
-                                <Style TargetType="Ellipse">
-                                    <Setter Property="Fill" Value="{StaticResource Bad}"/>
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsConnected}" Value="True">
-                                            <Setter Property="Fill" Value="{StaticResource Ok}"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Ellipse.Style>
-                        </Ellipse>
-
-                        <TextBlock Text="{Binding ClassroomAccessibleName, Mode=OneWay}" Foreground="{StaticResource Text}"
-                                   FontWeight="SemiBold" MaxWidth="205" TextTrimming="CharacterEllipsis"
-                                   ToolTip="{Binding ClassroomAccessibleName}"/>
-                        <TextBlock Text="•" Foreground="#314B6D" Margin="6,0,6,0"/>
-                        <TextBlock Text="{Binding Ip, StringFormat= (IP {0})}"
-                                   Foreground="#6482A7" Margin="6,0,0,0"/>
-                    </StackPanel>
-
-                    <!-- 두 번째 행: 품질 정보 -->
-                    <StackPanel Grid.Row="1" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="28,4,0,0">
-                        <StackPanel.Style>
-                            <Style TargetType="StackPanel">
-                                <Setter Property="Visibility" Value="Collapsed"/>
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding HasRtsp}" Value="True">
-                                        <Setter Property="Visibility" Value="Visible"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </StackPanel.Style>
-
-                        <Border Background="#1A2332" CornerRadius="6" Padding="8,4" Margin="0,0,8,0">
-                            <TextBlock Foreground="#5BD5FF" FontSize="12" FontWeight="SemiBold">
-                                <Run Text="품질: "/>
-                                <Run Text="{Binding Rtsp.QualityLevel, Mode=OneWay}" Foreground="#FFFFFF"/>
-                            </TextBlock>
-                        </Border>
-
-                        <Border Background="#1A2332" CornerRadius="6" Padding="8,4" Margin="0,0,8,0">
-                            <TextBlock Foreground="#FFD700" FontSize="12" FontWeight="SemiBold">
-                                <Run Text="버퍼링: "/>
-                                <Run Text="{Binding Rtsp.BufferingRate, StringFormat={}{0:F1}%, Mode=OneWay}" Foreground="#FFFFFF"/>
-                            </TextBlock>
-                        </Border>
-
-                        <Border Background="#1A2332" CornerRadius="6" Padding="8,4">
-                            <TextBlock Foreground="#3CE48C" FontSize="12" FontWeight="SemiBold">
-                                <Run Text="캐싱: "/>
-                                <Run Text="{Binding Rtsp.NetworkCaching, StringFormat={}{0}ms, Mode=OneWay}" Foreground="#FFFFFF"/>
-                            </TextBlock>
-                        </Border>
-                    </StackPanel>
-
-                    <!-- 오른쪽: 배터리 + Refresh (두 행에 걸쳐서) -->
-                    <StackPanel Grid.Row="0" Grid.RowSpan="2" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Wall.Battery, StringFormat='배터리 {0}', FallbackValue=—}" ToolTip="{Binding Power.Detail}"
-                                   Margin="0,0,10,0" VerticalAlignment="Center" FontWeight="SemiBold"
-                                   FontSize="13" Foreground="{StaticResource Text}"/>
-
-                        <Button Content="새로고침" ToolTip="기존 미러링 연결을 확인합니다. 직접 중지한 화면 공유는 헤드셋에서 다시 켜 주세요."
-                                Style="{StaticResource NeonMini}"
-                                VerticalAlignment="Center"
-                                Click="RefreshTile_Click"
-                                CommandParameter="{Binding}"/>
-                        <Button Content="ID 이력"
-                                Style="{StaticResource NeonMini}"
-                                Margin="6,0,0,0"
-                                VerticalAlignment="Center"
-                                Click="OpenIdHistory_Click"
-                                CommandParameter="{Binding}"/>
-                    </StackPanel>
-                </Grid>
-
-                <Expander x:Name="TeacherHelp" Grid.Row="1" Header="화면이 검거나 멈췄나요?" Foreground="#8CDEFF"
-                          Margin="10,0,10,6" IsExpanded="False">
-                    <TextBlock Text="{Binding CurrentDevice.ScreenGuide, Mode=OneWay}"
-                               Foreground="#DCEAFB" TextWrapping="Wrap" Margin="22,6,8,6"/>
-                </Expander>
-
-                <!-- 미러 호스트: RTSP VideoView -->
-                <Border x:Name="MirrorFrame" Grid.Row="2"
+                <Border x:Name="TeacherHeader" Grid.Row="0" Background="#161932" Padding="12,9" DataContext="{Binding CurrentDevice}">
+                    <DockPanel>
+                        <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+                            <Button Content="↻" FontSize="17" AutomationProperties.Name="미러링 새로고침" ToolTip="영상이 멈췄을 때 한 번만 누르세요." Style="{StaticResource NeonMini}" Click="RefreshTile_Click" CommandParameter="{Binding}"/>
+                            <Button Content="기기 정보" Style="{StaticResource NeonMini}" Click="DeviceInfo436" ToolTip="연결과 전원 상태, ID 변경 이력"/>
+                            <Button Content="도움" Style="{StaticResource NeonMini}" Click="DeviceHelp436"/>
+                            <Button x:Name="PresentButton" Content="발표 모드  ·  F11" Style="{StaticResource NeonMini}" Click="Presentation_Click"
+                                Background="#6354EB" BorderBrush="#9388FF" ToolTip="영상만 표시합니다. Esc 또는 F11로 돌아오세요."/>
+                        </WrapPanel>
+                        <DockPanel VerticalAlignment="Center">
+                            <StackPanel DockPanel.Dock="Right">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="4,0,10,0"
+                VerticalAlignment="Center" Background="Transparent" ToolTip="{Binding Power.Detail}"
+                AutomationProperties.Name="{Binding Power.Detail}">
+                <Path Width="19" Height="16" Stretch="Uniform" StrokeThickness="1.6"
+                StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round">
+                <Path.Style>
+                <Style TargetType="Path">
+                <Setter Property="Stroke" Value="#C9D5F2"/>
+                <Setter Property="Data" Value="M4,5 C4,0 12,0 12,5 C12,8 8,8 8,11 M8,14 L8,15"/>
+                <Style.Triggers>
+                <DataTrigger Binding="{Binding Power.Code}" Value="Battery">
+                <Setter Property="Data" Value="M1,4 L14,4 14,12 1,12 Z M16,7 L16,9"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Power.IsPlugged}" Value="True">
+                <Setter Property="Data" Value="M5,1 L5,6 M11,1 L11,6 M2,6 L14,6 M3,6 L3,8 C3,14 13,14 13,8 L13,6 M8,13 L8,16"/>
+                <Setter Property="Stroke" Value="#A7D8FF"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Power.Code}" Value="Paused">
+                <Setter Property="Data" Value="M4,1 L4,6 M9,1 L9,6 M1,6 L12,6 M2,6 L2,8 C2,13 10,13 10,8 L10,6 M6,12 L6,16 M17,3 L17,10 M17,14 L17,15"/>
+                <Setter Property="Stroke" Value="#FFCA66"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Power.Code}" Value="Draining">
+                <Setter Property="Data" Value="M4,1 L4,6 M9,1 L9,6 M1,6 L12,6 M2,6 L2,8 C2,13 10,13 10,8 L10,6 M6,12 L6,16 M17,3 L17,14 M14,11 L17,14 20,11"/>
+                <Setter Property="Stroke" Value="#FF947D"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Power.Code}" Value="Charging">
+                <Setter Property="Data" Value="M4,1 L4,6 M9,1 L9,6 M1,6 L12,6 M2,6 L2,8 C2,13 10,13 10,8 L10,6 M6,12 L6,16 M17,3 L14,8 18,8 15,13"/>
+                <Setter Property="Stroke" Value="#57E4C0"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Power.Code}" Value="Full">
+                <Setter Property="Data" Value="M4,1 L4,6 M9,1 L9,6 M1,6 L12,6 M2,6 L2,8 C2,13 10,13 10,8 L10,6 M6,12 L6,16 M13,10 L15,12 20,5"/>
+                <Setter Property="Stroke" Value="#57E4C0"/>
+                </DataTrigger>
+                </Style.Triggers>
+                </Style>
+                </Path.Style>
+                </Path>
+                <TextBlock Text="{Binding Power.Percent}" VerticalAlignment="Center" FontSize="12"
+                FontWeight="SemiBold" Margin="3,0,0,0" AutomationProperties.Name="{Binding Power.Detail}">
+                <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                <Setter Property="Foreground" Value="#E5EBFF"/>
+                <Style.Triggers>
+                <DataTrigger Binding="{Binding Power.Code}" Value="Charging"><Setter Property="Foreground" Value="#57E4C0"/></DataTrigger>
+                <DataTrigger Binding="{Binding Wall.BatteryAlert}" Value="True"><Setter Property="Foreground" Value="#FFCA66"/></DataTrigger>
+                </Style.Triggers>
+                </Style>
+                </TextBlock.Style>
+                </TextBlock>
+                </StackPanel>
+                            </StackPanel>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="{Binding DetailName436}" ToolTip="{Binding ClassroomAccessibleName}" TextTrimming="CharacterEllipsis" FontSize="17" Foreground="#F4F5FF" FontWeight="Bold"/>
+                                <TextBlock Text="{Binding Wall.Label}" Foreground="#8EE1D5" TextTrimming="CharacterEllipsis" ToolTip="{Binding Wall.Guide}"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </DockPanel>
+                </Border>
+                <StackPanel x:Name="TeacherHelp" Grid.Row="1" Background="#191D35">
+                    <DockPanel x:Name="DeviceInfoRow436" Visibility="Collapsed" Margin="12,5" DataContext="{Binding CurrentDevice}">
+                        <Button DockPanel.Dock="Right" Content="ID 변경 이력" Click="OpenIdHistory_Click" CommandParameter="{Binding}" Style="{StaticResource NeonMini}"/>
+                        <TextBlock VerticalAlignment="Center" Text="{Binding Power.Detail}" Foreground="#E2E5FF" TextWrapping="Wrap"/>
+                    </DockPanel>
+                    <TextBlock x:Name="DeviceHelpRow436" Visibility="Collapsed" Margin="14,8" Foreground="#F1E6C0" TextWrapping="Wrap" Text="{Binding CurrentDevice.Wall.Guide}"/>
+                </StackPanel>
+                <Border Grid.Row="3" x:Name="TeacherFooter436" Background="#12152A" Padding="12,9">
+                    <DockPanel>
+                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                            <Button x:Name="LaunchOne436" Content="▷  개별 실행" Click="ChooseOne436" Style="{StaticResource NeonButton}" MinHeight="40" Background="#6354EB" BorderBrush="#9388FF"/>
+                            <Button Content="□  개별 종료" Click="StopAppBtn_Click" Style="{StaticResource NeonButton}" Background="#391F36" BorderBrush="#85435F" Foreground="#FFBFCA" Margin="8,0" ToolTip="확인 후 이 기기의 수업 앱만 종료합니다."/>
+                            <Button Content="창 닫기" Click="CloseOne436" Style="{StaticResource NeonButton}" ToolTip="앱을 유지하고 영상을 목록으로 돌려보냅니다."/>
+                        </StackPanel>
+                        <TextBlock VerticalAlignment="Center" Foreground="#C4CCE5" TextTrimming="CharacterEllipsis" ToolTip="{Binding WindowStatus}" Text="이 기기만 제어합니다. 창을 닫으면 영상이 목록으로 돌아갑니다."/>
+                    </DockPanel>
+                </Border>
+                <Grid Grid.Row="2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition/>
+                    <ColumnDefinition x:Name="TeacherColumn" Width="0"/>
+                </Grid.ColumnDefinitions>
+                <Border x:Name="MirrorFrame" Grid.Column="0"
                         Style="{StaticResource MirrorSurface}">
                     <Grid x:Name="PART_MirrorHost" Focusable="True" KeyboardNavigation.IsTabStop="False">
                         <Border x:Name="PresentationFallback" Background="Black" Visibility="Collapsed">
@@ -304,7 +253,7 @@
                                     <Binding Path="CurrentDevice.AgentDeviceId"/>
                                     <Binding Path="CurrentDevice.RtspUrl"/>
                                     <Binding Path="."/>
-                                    <Binding Path="CurrentDevice.Wall.Video"/>
+                                    <Binding Path="CurrentDevice.PresentationSource436"/>
                                 </MultiBinding>
                             </Border.Visibility>
                         </Border>
@@ -360,76 +309,130 @@
                         </Border>
                     </Grid>
                 </Border>
-            </Grid>
 
             <!-- ====== Right: 컨트롤 패널 ====== -->
-            <Grid x:Name="TeacherControls" Grid.Column="1" Margin="0,12,16,16">
+            <Grid x:Name="TeacherControls" Grid.Column="1" Margin="6,8,10,8" Visibility="Collapsed">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
-                    <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
-
-                <StackPanel Grid.Row="0">
-                    <Button x:Name="PresentButton" Content="발표 모드  ·  F11" Click="Presentation_Click"
-                            AutomationProperties.Name="발표 모드 F11, 교사 화면으로 복귀 Esc"
-                            ToolTip="이 창에 영상만 표시합니다. F11 또는 Esc로 돌아오세요."
-                            MinHeight="40" FontSize="15" Style="{StaticResource NeonButton}"
-                            Background="#5743CD" BorderBrush="#978DFA"/>
-                    <TextBlock Foreground="#D9D4FF" FontSize="13" FontWeight="SemiBold" Margin="4,9,2,1"
-                               TextTrimming="CharacterEllipsis" ToolTip="{Binding CurrentDevice.ClassroomAccessibleName}">
-                        <Run Text="개별 실행  ·  "/><Run Text="{Binding CurrentDevice.ClassroomAccessibleName, Mode=OneWay}"/>
-                    </TextBlock>
-                    <TextBlock Text="이 창의 명령은 이 기기 1대에만 적용됩니다."
-                               Foreground="#B8C4DF" FontSize="12" Margin="4,1,0,2"/>
-                </StackPanel>
-
+                <DockPanel Grid.Row="0">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource NeonMini}" Content="접기" Click="ChooseOne436"/>
+                    <TextBlock Text="실행할 앱 선택" Foreground="White" FontWeight="Bold" FontSize="16" VerticalAlignment="Center"/>
+                </DockPanel>
                 <!-- 앱 종류 탭 -->
                 <WrapPanel Grid.Row="1"
                            Margin="0,6,0,8">
 
                     <Button x:Name="DeviceAppsTabButton"
                             Content="체험"
-                            Style="{StaticResource NeonMini}"
+
                             Margin="2"
-                            Click="DeviceAppsTab_Click"/>
+                            Click="DeviceAppsTab_Click">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource NeonMini}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Visibility, ElementName=DeviceExperiencePanel}" Value="Visible">
+                                        <Setter Property="Background" Value="#5947CC"/>
+                                        <Setter Property="BorderBrush" Value="#AA9DFF"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
 
                     <Button x:Name="DeviceCodingTabButton"
                             Content="코딩"
-                            Style="{StaticResource NeonMini}"
+
                             Margin="2"
-                            Click="DeviceCodingTab_Click"/>
+                            Click="DeviceCodingTab_Click">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource NeonMini}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Visibility, ElementName=DeviceCodingPanel}" Value="Visible">
+                                        <Setter Property="Background" Value="#5947CC"/>
+                                        <Setter Property="BorderBrush" Value="#AA9DFF"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
 
                     <Button x:Name="DeviceEnglishTabButton"
                             Content="영어"
-                            Style="{StaticResource NeonMini}"
+
                             Margin="2"
-                            Click="DeviceEnglishTab_Click"/>
+                            Click="DeviceEnglishTab_Click">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource NeonMini}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Visibility, ElementName=DeviceEnglishPanel}" Value="Visible">
+                                        <Setter Property="Background" Value="#5947CC"/>
+                                        <Setter Property="BorderBrush" Value="#AA9DFF"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
 
                     <Button x:Name="DeviceMindStepTabButton"
                             Content="액티비티"
                             Visibility="Collapsed"
                             MinWidth="100"
-                            Style="{StaticResource NeonMini}"
+
                             Margin="2"
-                            Click="DeviceMindStepTab_Click"/>
+                            Click="DeviceMindStepTab_Click">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource NeonMini}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Visibility, ElementName=DeviceMindStepPanel}" Value="Visible">
+                                        <Setter Property="Background" Value="#5947CC"/>
+                                        <Setter Property="BorderBrush" Value="#AA9DFF"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
 
                     <Button x:Name="DeviceGardenTabButton"
                             Content="가든"
-                            Style="{StaticResource NeonMini}"
+
                             Margin="2"
-                            Click="DeviceGardenTab_Click"/>
+                            Click="DeviceGardenTab_Click">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource NeonMini}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Visibility, ElementName=DeviceGardenPanel}" Value="Visible">
+                                        <Setter Property="Background" Value="#5947CC"/>
+                                        <Setter Property="BorderBrush" Value="#AA9DFF"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
 
                     <Button x:Name="DeviceBrainTabButton"
                             Content="두뇌"
-                            Style="{StaticResource NeonMini}"
+
                             Margin="2"
-                            Click="DeviceBrainTab_Click"/>
+                            Click="DeviceBrainTab_Click">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource NeonMini}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Visibility, ElementName=DeviceBrainPanel}" Value="Visible">
+                                        <Setter Property="Background" Value="#5947CC"/>
+                                        <Setter Property="BorderBrush" Value="#AA9DFF"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
                 </WrapPanel>
 
                 <!-- 선택 패널 -->
-                <Border Grid.Row="2"
+                <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <Border MinHeight="510"
                         Style="{StaticResource IconCard}"
                         Margin="0">
 
@@ -921,19 +924,10 @@
 
                     </Grid>
                 </Border>
+                </ScrollViewer>
 
-                <!-- Device Stop -->
-                <Button Grid.Row="3"
-                        Content="이 기기에서 앱 종료"
-                        ToolTip="확인 후 이 기기의 수업 앱만 종료합니다. 헤드셋 전원은 유지됩니다."
-                        Click ="StopAppBtn_Click"
-                        HorizontalAlignment="Stretch"
-                        Height="46"
-                        FontSize="20" FontWeight="Bold"
-                        Style="{StaticResource NeonButton}"
-                        Foreground="#FFBAC4" Background="#361F32" BorderBrush="#793A57"
-                        Margin="0,8,0,0"/>
             </Grid>
+        </Grid>
         </Grid>
     </DockPanel>
 </Window>

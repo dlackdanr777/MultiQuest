@@ -41,10 +41,51 @@ public partial class DeviceWindow
     private ResizeMode _priorResizeMode;
     private bool _swallowRelease;
 
+    private void ChooseOne436(object sender, RoutedEventArgs e)
+    {
+        if (IsPresenting || IsClosingOrClosed || HasActiveCommand) return;
+        bool open = TeacherControls.Visibility != Visibility.Visible;
+        if (open && !CanUseDetail())
+        {
+            SetWindowStatus("기기 연결과 ID를 먼저 확인하세요.");
+            return;
+        }
+        TeacherColumn.Width = new GridLength(open ? 310 : 0);
+        TeacherControls.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        LaunchOne436.Content = open ? "앱 목록 접기" : "▷  개별 실행";
+        if (open) DeviceAppsTabButton.Focus();
+        else LaunchOne436.Focus();
+    }
+
+    private void DeviceInfo436(object sender, RoutedEventArgs e)
+    {
+        if (IsPresenting) return;
+        DeviceHelpRow436.Visibility = Visibility.Collapsed;
+        DeviceInfoRow436.Visibility = DeviceInfoRow436.IsVisible ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void DeviceHelp436(object sender, RoutedEventArgs e)
+    {
+        if (IsPresenting) return;
+        DeviceInfoRow436.Visibility = Visibility.Collapsed;
+        DeviceHelpRow436.Visibility = DeviceHelpRow436.IsVisible ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void CloseOne436(object sender, RoutedEventArgs e)
+    {
+        if (!IsPresenting && !IsClosingOrClosed) Close();
+    }
+
     private void Presentation_Click(object sender, RoutedEventArgs e) => BeginPresentation();
 
     private void Presentation_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
+        if (!IsPresenting && e.Key == Key.Escape && TeacherControls.Visibility == Visibility.Visible)
+        {
+            e.Handled = true;
+            ChooseOne436(sender, e);
+            return;
+        }
         if (e.Key == Key.F11 || (IsPresenting && e.Key == Key.Escape))
         {
             e.Handled = true;
@@ -108,7 +149,7 @@ public partial class DeviceWindow
 
     private void SetTeacherVisibility(bool teacher)
     {
-        foreach (var item in new FrameworkElement[] { TeacherHeader, TeacherHelp, TeacherControls, StatusOverlay })
+        foreach (var item in new FrameworkElement[] { TeacherHeader, TeacherHelp, TeacherFooter436, StatusOverlay })
         {
             if (teacher)
             {
@@ -125,6 +166,7 @@ public partial class DeviceWindow
         if (teacher)
         {
             TeacherColumn.Width = _teacherWidth;
+            TeacherControls.Visibility = _teacherWidth.Value > 0 ? Visibility.Visible : Visibility.Collapsed;
             MirrorArea.Margin = _teacherMargin;
             MirrorFrame.ClearValue(System.Windows.Controls.Border.PaddingProperty);
             MirrorFrame.ClearValue(System.Windows.Controls.Border.BorderThicknessProperty);
@@ -133,6 +175,7 @@ public partial class DeviceWindow
         else
         {
             _teacherWidth = TeacherColumn.Width;
+            TeacherControls.Visibility = Visibility.Collapsed;
             _teacherMargin = MirrorArea.Margin;
             TeacherColumn.Width = new GridLength(0);
             MirrorArea.Margin = new Thickness(0);

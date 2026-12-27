@@ -159,7 +159,6 @@ namespace MultiQuest_Management
         private RtspOperationProfile _operationProfile = RtspOperationProfile.Balanced;
 
         // 프로파일 자동 감지 모드
-        private bool _profileAutoMode = true;
         private DispatcherTimer _profileAutoTimer;
         private Task _initialProfileTask = Task.CompletedTask;
         private bool _initialProfileStarted;
@@ -650,7 +649,6 @@ namespace MultiQuest_Management
             _profileAutoTimer.Start();
 
             // 초기 UI 반영
-            UpdateProfileUI();
             UpdateWall();
 
             StartupTimeline.Record("main-window-constructor-complete");
@@ -3377,7 +3375,6 @@ namespace MultiQuest_Management
         private async Task DetectInitialProfileAsync()
         {
             int version = ++_profileSelectionVersion;
-            TxtProfileHint.Text = "CPU · 네트워크 초기 측정 중 (최대 2.5초)";
             using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(2_500));
             CancellationToken token = cancellation.Token;
             StartupProfileProbe.Result result;
@@ -3398,65 +3395,86 @@ namespace MultiQuest_Management
                 cancellation.Cancel();
             }
 
-            if (_isShuttingDown || !_profileAutoMode || version != _profileSelectionVersion)
+            if (_isShuttingDown || version != _profileSelectionVersion)
                 return;
 
             if (result.CpuPercent.HasValue)
                 _cpuUsage = result.CpuPercent.Value;
 
             ApplyProfile(result.Profile);
-            TxtProfileHint.Text = result.Hint;
             Debug.WriteLine($"[InitialProfile] {result.Hint} → {result.Profile}");
         }
 
         /// <summary>
         /// 15초마다 네트워크/CPU 상태를 측정하여 프로파일을 자동 결정합니다.
-        /// 수동 모드(_profileAutoMode == false)일 때는 동작하지 않습니다.
         /// </summary>
+        private Dictionary<RtspTileViewModel,(int Session,int Events,long At)> _autoSamples436 = new();
+        private RtspOperationProfile _candidate436;
+        private int _autoVotes436;
+
+        internal static bool AcceptProfile436(RtspOperationProfile next, RtspOperationProfile active,
+            int samples, int streams, double cpu, ref RtspOperationProfile pending, ref int votes)
+        {
+            bool pressure = cpu >= 65 || (streams >= 16 && cpu >= 55);
+            if (streams == 0 || next == active || !double.IsFinite(cpu) ||
+                (samples == 0 && !pressure) ||
+                (samples < streams && next != RtspOperationProfile.Stability))
+            {
+                votes = 0;
+                return false;
+            }
+            votes = pending == next ? votes + 1 : 1;
+            pending = next;
+            if (votes < (next == RtspOperationProfile.Stability ? 2 : 3)) return false;
+            votes = 0;
+            return true;
+        }
+
         private void ProfileAutoTimer_Tick(object? sender, EventArgs e)
         {
-            if (!_profileAutoMode || _isShuttingDown || !_initialProfileTask.IsCompleted) return;
+            if (_isShuttingDown || !_initialProfileTask.IsCompleted) return;
 
             try
             {
                 // 1) CPU 측정 — 항상 EMA 적용 (초기 스파이크 무시)
                 double cpu = _lastCpuSample;
-                if (!double.IsFinite(cpu)) return;
+                if (!double.IsFinite(cpu)) { _autoVotes436 = 0; _autoSamples436.Clear(); return; }
                 _cpuUsage = _cpuUsage < 0.01
                     ? cpu                             // 첫 샘플
                     : _cpuUsage * 0.5 + cpu * 0.5;   // EMA α=0.5 (빠른 반응 → CPU 급등 즉시 감지)
 
-                // 2) 버퍼링률 — 연결 안정화 60초 이상 된 스트림만 사용
-                //    BufferingRate 단위 = 이벤트/초 (count / elapsed_seconds)
+                // A lifetime average masks recent congestion. Never compare across sessions or sleep.
+                long now = Environment.TickCount64;
+                int count = 0, totalStreams = 0;
                 double totalRate = 0;
-                int count = 0;
+                var current = new Dictionary<RtspTileViewModel,(int Session,int Events,long At)>();
                 foreach (var device in Devices)
                 {
-                    if (device.Rtsp == null) continue;
-                    var info = _rtspQualityManager.GetStreamInfo(
-                        device.Rtsp.StreamKey);
-                    // 연결 초기 60초는 VLC 버퍼링 이벤트가 많이 발생 → 제외
-                    if (info == null || info.Uptime < 60) continue;
-                    totalRate += info.BufferingRate;
+                    if (device.Rtsp is not { IsPlaying:true, IsFrozen:false } tile ||
+                        device.HasIdleHint || !device.IsConnected || device.HasIdentityNotice) continue;
+                    totalStreams++;
+                    var info = _rtspQualityManager.GetStreamInfo(tile.StreamKey);
+                    if (info == null || info.Uptime < 15 || !tile.Receiving436) continue;
+                    current[tile] = (tile.PlayerSessionGeneration, info.BufferingCount, now);
+                    if (!_autoSamples436.TryGetValue(tile, out var old) ||
+                        old.Session != tile.PlayerSessionGeneration || info.BufferingCount < old.Events ||
+                        now - old.At is < 5000 or > 35000) continue;
+                    totalRate += 1000.0 * (info.BufferingCount - old.Events) / (now - old.At);
                     count++;
                 }
-
-                double avgBuf = count > 0 ? totalRate / count : 0;
-                _avgBufferingRate = _avgBufferingRate < 0.000001
-                    ? avgBuf
-                    : _avgBufferingRate * 0.7 + avgBuf * 0.3;
-
-                int totalStreams = Devices.Count(d => d.Rtsp != null);
-
-                // 3) 프로파일 결정
-                var decided = DecideProfile(_cpuUsage, _avgBufferingRate, totalStreams);
-
-                // No mature stream data is not evidence of a good network. Keep the initial choice.
-                if (count == 0 && decided != RtspOperationProfile.Stability)
+                _autoSamples436 = current;
+                if (totalStreams == 0)
+                {
+                    _autoVotes436 = 0;
+                    _avgBufferingRate = 0;
                     return;
+                }
+                if (count > 0) _avgBufferingRate = totalRate / count;
+                var decided = DecideProfile(_cpuUsage, _avgBufferingRate, totalStreams);
+                if (!AcceptProfile436(decided, _operationProfile, count, totalStreams, _cpuUsage,
+                    ref _candidate436, ref _autoVotes436)) return;
 
-                // hint: bufRate를 "이벤트/분"으로 표시하면 직관적
-                string hint = $"CPU {_cpuUsage:F0}%  버퍼 {_avgBufferingRate * 60:F1}/분  {totalStreams}대";
+
                 Debug.WriteLine(
                     $"[ProfileAuto] cpu={_cpuUsage:F0}% bufRate={_avgBufferingRate:F4}/s " +
                     $"stableStreams={count}/{totalStreams} → {decided}");
@@ -3464,8 +3482,6 @@ namespace MultiQuest_Management
                 if (decided != _operationProfile)
                     ApplyProfile(decided);
 
-                if (TxtProfileHint != null)
-                    TxtProfileHint.Text = hint;
             }
             catch (Exception ex)
             {
@@ -3481,7 +3497,7 @@ namespace MultiQuest_Management
         ///   실제 "끊김 없음" 상태 = 0.0~0.02/s 수준.
         ///   실제 "심각한 끊김" 상태 = 0.5/s 이상.
         /// </summary>
-        private static RtspOperationProfile DecideProfile(
+        internal static RtspOperationProfile DecideProfile(
             double cpuPct, double bufRatePerSec, int streamCount)
         {
             // ─ 안정 우선 조건 ─────────────────────────────────────────
@@ -3513,98 +3529,8 @@ namespace MultiQuest_Management
         private void ApplyProfile(RtspOperationProfile profile)
         {
             _operationProfile = profile;
-            UpdateProfileUI();
+            foreach (var row in Devices) row.Rtsp?.QueueAutoProfile436(profile);
             Debug.WriteLine($"[Profile] 전환 → {profile}");
-        }
-
-        /// <summary>
-        /// 사이드바 프로파일 패널 UI를 현재 상태에 맞게 갱신합니다.
-        /// </summary>
-        private void UpdateProfileUI()
-        {
-            if (TxtProfileName == null) return;
-
-            // 프로파일 이름 + 색상
-            (string label, string color) = _operationProfile switch
-            {
-                RtspOperationProfile.Stability => ("안정 우선", "#FF8C42"),
-                RtspOperationProfile.Quality => ("화질 우선", "#3CE48C"),
-                _ => ("균형", "#5B9BD5")
-            };
-            TxtProfileName.Text = label;
-            TxtProfileName.Foreground = new System.Windows.Media.SolidColorBrush(
-                (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(color));
-
-            // AUTO 배지
-            TxtAutoMode.Text = _profileAutoMode ? "AUTO" : "수동";
-            TxtAutoMode.Foreground = _profileAutoMode
-                ? new System.Windows.Media.SolidColorBrush(
-                    System.Windows.Media.Colors.LightGreen)
-                : new System.Windows.Media.SolidColorBrush(
-                    System.Windows.Media.Colors.Orange);
-
-            // 수동 모드일 때 "자동 감지 켜기" 버튼 표시
-            BtnProfileAuto.Visibility = _profileAutoMode
-                ? Visibility.Collapsed
-                : Visibility.Visible;
-
-            // 활성 버튼 강조
-            HighlightProfileButton(_operationProfile);
-        }
-
-        private void HighlightProfileButton(RtspOperationProfile active)
-        {
-            var activeColor = System.Windows.Media.Color.FromRgb(0x1E, 0x4A, 0x8A);
-            var normalColor = System.Windows.Media.Color.FromRgb(0x2A, 0x34, 0x44);
-
-            BtnProfileStability.Background = new System.Windows.Media.SolidColorBrush(
-                active == RtspOperationProfile.Stability ? activeColor : normalColor);
-            BtnProfileBalanced.Background = new System.Windows.Media.SolidColorBrush(
-                active == RtspOperationProfile.Balanced ? activeColor : normalColor);
-            BtnProfileQuality.Background = new System.Windows.Media.SolidColorBrush(
-                active == RtspOperationProfile.Quality ? activeColor : normalColor);
-
-            var activeText = System.Windows.Media.Colors.White;
-            var normalText = System.Windows.Media.Color.FromRgb(0x9D, 0xB0, 0xC9);
-
-            BtnProfileStability.Foreground = new System.Windows.Media.SolidColorBrush(
-                active == RtspOperationProfile.Stability ? activeText : normalText);
-            BtnProfileBalanced.Foreground = new System.Windows.Media.SolidColorBrush(
-                active == RtspOperationProfile.Balanced ? activeText : normalText);
-            BtnProfileQuality.Foreground = new System.Windows.Media.SolidColorBrush(
-                active == RtspOperationProfile.Quality ? activeText : normalText);
-        }
-
-        // ─ 수동 버튼 핸들러 ──────────────────────────────────────────────
-
-        private void ProfileStability_Click(object sender, RoutedEventArgs e)
-        {
-            _profileSelectionVersion++;
-            _profileAutoMode = false;
-            ApplyProfile(RtspOperationProfile.Stability);
-        }
-
-        private void ProfileBalanced_Click(object sender, RoutedEventArgs e)
-        {
-            _profileSelectionVersion++;
-            _profileAutoMode = false;
-            ApplyProfile(RtspOperationProfile.Balanced);
-        }
-
-        private void ProfileQuality_Click(object sender, RoutedEventArgs e)
-        {
-            _profileSelectionVersion++;
-            _profileAutoMode = false;
-            ApplyProfile(RtspOperationProfile.Quality);
-        }
-
-        private void ProfileAuto_Click(object sender, RoutedEventArgs e)
-        {
-            _profileAutoMode = true;
-            _avgBufferingRate = 0.0;
-            _cpuUsage = 0.0;
-            UpdateProfileUI();
-            _initialProfileTask = DetectInitialProfileAsync();
         }
 
         // ====================== 앱 버튼들 ======================
@@ -6158,7 +6084,6 @@ namespace MultiQuest_Management
             _isScanning = true;
             ResetSearchToMirror();
             SupportPane.Visibility=Visibility.Collapsed;
-            ProfileToggle.IsChecked=false;
             ClassToolbar.IsEnabled=false;
             SecondaryTools.IsEnabled=false;
             SearchStatusText.Text = statusText;
@@ -7837,6 +7762,7 @@ namespace MultiQuest_Management
                 try { probe.Close(); } catch { }
             }
             _integrationVideoProbes.Clear();
+            _autoSamples436.Clear();
             try { _profileAutoTimer?.Stop(); } catch { }
             try { _cpuSampleTimer?.Dispose(); } catch { }
             try { _cpuCounter?.Dispose(); } catch { }
@@ -9426,8 +9352,7 @@ namespace MultiQuest_Management
             if (!_initialProfileStarted)
             {
                 _initialProfileStarted = true;
-                if (_profileAutoMode)
-                    _initialProfileTask = DetectInitialProfileAsync();
+                _initialProfileTask = DetectInitialProfileAsync();
             }
 
             // Window가 완전히 로드된 후 최대화 (작업 영역에 맞게)
@@ -11203,7 +11128,6 @@ namespace MultiQuest_Management
                 SecondaryTools.Visibility=Visibility.Visible;
                 CinemaButton.Content="간편 보기";
                 SupportPane.Visibility=Visibility.Collapsed;
-                ProfileToggle.IsChecked=false;
             }
             if (!ReferenceEquals(active,BtnXrGarden)) PanelXrGarden.Visibility=Visibility.Collapsed;
             PanelXrBrain.Visibility=Visibility.Collapsed;
@@ -12710,12 +12634,16 @@ namespace MultiQuest_Management
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(DisplayNumber));
                 OnPropertyChanged(nameof(ClassroomAccessibleName));
+                OnPropertyChanged(nameof(TileName436));
+                OnPropertyChanged(nameof(DetailName436));
             }
         }
 
         public int DisplayNumber => ManagementNumber;
         public string ClassroomLabel =>
             string.IsNullOrWhiteSpace(WallLabel) ? "이름 미설정" : WallLabel;
+        public string TileName436 => WallLabel == DisplayNumber.ToString("D2") ? string.Empty : ClassroomLabel;
+        public string DetailName436 => ("#" + DisplayNumber.ToString("D2") + " " + TileName436).TrimEnd();
         public string ClassroomAccessibleName =>
             "#" + DisplayNumber.ToString("D2") + " " + ClassroomLabel;
 
@@ -12757,11 +12685,14 @@ namespace MultiQuest_Management
             OnPropertyChanged(nameof(WallLabel));
             OnPropertyChanged(nameof(ClassroomLabel));
             OnPropertyChanged(nameof(ClassroomAccessibleName));
+            OnPropertyChanged(nameof(TileName436));
+            OnPropertyChanged(nameof(DetailName436));
         }
 
         public sealed record WallHealth(bool Connected, bool Video, string Battery,
             string Label, string Guide, bool Attention, bool BatteryAlert, bool CanRetry);
 
+        public bool PresentationSource436 { get; private set; }
         public WallHealth Wall { get; private set; } =
             new(false, false, "—", "확인 중", "", false, false, false);
 
@@ -12861,6 +12792,18 @@ namespace MultiQuest_Management
             bool canRetry=CanRequestReconnect && !HasIdentityNotice && !DiagnosticIsRecovering &&
                 HasDiagnostic && DiagnosticCode!="MQ-STREAM-003" &&
                 (sample==null || !ConnectionDiagnosticPolicy.IsManualStop(sample));
+            // Showing the existing surface is not proof of native displayed frames.
+            bool permit = connected && sameSource && sample != null && !HasIdentityNotice &&
+                !HasIdleHint && !HasDiagnostic && !ConnectionDiagnosticPolicy.IsManualStop(sample) &&
+                (video || (sample.Interactive && !sample.DeviceIdle && sample.PowerSampleValid == true &&
+                    sample.PowerSampleAgeMs is >= 0 and < 10000 && (sample.MirrorDisplayState is null or 2) &&
+                    sample.LastScreenEvent != "SCREEN_OFF" && HasFreshSource &&
+                    Rtsp is { IsPlaying:true, IsFrozen:false, DisplayMeter436:false, Receiving436:true, HasVideoOutputEvidence:true }));
+            if (PresentationSource436 != permit)
+            {
+                PresentationSource436 = permit;
+                OnPropertyChanged(nameof(PresentationSource436));
+            }
             var next=new WallHealth(connected,video,battery,label,guide,attention,HasBatteryWarning,canRetry);
             if(next==Wall)return;
             Wall=next;

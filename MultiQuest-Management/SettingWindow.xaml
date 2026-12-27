@@ -5,10 +5,15 @@
         WindowStartupLocation="CenterOwner"
         Background="#0B0D1B">
     <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ClassroomTools436.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
         <SolidColorBrush x:Key="Text" Color="#F2F4FF"/>
         <SolidColorBrush x:Key="TextDim" Color="#A0A9C7"/>
         <SolidColorBrush x:Key="Stroke" Color="#303652"/>
         <SolidColorBrush x:Key="Card" Color="#171B30"/>
+        </ResourceDictionary>
     </Window.Resources>
 
     <Grid x:Name="SettingsBody" Margin="12">
@@ -73,9 +78,9 @@
         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
             <Button Content="추가"       Width="80" Margin="0,0,6,0" Click="Add_Click"/>
             <Button Content="삭제"       Width="80" Margin="0,0,6,0" Click="Remove_Click"/>
-            <Button Content="전체 삭제" ToolTip="등록한 시리얼 매핑을 모두 지웁니다."  Width="90" Margin="0,0,6,0" Click="ClearAll_Click"
-                    Foreground="#FF5963"/>
-            <Button Content="저장"       Width="90" Margin="0,0,6,0" Click="Save_Click"/>
+            <Button Content="전체 삭제" Background="#391F36" ToolTip="등록한 시리얼 매핑을 모두 지웁니다."  Width="90" Margin="0,0,6,0" Click="ClearAll_Click"
+                    Foreground="#FFBACA"/>
+            <Button Content="저장" Background="#604EE1"       Width="90" Margin="0,0,6,0" Click="Save_Click"/>
             <Button Content="닫기"       Width="90" Click="Close_Click"/>
         </StackPanel>
     </Grid>

@@ -114,7 +114,7 @@ public partial class MainWindow
     private void WallEscape(object sender,KeyEventArgs e)
     {
         if(e.Key!=Key.Escape || ScopeBlocked || _reviewOpen || !PanelMetaDevice.IsVisible)return;
-        if(ProfileToggle.IsChecked==true) ProfileToggle.IsChecked=false;
+        if(ContentRoutes436.IsVisible) ToggleContent436(sender,e);
         else if(SupportPane.IsVisible) SupportPane.Visibility=Visibility.Collapsed;
         else return;
         e.Handled=true;

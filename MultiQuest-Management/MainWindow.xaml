@@ -307,11 +307,11 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="18,0">
                 <Path Fill="#9889FF" Data="M0,0 H8 V8 H0 Z M11,0 H19 V8 H11 Z M0,11 H8 V19 H0 Z M11,11 H19 V19 H11 Z"/>
                 <TextBlock Text="MultiQuest" Foreground="#F2F4FF" FontWeight="Bold" FontSize="17" Margin="9,0,14,0"/>
-                <TextBlock Text="교실 관리" Foreground="#A0A9C7" VerticalAlignment="Center"/>
+                <TextBlock x:Name="WallSummary" Foreground="#D6DCF2" FontSize="12" Margin="18,0,0,0" VerticalAlignment="Center" MaxWidth="414" TextTrimming="CharacterEllipsis"
+                                   ToolTip="등록, 기기 응답, PC 영상, 명령 대상 자격은 별개입니다. 대상 표시를 누르면 제외 사유를 볼 수 있습니다."/>
             </StackPanel>
 
-            <TextBlock MaxWidth="330" TextTrimming="CharacterEllipsis" Text="{Binding Text,ElementName=ScopeText}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                       Foreground="#BFB4FF" FontWeight="SemiBold"/>
+
             <!-- Window Control Buttons -->
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <!-- Minimize Button -->
@@ -413,7 +413,9 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
                 <Button Style="{StaticResource Desk}" Content="배터리 · 성능" Click="OpenBatteryLedger_Click"/>
                 <Button Style="{StaticResource Desk}" x:Name="RegistrationButton" Content="등록 설정" Click="OpenSettings_Click" ToolTip="등록 내보내기 · 가져오기 · 백업 복원"/>
             </StackPanel>
-            <WrapPanel>
+            <StackPanel>
+                <Button HorizontalAlignment="Left" Style="{StaticResource Desk}" Content="콘텐츠 목록" Click="ToggleContent436" x:Name="ContentSwitch436" ToolTip="분류별 앱 화면을 열거나 닫습니다. 일괄 실행에서도 앱을 선택할 수 있어요."/>
+                <WrapPanel x:Name="ContentRoutes436" Visibility="Collapsed">
                 <Button Style="{StaticResource Desk}" x:Name="BtnMetaDevice" Content="미러링" Background="#685AF7" ToolTip="미러링 화면으로 돌아가기 · 명령 대상 유지" Click="BtnMetaDevice_Click"/>
                 <Button Style="{StaticResource Desk}" x:Name="BtnXrExperience" Content="XR 체험" Click="BtnXrExperience_Click"/>
                 <Button Style="{StaticResource Desk}" x:Name="BtnXrCoding" Content="코딩" Click="BtnXrCoding_Click"/>
@@ -421,17 +423,18 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
                 <Button Style="{StaticResource Desk}" x:Name="BtnXrGarden" Content="스마트팜" Click="BtnXrGarden_Click"/>
                 <Button Style="{StaticResource Desk}" x:Name="BtnMindStep" Content="액티비티" Click="BtnMindStep_Click" Visibility="Collapsed"/>
 
-            </WrapPanel>
+                </WrapPanel>
+            </StackPanel>
         </DockPanel>
         <Border x:Name="ClassToolbar" Grid.Row="1" CornerRadius="11" Background="#171B30" Margin="4,1,4,5" Padding="7,4">
             <DockPanel>
                 <!-- Keep both commands together even when secondary tools wrap. -->
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button x:Name="ClassroomLaunch" AutomationProperties.AutomationId="ClassroomLaunch"
-                            Style="{StaticResource FleetAction}" Content="일괄 실행 · 0대" Background="#604EE1"
+                            Style="{StaticResource FleetAction}" Content="일괄 실행 · 0대" Background="#6453EC"
                             IsEnabled="False" Click="LaunchClassroom" ToolTip="수업 앱을 고르고 대상 기기를 확인합니다."/>
                     <Button x:Name="ClassroomStop" AutomationProperties.AutomationId="ClassroomStop"
-                            Style="{StaticResource FleetAction}" Content="일괄 종료 · 0대" Background="#51283B" Foreground="#FFCAD4"
+                            Style="{StaticResource FleetAction}" Content="일괄 종료 · 0대" Background="#391F36" BorderBrush="#85435F" Foreground="#FFCAD4"
                             IsEnabled="False" Click="AllDeviceStopAppBtn_Click" ToolTip="수업 앱을 종료합니다. 헤드셋 전원은 유지됩니다."/>
                 </StackPanel>
                 <WrapPanel VerticalAlignment="Center">
@@ -447,18 +450,18 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
                     <Button Style="{StaticResource Desk}" x:Name="ResetScope" Content="전체로 변경" Click="ChooseAllDevices" Visibility="Collapsed"
                             ToolTip="체크를 해제하고 명령 가능한 모든 기기를 대상으로 합니다."/>
                     <WrapPanel x:Name="SecondaryTools" VerticalAlignment="Center">
-                        <TextBlock x:Name="WallSummary" Foreground="#D6DCF2" FontSize="12" Margin="6,9,6,6"
-                                   ToolTip="등록, 기기 응답, PC 영상, 명령 대상 자격은 별개입니다. 대상 표시를 누르면 제외 사유를 볼 수 있습니다."/>
                     <Button Style="{StaticResource Desk}" x:Name="SupportButton" IsEnabled="{Binding IsEnabled,ElementName=BtnMetaDevice}" Click="ToggleSupport" Content="기기 도움" ToolTip="기기별 문제와 해결 방법 확인" Foreground="#FFCA66"/>
-                    <ToggleButton x:Name="ProfileToggle" Checked="OpenReceiveOptions" Background="#DED9FF" Foreground="#22213C" BorderThickness="0" Padding="10,5" Margin="3" ToolTip="PC 수신 프로파일">
-                        <StackPanel Orientation="Horizontal"><TextBlock Text="수신  "/><TextBlock Text="{Binding Text, ElementName=TxtProfileName}"/><TextBlock Text="  ▾"/></StackPanel>
-                    </ToggleButton>
                     <Button Style="{StaticResource Desk}" x:Name="BtnSearchDevice" Click="AgentSearchButton_Click" Content="기기 찾기" Background="#5144C9"/>
                     </WrapPanel>
                 </WrapPanel>
             </DockPanel>
         </Border>
         <DockPanel Grid.Row="2">
+                <Menu DockPanel.Dock="Top" Background="Transparent" Margin="8,8,8,0" Visibility="Collapsed">
+                    <MenuItem Header="&#x2699; 설정" Foreground="White" FontWeight="Bold" FontSize="13">
+                        <MenuItem Header="방 설정 전체 초기화" Click="ResetGuardianBtn_Click" Foreground="Black"/>
+                    </MenuItem>
+                </Menu>
             <Border x:Name="SupportPane" DockPanel.Dock="Right" Width="230" Margin="5,4,4,4" Padding="11"
                     CornerRadius="12" Background="#171B30" Visibility="Collapsed">
                 <DockPanel>
@@ -487,178 +490,6 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
                         </ItemsControl>
                     </ScrollViewer>
                 </DockPanel>
-            </Border>
-            <Border DockPanel.Dock="Right" Width="197" Margin="6,4,2,4" Background="#171B30" CornerRadius="10" Padding="9">
-                <Border.Style>
-                    <Style TargetType="Border">
-                        <Setter Property="Visibility" Value="Collapsed"/>
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsChecked,ElementName=ProfileToggle}" Value="True">
-                                <Setter Property="Visibility" Value="Visible"/>
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Border.Style>
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel>
-                <Menu DockPanel.Dock="Top" Background="Transparent" Margin="8,8,8,0" Visibility="Collapsed">
-                    <MenuItem Header="&#x2699; 설정" Foreground="White" FontWeight="Bold" FontSize="13">
-                        <MenuItem Header="방 설정 전체 초기화" Click="ResetGuardianBtn_Click" Foreground="Black"/>
-                    </MenuItem>
-                </Menu>
-
-                    <Border Background="#171B30" CornerRadius="10" Margin="0,0,0,8" Padding="8,6">
-                        <StackPanel>
-                            <!-- 레이블 + 현재 프로파일 -->
-                            <Grid Margin="0,0,0,4">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="수신 프로파일"
-                                           Foreground="#9DB0C9" FontSize="12" VerticalAlignment="Center"/>
-                                <TextBlock x:Name="TxtAutoMode" Grid.Column="1"
-                                           Text="AUTO" Foreground="#4CE4AF" FontSize="12" FontWeight="Bold"
-                                           VerticalAlignment="Center"/>
-                            </Grid>
-                            <!-- 현재 프로파일 이름 -->
-                            <TextBlock x:Name="TxtProfileName" Text="Balanced"
-                                       Foreground="White" FontSize="13" FontWeight="Bold"
-                                       HorizontalAlignment="Center" Margin="0,0,0,6"/>
-                            <!-- 진단 수치 -->
-                            <TextBlock x:Name="TxtProfileHint" Text=""
-                                       Foreground="#9DB0C9" FontSize="12" TextWrapping="Wrap"
-                                       HorizontalAlignment="Center" Margin="0,0,0,6"/>
-                            <!-- 3개 버튼 -->
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <Button x:Name="BtnProfileStability" Grid.Column="0"
-                                        Content="안정" FontSize="12" Height="30" Margin="1,0"
-                                        Click="ProfileStability_Click">
-                                    <Button.Style>
-                                        <Style TargetType="Button">
-                                            <Setter Property="Background" Value="#2A3444"/>
-                                            <Setter Property="Foreground" Value="#9DB0C9"/>
-                                            <Setter Property="BorderThickness" Value="0"/>
-                                            <Setter Property="Cursor" Value="Hand"/>
-                                            <Setter Property="Template">
-                                                <Setter.Value>
-                                                    <ControlTemplate TargetType="Button">
-                                                        <Border x:Name="bd" CornerRadius="6"
-                                                                Background="{TemplateBinding Background}"
-                                                                BorderBrush="{TemplateBinding BorderBrush}"
-                                                                BorderThickness="{TemplateBinding BorderThickness}">
-                                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                                        </Border>
-                                                        <ControlTemplate.Triggers>
-                                                            <Trigger Property="IsMouseOver" Value="True">
-                                                                <Setter TargetName="bd" Property="Opacity" Value="0.8"/>
-                                                            </Trigger>
-                                                        </ControlTemplate.Triggers>
-                                                    </ControlTemplate>
-                                                </Setter.Value>
-                                            </Setter>
-                                        </Style>
-                                    </Button.Style>
-                                </Button>
-                                <Button x:Name="BtnProfileBalanced" Grid.Column="1"
-                                        Content="균형" FontSize="12" Height="30" Margin="1,0"
-                                        Click="ProfileBalanced_Click">
-                                    <Button.Style>
-                                        <Style TargetType="Button">
-                                            <Setter Property="Background" Value="#2A3444"/>
-                                            <Setter Property="Foreground" Value="#9DB0C9"/>
-                                            <Setter Property="BorderThickness" Value="0"/>
-                                            <Setter Property="Cursor" Value="Hand"/>
-                                            <Setter Property="Template">
-                                                <Setter.Value>
-                                                    <ControlTemplate TargetType="Button">
-                                                        <Border x:Name="bd" CornerRadius="6"
-                                                                Background="{TemplateBinding Background}"
-                                                                BorderBrush="{TemplateBinding BorderBrush}"
-                                                                BorderThickness="{TemplateBinding BorderThickness}">
-                                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                                        </Border>
-                                                        <ControlTemplate.Triggers>
-                                                            <Trigger Property="IsMouseOver" Value="True">
-                                                                <Setter TargetName="bd" Property="Opacity" Value="0.8"/>
-                                                            </Trigger>
-                                                        </ControlTemplate.Triggers>
-                                                    </ControlTemplate>
-                                                </Setter.Value>
-                                            </Setter>
-                                        </Style>
-                                    </Button.Style>
-                                </Button>
-                                <Button x:Name="BtnProfileQuality" Grid.Column="2"
-                                        Content="화질" FontSize="12" Height="30" Margin="1,0"
-                                        Click="ProfileQuality_Click">
-                                    <Button.Style>
-                                        <Style TargetType="Button">
-                                            <Setter Property="Background" Value="#2A3444"/>
-                                            <Setter Property="Foreground" Value="#9DB0C9"/>
-                                            <Setter Property="BorderThickness" Value="0"/>
-                                            <Setter Property="Cursor" Value="Hand"/>
-                                            <Setter Property="Template">
-                                                <Setter.Value>
-                                                    <ControlTemplate TargetType="Button">
-                                                        <Border x:Name="bd" CornerRadius="6"
-                                                                Background="{TemplateBinding Background}"
-                                                                BorderBrush="{TemplateBinding BorderBrush}"
-                                                                BorderThickness="{TemplateBinding BorderThickness}">
-                                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                                        </Border>
-                                                        <ControlTemplate.Triggers>
-                                                            <Trigger Property="IsMouseOver" Value="True">
-                                                                <Setter TargetName="bd" Property="Opacity" Value="0.8"/>
-                                                            </Trigger>
-                                                        </ControlTemplate.Triggers>
-                                                    </ControlTemplate>
-                                                </Setter.Value>
-                                            </Setter>
-                                        </Style>
-                                    </Button.Style>
-                                </Button>
-                            </Grid>
-                            <!-- AUTO 복귀 버튼 -->
-                            <Button x:Name="BtnProfileAuto" Content="자동 감지 켜기"
-                                    FontSize="12" Height="30" Margin="0,4,0,0"
-                                    Visibility="Collapsed"
-                                    Click="ProfileAuto_Click">
-                                <Button.Style>
-                                    <Style TargetType="Button">
-                                        <Setter Property="Background" Value="#253040"/>
-                                        <Setter Property="Foreground" Value="#4CE4AF"/>
-                                        <Setter Property="BorderThickness" Value="0"/>
-                                        <Setter Property="Cursor" Value="Hand"/>
-                                        <Setter Property="Template">
-                                            <Setter.Value>
-                                                <ControlTemplate TargetType="Button">
-                                                    <Border x:Name="bd" CornerRadius="5"
-                                                            Background="{TemplateBinding Background}">
-                                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                                    </Border>
-                                                    <ControlTemplate.Triggers>
-                                                        <Trigger Property="IsMouseOver" Value="True">
-                                                            <Setter TargetName="bd" Property="Opacity" Value="0.8"/>
-                                                        </Trigger>
-                                                    </ControlTemplate.Triggers>
-                                                </ControlTemplate>
-                                            </Setter.Value>
-                                        </Setter>
-                                    </Style>
-                                </Button.Style>
-                            </Button>
-                        </StackPanel>
-                    </Border>
-
-                        <TextBlock Foreground="#BAC1DD" TextWrapping="Wrap" Text="PC에서 영상을 받는 방식만 바뀝니다. 헤드셋의 송출 해상도와 프레임 수는 유지됩니다."/>
-                    </StackPanel>
-                </ScrollViewer>
             </Border>
             <Grid>
                 <!-- ── 패널 1: XR체험프로그램 (앱 아이콘 2×5) ── -->
@@ -1191,7 +1022,7 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
                                                                VerticalAlignment="Center" ToolTip="등록 순번">
                                                             <Run Text="{Binding DisplayNumber, StringFormat={}#{0:D2}, Mode=OneWay}"/>
                                                         </TextBlock>
-                                                        <TextBlock Text="{Binding ClassroomLabel,Mode=OneWay}" VerticalAlignment="Center" FontWeight="Bold" FontSize="13"
+                                                        <TextBlock Text="{Binding TileName436,Mode=OneWay}" VerticalAlignment="Center" FontWeight="Bold" FontSize="13"
                                                                    Foreground="#F2F4FF" TextTrimming="CharacterEllipsis"/>
                                                     </DockPanel>
                                                 </local:ClassroomPicker>
@@ -1247,10 +1078,10 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
                                                     </TextBlock>
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="2" Orientation="Horizontal">
-                                                    <TextBlock Text="영상 수신" FontSize="12" Foreground="#4CE4AF" VerticalAlignment="Center" Margin="4,0,8,0">
+                                                    <TextBlock Text="{Binding Wall.Label}" MaxWidth="138" TextTrimming="CharacterEllipsis" ToolTip="{Binding Wall.Guide}" FontSize="12" Foreground="#C6CEF0" VerticalAlignment="Center" Margin="4,0,8,0">
                                                         <TextBlock.Style>
                                                             <Style TargetType="TextBlock">
-                                                                <Setter Property="Visibility" Value="{Binding ActualWidth,ElementName=TileHeader,Converter={StaticResource WallWidth},ConverterParameter=408}"/>
+                                                                <Setter Property="Visibility" Value="{Binding ActualWidth,ElementName=TileHeader,Converter={StaticResource WallWidth},ConverterParameter=485}"/>
                                                                 <Style.Triggers><DataTrigger Binding="{Binding Wall.Attention}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
                                                             </Style>
                                                         </TextBlock.Style>

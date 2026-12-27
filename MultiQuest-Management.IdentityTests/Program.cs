@@ -2130,6 +2130,16 @@ internal static class Program
             throw new InvalidDataException("numeric device ID coerced");
         }
         catch (JsonException) { }
+        var candidate436 = RtspOperationProfile.Balanced;
+        int votes436 = 0;
+        bool Auto436(double cpu, double rate, int n, int valid) =>
+            MainWindow.AcceptProfile436(MainWindow.DecideProfile(cpu,rate,n), RtspOperationProfile.Balanced,
+                valid,n,cpu,ref candidate436,ref votes436);
+        Require(!Auto436(10,0,4,0) && !Auto436(10,0,4,3), "profile missing network evidence");
+        Require(!Auto436(20,0,4,4) && !Auto436(20,0,4,4) && Auto436(20,0,4,4), "three stable windows");
+        Require(!Auto436(20,0.4,4,4) && Auto436(20,0.4,4,4), "sustained congestion");
+        Require(!Auto436(56,0,16,0) && Auto436(56,0,16,0), "16 streams CPU pressure");
+        Require(!Auto436(99,0,0,0) && !Auto436(double.NaN,0,4,4), "empty and unknown");
         var meter436 = new OutputProgress436();
         Require(!meter436.Advance(0,100,4,true), "436 baseline");
         Require(!meter436.Advance(1000,200,4,true) && meter436.Receiving(1000) && !meter436.Displaying(1000), "436 stale picture");

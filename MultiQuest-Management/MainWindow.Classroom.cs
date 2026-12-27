@@ -173,7 +173,7 @@ public partial class MainWindow
         UpdateViewport();
         int eligible=Devices.Count(d=>ClassroomTarget.Eligible(d,Devices));
         int excluded=Devices.Count-eligible;
-        WallSummary.Text=$"등록 {Devices.Count}   연결 {Devices.Count(d=>d.Wall.Connected)}   영상 {Devices.Count(d=>d.Wall.Video)}   명령 가능 {eligible}   제외 {excluded}";
+        WallSummary.Text=$"등록 {Devices.Count}   연결 {Devices.Count(d=>d.Wall.Connected)}   표시 확인 {Devices.Count(d=>d.Wall.Video)}   명령 가능 {eligible}   제외 {excluded}";
         NoDevices.Visibility=Devices.Count==0?Visibility.Visible:Visibility.Collapsed;
         bool valid=SelectionValid();
         bool all=_classTargets.Count==0 && valid;
@@ -370,15 +370,21 @@ public partial class MainWindow
         menu.IsOpen=true;
     }
 
-    private void OpenReceiveOptions(object sender,RoutedEventArgs args)
+    private void ToggleContent436(object sender, RoutedEventArgs args)
     {
-        if(SupportPane!=null)SupportPane.Visibility=Visibility.Collapsed;
+        bool open=ContentRoutes436.Visibility!=Visibility.Visible;
+        if(!open && PanelMetaDevice.Visibility!=Visibility.Visible)
+        {
+            BtnMetaDevice_Click(BtnMetaDevice,new RoutedEventArgs());
+            if(PanelMetaDevice.Visibility!=Visibility.Visible) return;
+        }
+        ContentRoutes436.Visibility=open?Visibility.Visible:Visibility.Collapsed;
+        ContentSwitch436.Content=open?"목록 접기 · 미러링으로":"콘텐츠 목록";
     }
 
     private void ShowCardHelp(object sender,RoutedEventArgs args)
     {
         if(CardDevice(sender) is not Device device || SearchOverlay.Visibility==Visibility.Visible)return;
-        ProfileToggle.IsChecked=false;
         SupportPane.Visibility=Visibility.Visible;
         UpdateWall();
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded,new Action(()=>{
@@ -392,7 +398,6 @@ public partial class MainWindow
     {
         if(ScopeBlocked)return;
         bool opening=SupportPane.Visibility!=Visibility.Visible;
-        if(opening)ProfileToggle.IsChecked=false;
         SupportPane.Visibility=opening?Visibility.Visible:Visibility.Collapsed;
         if(opening)BtnMetaDevice_Click(sender,args);
         UpdateWall();
@@ -404,7 +409,6 @@ public partial class MainWindow
         SecondaryTools.Visibility=compact?Visibility.Collapsed:Visibility.Visible;
         if(compact)
         {
-            ProfileToggle.IsChecked=false;
             SupportPane.Visibility=Visibility.Collapsed;
         }
         CinemaButton.Content=compact?"도구 표시":"간편 보기";

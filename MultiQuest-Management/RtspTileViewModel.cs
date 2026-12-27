@@ -21,7 +21,9 @@ namespace MultiQuest_Management
         private readonly VlcLib _libVlc;
         private readonly RtspQualityManager _qualityManager;
         private readonly bool _disableHardwareDecoding;
-        private readonly RtspOperationProfile _profile;
+        private volatile RtspOperationProfile _profile;
+        private volatile RtspOperationProfile _nextProfile436;
+        internal void QueueAutoProfile436(RtspOperationProfile profile) => _nextProfile436 = profile;
 
         private VlcMedia? _media;
         private VlcMediaPlayer _mediaPlayer = null!;
@@ -331,7 +333,7 @@ namespace MultiQuest_Management
             Agent = agent;
             _qualityManager = qualityManager;
             _disableHardwareDecoding = disableHardwareDecoding;
-            _profile = profile;
+            _profile = _nextProfile436 = profile;
             _snapshotDirectory = snapshotDirectory;
             System.Threading.Interlocked.Increment(
                 ref _createdTileCount);
@@ -730,6 +732,8 @@ namespace MultiQuest_Management
                         ref _sessionGeneration);
                 }
 
+                // Apply only at a natural start. Never tear down RTSP for tuning.
+                _profile = _nextProfile436;
                 _currentQuality = _qualityManager.RegisterStream(
                     StreamKey,
                     activeStreamCount);

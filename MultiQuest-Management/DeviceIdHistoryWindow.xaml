@@ -6,15 +6,15 @@
         WindowStartupLocation="CenterOwner"
         Background="#0B0D1B">
     <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ClassroomTools436.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
         <SolidColorBrush x:Key="Text" Color="#F2F4FF"/>
         <SolidColorBrush x:Key="Card" Color="#171B30"/>
         <SolidColorBrush x:Key="Stroke" Color="#303652"/>
-        <Style TargetType="Button">
-            <Setter Property="Foreground" Value="{StaticResource Text}"/>
-            <Setter Property="Background" Value="#1A2230"/>
-            <Setter Property="BorderBrush" Value="#2B3B56"/>
-            <Setter Property="Padding" Value="10,5"/>
-        </Style>
+
+        </ResourceDictionary>
     </Window.Resources>
 
     <Grid Margin="14">
@@ -42,10 +42,10 @@
                      Height="30"
                      Margin="0,0,8,0"
                      VerticalContentAlignment="Center"/>
-            <Button Content="ID 저장"
+            <Button Content="ID 저장" Background="#604EE1"
                     Click="SaveCurrentId_Click"
                     Margin="0,0,8,0"/>
-            <Button Content="명시적 초기화"
+            <Button Content="ID 초기화"
                     Click="ClearCurrentId_Click"
                     Foreground="#FF8A8F"
                     Margin="0,0,8,0"/>
