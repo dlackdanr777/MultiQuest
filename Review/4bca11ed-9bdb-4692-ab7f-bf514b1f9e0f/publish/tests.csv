@@ -1,0 +1,17 @@
+id,target,suite,result,passed,total,evidence,notes
+T01,Agent,Quality441Test,PASS,4,4,JUnit output,300+ repeated transitions
+T02,Agent,full testDebugUnitTest,PASS,168,168,JUnit output,0 failures/errors/skips
+T03,Agent,B JVM+Debug+Release true,PASS,3,3,Gradle output,wake true adaptive true
+T04,Agent,A Release false,PASS,1,1,Gradle output,wake true adaptive false
+T05,Manager,Checks budget/DTO,PASS,671,671,Checks output,limit and adaptive payload cases
+T06,Manager,Debug/Release,PASS,2,2,isolated artifacts,0 errors 642 warnings
+T07,Manager,Identity/Picture/Wall,PASS,681,681,console runners,114+32+535
+T08,Manager,Integration,PASS,17,17,TestResults/20261227-142530/integration,legacy regression
+T09,WPF,1-device 60s,PASS,1,1,local-video video-1,1/0 players/media
+T10,WPF,13-device SleepGuard 60s,PASS,1,1,local-video sleep13,PLAY/CAPTURE 0
+T11,WPF,16-device 30s,PASS,1,1,local-video video-16,16/0 players/media
+T12,WPF,shared mirror 1 device 10 cycles,PASS,1,1,shared-mirror-10-one,PLAY/CAPTURE delta 0
+T13,WPF,shared mirror 2 devices exploratory,FAIL,0,1,shared-mirror-10,one player recreated at round 9
+T14,Manager,Poll441 live HTTP/clock,NOT_RUN,0,0,N/A,Integration guard and FieldCheck unavailable
+T15,Node,FieldCheck.cjs,NOT_RUN,0,0,N/A,node unavailable
+T16,Hardware,FieldLab A/B,NOT_RUN,0,0,N/A,no install or ADB

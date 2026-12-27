@@ -1389,6 +1389,7 @@ namespace MultiQuest_Management
                     {
                         _lastCpuSample =
                             _cpuCounter.NextValue();
+                        System.Threading.Interlocked.Exchange(ref _cpuAt441, Environment.TickCount64);
                     }
                     catch (Exception ex)
                     {
@@ -2974,6 +2975,7 @@ namespace MultiQuest_Management
                 ProcessAdaptiveMirroringControl(
                     observations,
                     sampledAtUtc);
+                Poll441();
             }
             catch (Exception ex)
             {
@@ -11523,6 +11525,7 @@ namespace MultiQuest_Management
     // ====================== Quest Agent Info ======================
     public sealed class LiveEncoderSample
     {
+        [JsonPropertyName("adaptive441")] public JsonElement? Adaptive441 { get; set; }
         public long? WakeGuard { get; set; }
         public long? PushBusyMs { get; set; }
         public long? LastPushMs { get; set; }

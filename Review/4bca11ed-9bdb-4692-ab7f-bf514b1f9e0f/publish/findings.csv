@@ -1,0 +1,5 @@
+id,severity,area,finding,action,status,evidence
+MQ4311-F01,high,Shared mirror,"An exploratory 2-device shared-mirror run recreated one player at round 9 and added PLAY.","Preserved trace and did not broaden to 441 causation. Required 1-device 10-cycle run passed.","HYPOTHESIS","2-device trace; Poll441 disabled in integration."
+MQ4311-F02,info,441 live path,"Existing IntegrationTestRuntime disables Poll441 and the available package has no injected fake HTTP/clock runner for that path.","Ran 671 budget checks and 168 JVM; marked live Poll 441 unverified.","UNVERIFIED","MainWindow.Quality441 guard and missing Node FieldCheck."
+MQ4311-F03,info,Tooling,Node is unavailable on PATH.,"Did not install or alter system policy.","NOT_RUN","FieldCheck.cjs unavailable."
+MQ4311-F04,info,Hardware,Physical A/B, PIP and 40-second scene evidence were outside local non-interference scope.,"Preserved APK artifacts and recorded manual next steps.","NOT_RUN","No ADB/install/permission/firewall."

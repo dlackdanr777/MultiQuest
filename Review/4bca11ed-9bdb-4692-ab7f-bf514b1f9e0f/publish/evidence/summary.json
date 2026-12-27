@@ -1,0 +1,45 @@
+{
+  "correlationId": "4bca11ed-9bdb-4692-ab7f-bf514b1f9e0f",
+  "featureRunId": "7686abe4-eca9-4a1a-a04e-fb81fee46316",
+  "managerHead": "cf0ea348c96b6940a68615298fbacc8e6f5b9885",
+  "agentHead": "94d4d563862e935716ce8c20cb8de84acbd8e2c7",
+  "preflight": "Both OK",
+  "tests": {
+    "agentJvm": "168/168",
+    "quality441": "4/4",
+    "managerChecks": "671",
+    "managerIdentity": "114/114",
+    "picture": "32/32",
+    "wall": "535/535",
+    "integration": "17/17",
+    "loopback1": "PASS",
+    "sleep13": "PASS",
+    "loopback16": "PASS",
+    "sharedMirrorOne10": "PASS",
+    "sharedMirrorTwoExploratory": "FAIL"
+  },
+  "lifetime": {
+    "sleepPlayers": "13->13",
+    "sleepMedia": "13->13",
+    "sleepNewPlay": 0,
+    "sleepNewCapture": 0,
+    "sharedOneNewPlay": 0,
+    "sharedOneNewCapture": 0
+  },
+  "artifacts": {
+    "aReleaseSha256": "6e9df6b1fa3442d6513d2a242c9000e393b55e6ac8cf748ac74cf5737ae62ed8",
+    "bReleaseSha256": "671de314a734b4a674f2967b0c62ef827e3580d8050c8843d6f1518b503e8c22",
+    "bDebugSha256": "65d615406c123708271af85759bcf1201a9f0b9dfa93d98989ab527f46d2ccb0",
+    "certificateSha256": "b25294f0154145e7f1df9c0997864c1b18940439f4d9bcb23d84a25ab7b37cb4",
+    "abi": "arm64-v8a",
+    "libadbCount": 1
+  },
+  "notRun": [
+    "Node FieldCheck",
+    "Poll441 live HTTP/clock integration",
+    "Quest FieldLab 5/10/3/4 A/B",
+    "physical 40-second black scene and PIP",
+    "ADB install/permissions/firewall/process control",
+    "long soak"
+  ]
+}

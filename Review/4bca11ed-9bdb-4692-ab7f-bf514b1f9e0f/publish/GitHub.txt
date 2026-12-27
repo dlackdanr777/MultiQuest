@@ -1,0 +1,7 @@
+[Feat] Agent/Manager 적응형 품질 441 통합
+
+- 단일 RTSP subscriber와 438 세대 상태를 확인한 뒤 Android 적응 품질 제안·원복을 직렬화했습니다.
+- Manager가 표시/버퍼/손실/CPU/창 폭 기반 한도와 기기·세대·취소 상태를 재확인한 뒤 제안합니다.
+- Agent JVM 168건, Manager Checks 671건과 Debug/Release, 1/13/16대 SleepGuard를 통과했습니다.
+- 1대 10회 전체보기는 PLAY/CAPTURE 증가 0이며 2대 탐색 시험과 Poll441 실경로는 별도 미검증입니다.
+- A/B APK와 해시는 보존했고 Quest 설치·화질·배터리 검증은 수행하지 않았습니다.
