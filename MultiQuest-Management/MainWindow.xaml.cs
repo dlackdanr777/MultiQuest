@@ -8567,8 +8567,8 @@ namespace MultiQuest_Management
                 return false;
 
             var tile = request.Player;
-            if (tile != null && AgentRtspRecoveryPolicy.HasRecentVideo(
-                    tile.HasVideoOutputEvidence, tile.VideoEvidenceAgeMilliseconds))
+            if (tile != null && (tile.Receiving436 || AgentRtspRecoveryPolicy.HasRecentVideo(
+                    tile.HasVideoOutputEvidence, tile.VideoEvidenceAgeMilliseconds)))
             {
                 TraceRecovery(request, "blocked:recent-video");
                 return false;
@@ -8759,7 +8759,7 @@ namespace MultiQuest_Management
                 if (_deviceRecoveryInProgress.Contains(key) || _rtspRecoveryPending.IsActive(key)) return;
             }
             if (d.Rtsp is { } tile &&
-                (tile.PlayerAgeMilliseconds is >= 0 and < 5000 ||
+                (tile.Receiving436 || tile.PlayerAgeMilliseconds is >= 0 and < 5000 ||
                  AgentRtspRecoveryPolicy.HasRecentVideo(tile.HasVideoOutputEvidence,
                      tile.VideoEvidenceAgeMilliseconds))) return;
             // Same queue, budget, target, epoch and first-output checks as normal recovery.
@@ -9046,7 +9046,7 @@ namespace MultiQuest_Management
             // A power transition alone is not a failure. Let the existing renderer recover.
             if (!shouldRestart && device.MirrorGuard.NeedsResume() &&
                 device.Rtsp is {IsPlaying:true,IsFrozen:false} running &&
-                AgentRtspRecoveryPolicy.HasRecentVideo(running.HasVideoOutputEvidence,running.VideoEvidenceAgeMilliseconds))
+                (running.Receiving436 || AgentRtspRecoveryPolicy.HasRecentVideo(running.HasVideoOutputEvidence,running.VideoEvidenceAgeMilliseconds)))
                 return;
             // A missed staggered start has neither player age nor a down marker.
             // The post-poll join below owns this case, even after a sleep.
@@ -10716,16 +10716,16 @@ namespace MultiQuest_Management
             bool measured = meter?.Generation is > 0 && meter.Generation == initial.StreamGeneration &&
                 meter.OutputBuffers.HasValue && meter.SyncFrames.HasValue && initial.EncodedFrameCount.HasValue;
             MirroringRecoveryResult Inconclusive() => MirroringRecoveryResult.Failure(
-                "새 영상이 확인되지 않았습니다. 헤드셋 화면과 공유 상태를 확인해 주세요.",
+                "PC 화면 갱신을 확인할 수 없어요. 움직임이 보이면 그대로 사용하세요.",
                 null, initial.StreamGeneration, 1);
             if (measured && (!LiveSessionMatches(initial, initial) ||
                 !TryGetRtspEndpoint(initial.RtspUrl, out string streamHost, out _) ||
                 !string.Equals(host, streamHost, StringComparison.OrdinalIgnoreCase))) return Inconclusive();
+            if (!measured && initial.RtspClientCount > 0 && tile is { IsPlaying:true, IsFrozen:false })
+                return Inconclusive();
             if (measured && initial.RtspClientCount > 0 && tile != null && tile.IsPlaying)
             {
                 var playerSession = tile.PlayerSessionGeneration;
-                var pictures = tile.DisplayedPictures;
-                var ticks = tile.TimeChangedCount;
                 if (initial.LiveSyncSupported)
                 {
                     var reply = await AgentApi.RequestLiveSyncAsync(host, port,
@@ -10733,7 +10733,10 @@ namespace MultiQuest_Management
                     EnsureManualRecoveryCurrent(device, recoveryEpoch, cancellationToken);
                     if (reply?.IsAcceptedSuccess != true) return Inconclusive();
                 }
-                for (int probe = 0; probe < (initial.LiveSyncSupported ? 3 : 5); probe++)
+                if (!ReferenceEquals(tile, device.Rtsp) || tile.PlayerSessionGeneration != playerSession)
+                    return Inconclusive();
+                var baseline436 = tile.DisplayRevision436;
+                for (int probe = 0; probe < 6; probe++)
                 {
                     await Task.Delay(800, cancellationToken);
                     EnsureManualRecoveryCurrent(device, recoveryEpoch, cancellationToken);
@@ -10745,14 +10748,16 @@ namespace MultiQuest_Management
                     healthyStatus = next;
                     if (FreshOutput(next, initial) && tile.IsPlaying && !tile.IsFrozen &&
                         tile.HasVideoOutputEvidence &&
-                        (tile.DisplayedPictures > pictures || tile.TimeChangedCount > ticks))
+                        tile.DisplayRecent436 && tile.DisplayRevision436 >= baseline436 + 2)
                         return MirroringRecoveryResult.Completed(1, null, initial.StreamGeneration,
                             "연결을 유지하고 새 영상과 재생 진행을 확인했습니다.");
                 }
+                // No restart on unavailable native counters or borderline progress.
                 if (healthyStatus.RtspClientCount > 0 &&
-                    (!(healthyStatus.EncodedFrameCount > initial.EncodedFrameCount) ||
-                     (!tile.IsFrozen && tile.IsPlaying && tile.HasVideoOutputEvidence &&
-                      (tile.DisplayedPictures > pictures || tile.TimeChangedCount > ticks))))
+                    (!FreshOutput(healthyStatus, initial) ||
+                     (tile.IsPlaying && !tile.IsFrozen &&
+                      (!tile.DisplayMeter436 || tile.DisplayRecent436 ||
+                       tile.DisplayRevision436 != baseline436))))
                     return Inconclusive();
                 if (healthyStatus.EncoderCadence?.Generation != initial.StreamGeneration ||
                     healthyStatus.EncoderCadence?.SyncFrames == null ||
@@ -10779,17 +10784,25 @@ namespace MultiQuest_Management
                     TimeSpan.FromSeconds(22),
                     cancellationToken);
 
+            if (playerReady && !measured) return Inconclusive();
             if (playerReady && measured)
             {
+                var replacement436 = device.Rtsp;
+                if (replacement436 == null) return Inconclusive();
+                var session436 = replacement436.PlayerSessionGeneration;
+                var revision436 = replacement436.DisplayRevision436;
                 bool verified = false;
-                for (int i = 0; i < 4; i++)
+                for (int i = 0; i < 6; i++)
                 {
                     await Task.Delay(750, cancellationToken);
                     EnsureManualRecoveryCurrent(device, recoveryEpoch, cancellationToken);
                     var next = await GetStatusForRecoveryAsync(device, host, port, cancellationToken);
                     EnsureManualRecoveryCurrent(device, recoveryEpoch, cancellationToken);
                     if (next == null || !LiveSessionMatches(next, initial)) return Inconclusive();
-                    if (FreshOutput(next, healthyStatus) && device.Rtsp?.GetReadinessSnapshot().IsReady == true)
+                    if (!ReferenceEquals(device.Rtsp, replacement436) ||
+                        replacement436.PlayerSessionGeneration != session436) return Inconclusive();
+                    if (FreshOutput(next, healthyStatus) && replacement436.GetReadinessSnapshot().IsReady &&
+                        replacement436.DisplayRecent436 && replacement436.DisplayRevision436 >= revision436 + 2)
                     {
                         verified = true;
                         break;
@@ -12758,7 +12771,7 @@ namespace MultiQuest_Management
             // A status sample can expire without another Name event.
             RefreshWallLabel();
             bool connected=ClassroomTarget.Connected(this);
-            bool video=Rtsp is { IsPlaying:true, IsFrozen:false } player &&
+            bool video=Rtsp is { IsPlaying:true, IsFrozen:false, DisplayRecent436:true } player &&
                 AgentRtspRecoveryPolicy.HasRecentVideo(player.HasVideoOutputEvidence,
                     player.VideoEvidenceAgeMilliseconds);
             var sample=CurrentScreenSample;
@@ -12815,6 +12828,19 @@ namespace MultiQuest_Management
                 guide=Status=="Checking"?"연결 상태를 확인하는 동안 잠시 기다려 주세요.":
                     "헤드셋을 깨우고 PC와 같은 Wi-Fi에 연결하세요. MultiQuest Agent를 열고 ‘기기 찾기’를 누르세요.";
             }
+            else if(!video && !HasIdleHint && !ShowDarkWarning && !ShowSourceWarning &&
+                Rtsp is { IsPlaying:true, IsFrozen:false, Receiving436:true } receiver436 && !HasBatteryWarning)
+            {
+                attention=receiver436.DisplayMeter436;
+                label=attention?"수신 중 · 화면 갱신 확인 필요":"수신 중 · 표시 미확인";
+                guide="영상 데이터가 도착하고 있어요. 화면이 움직이면 그대로 사용하세요. 멈춰 있으면 한 번만 새로고침하세요.";
+            }
+            else if(!video && HasBatteryWarning && Rtsp is { Receiving436:true } &&
+                !HasIdleHint && !ShowDarkWarning && !ShowSourceWarning && TryGetBatteryWarning(out string advice436))
+            {
+                label="배터리 확인 · 표시 미확인";
+                guide=advice436;
+            }
             else if(HasIdleHint || ShowDarkWarning || ShowSourceWarning || !video)
             {
                 label=HasIdleHint?"절전 확인":ShowDarkWarning?"화면 어두움":
@@ -12829,8 +12855,8 @@ namespace MultiQuest_Management
             else
             {
                 attention=false;
-                label="영상 수신";
-                guide="이 PC에서 최근 영상 출력을 확인했습니다.";
+                label="재생 중";
+                guide="PC 플레이어의 표시 프레임 수가 증가했습니다. 실제 화면이 멈추면 한 번만 새로고침하세요.";
             }
             bool canRetry=CanRequestReconnect && !HasIdentityNotice && !DiagnosticIsRecovering &&
                 HasDiagnostic && DiagnosticCode!="MQ-STREAM-003" &&

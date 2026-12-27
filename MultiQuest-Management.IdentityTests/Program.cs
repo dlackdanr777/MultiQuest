@@ -2130,6 +2130,15 @@ internal static class Program
             throw new InvalidDataException("numeric device ID coerced");
         }
         catch (JsonException) { }
+        var meter436 = new OutputProgress436();
+        Require(!meter436.Advance(0,100,4,true), "436 baseline");
+        Require(!meter436.Advance(1000,200,4,true) && meter436.Receiving(1000) && !meter436.Displaying(1000), "436 stale picture");
+        Require(meter436.Advance(2000,300,5,true) && meter436.Revision==1,"436 first advance");
+        Require(meter436.Advance(3000,400,6,true) && meter436.Revision==2,"436 second advance");
+        Require(!meter436.Advance(7100,900,6,true) && !meter436.Displaying(7100), "436 demux only");
+        Require(!meter436.Advance(7200,20,0,true) && meter436.Revision==0 && !meter436.Supported,"436 counter reset");
+        Require(!meter436.Advance(7300,40,0,true) && meter436.Receiving(7300),"436 unknown display");
+        Require(!meter436.Advance(7500,80,1,false) && !meter436.Displaying(7500),"436 no vout");
         var liveBaseline = new QuestAgentInfo
         {
             DeviceId = "AAAAAAAAAAAAAAAA",

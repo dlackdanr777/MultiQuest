@@ -393,7 +393,7 @@ namespace MultiQuest_Management
                             generation);
                     }
                 }
-                TouchVideoAlive();
+                TouchTransportAlive();
             };
 
             player.Vout += (_, e) =>
@@ -529,7 +529,6 @@ namespace MultiQuest_Management
                         TryDeleteSnapshot(
                             request.Path);
                     }
-                    TouchVideoAlive();
                     if (count == 1)
                     {
                         VideoAliveRestored?.Invoke(
@@ -725,6 +724,7 @@ namespace MultiQuest_Management
                     System.Threading.Interlocked.Exchange(
                         ref _lastSnapshotLength,
                         0);
+                    _output436 = new OutputProgress436();
                     ResetStatistics();
                     System.Threading.Interlocked.Increment(
                         ref _sessionGeneration);
@@ -914,22 +914,19 @@ namespace MultiQuest_Management
                     System.Threading.Volatile.Write(
                         ref _evidenceSessionGeneration,
                         generation);
+                    long now = Environment.TickCount64;
+                    if (_output436.Advance(now, DemuxReadBytes, DisplayedPictures, _voutCount > 0))
+                        TouchVideoAlive();
+                    else if (!_output436.Supported && _output436.Receiving(now) && TimeChangedCount >= 2)
+                        TouchTransportAlive();
+                    TraceOutput436(generation);
                 }
 
-                if (DisplayedPictures > 0 &&
+                if (DisplayRecent436 && generation == PlayerSessionGeneration &&
                     !_firstDisplayedFrameReported)
                 {
                     _firstDisplayedFrameReported = true;
-                    TouchVideoAlive();
-                    VideoAliveRestored?.Invoke(
-                        this,
-                        EventArgs.Empty);
-                }
-                if (_voutCount > 0 &&
-                    DemuxReadBytes > 0 &&
-                    TimeChangedCount >= 2)
-                {
-                    TouchVideoAlive();
+                    VideoAliveRestored?.Invoke(this, EventArgs.Empty);
                 }
                 RequestAutomaticOutputSnapshot();
             }

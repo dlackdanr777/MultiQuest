@@ -1,0 +1,13 @@
+id,target,suite,result,passed,total,evidence,notes
+T01,Manager,Debug/Release build,PASS,2,2,temporary MQ436 artifacts,0 errors and 642 existing warnings
+T02,Manager,IdentityTests,PASS,114,114,isolated console run,included 8 OutputProgress436 assertions
+T03,Manager,PictureChecks,PASS,32,32,isolated console run,dark and source-evidence regressions
+T04,Manager,WallChecks,PASS,535,535,isolated console run,TARGET 21 SCOPE 10 WALL 504
+T05,Manager,Integration,PASS,17,17,TestResults/20261227-115335/integration,contract and 16-device mock checks
+T06,WPF,Loopback 1 device 30s,PASS,1,1,local-video result 11:53:58Z,real decode and display
+T07,WPF,Loopback 13 devices 30s,PASS,1,1,local-video result 11:54:39Z,13/13 decoded
+T08,WPF,Loopback 16 devices 30s,PASS,1,1,local-video result 11:55:31Z,16/16 decoded
+T09,WPF,SleepGuard 13 devices 60s,PASS,1,1,local-video result 11:56:35Z,players/media 13->13 and new PLAY/CAPTURE 0
+T10,Node,Check436.cjs,NOT_RUN,0,10,N/A,node unavailable
+T11,Python,test_history.py,NOT_RUN,0,0,N/A,no runnable Python
+T12,Hardware,FieldLab V2.2/Quest/ADB,NOT_RUN,0,0,N/A,approval and physical control outside local scope

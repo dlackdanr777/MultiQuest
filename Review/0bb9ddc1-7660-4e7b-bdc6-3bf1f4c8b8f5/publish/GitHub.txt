@@ -1,0 +1,7 @@
+[Fix] PC 표시 진행 증거와 새로고침 재시작 판정 정리
+
+- 누적 수신 바이트와 Vout/DisplayedPictures를 분리해 4초 이내 표시 진행과 확인 불가 상태를 구분했습니다.
+- 정상 PLAY 중 통계 미지원이면 재시작하지 않고, 확인된 표시 정체에서만 기존 재생기 세션을 검증합니다.
+- Manager Debug/Release, Identity 114건, Picture 32건, Wall 535건, Integration 17건을 통과했습니다.
+- 1/13/16대 loopback과 13대 60초 SleepGuard를 통과했고 PLAY/CAPTURE 증가 0을 확인했습니다.
+- Quest/FieldLab/ADB 실기와 Node 10건은 미실행 상태입니다.

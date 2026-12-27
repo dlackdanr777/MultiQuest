@@ -1,0 +1,45 @@
+{
+  "correlationId": "0bb9ddc1-7660-4e7b-bdc6-3bf1f4c8b8f5",
+  "featureRunId": "fa1f7d70-780e-4b06-a29a-b17f54db9889",
+  "managerAppliedBase": "64257e895f05c82a61097c7679ab59217a3f92ab",
+  "managerExpectedUpstream": "3322b8c4cb333a48cc1eca2849631f282a962626",
+  "agentHead": "df2204054778271ace3eb98f6fd8e03e43378ba2",
+  "patch": {
+    "paths": 4,
+    "preimages": "PASS",
+    "postimages": "PASS",
+    "reverseCheck": "PASS",
+    "diffCheck": "PASS"
+  },
+  "builds": {
+    "managerDebug": "PASS",
+    "managerRelease": "PASS",
+    "errors": 0,
+    "warnings": 642
+  },
+  "tests": {
+    "identity": "114/114",
+    "picture": "32/32",
+    "wall": "535/535",
+    "integration": "17/17",
+    "loopback1": "PASS",
+    "loopback13": "PASS",
+    "loopback16": "PASS",
+    "sleepGuard13": "PASS"
+  },
+  "sleepGuard": {
+    "players": "13->13",
+    "media": "13->13",
+    "newPlayRequests": 0,
+    "newCaptureCommands": 0,
+    "pendingRecoveries": 0
+  },
+  "notRun": [
+    "Node Check436 10 decisions",
+    "Python test_history.py",
+    "Quest/ADB/APK install",
+    "FieldLab V2.2 physical capture",
+    "firewall/permission/DPI physical UI",
+    "long soak and physical H264 quality"
+  ]
+}

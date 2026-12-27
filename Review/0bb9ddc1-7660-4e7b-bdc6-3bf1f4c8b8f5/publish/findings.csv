@@ -1,0 +1,4 @@
+id,severity,area,finding,action,status,evidence
+MQ436-F01,info,Repository baseline,"Local Manager HEAD was one commit behind origin/HTTP_Test.","Did not pull. Verified all four package preimages, postimages and reverse application before applying.","ACCEPTED_WITH_EVIDENCE","Package applies exactly; local target files match manifest."
+MQ436-F02,info,Tooling,"Node and a runnable Python were unavailable on PATH.","Did not install or alter policy. Recorded Check436 and test_history as NOT_RUN.","NOT_RUN","C# regressions and loopback evidence replaced no tool result."
+MQ436-F03,info,Hardware,"The user was running physical Manager/Agent/Quest/ADB checks.","No active process was terminated or controlled; all builds used isolated artifacts.","NOT_RUN","Physical FieldLab steps remain for approved manual validation."
