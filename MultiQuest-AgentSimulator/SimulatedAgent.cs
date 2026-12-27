@@ -54,6 +54,8 @@ public sealed class SimulatedAgent : IAsyncDisposable
     public long RequestCount => Interlocked.Read(ref _requestSequence);
     public long DarkWrites => _localVideoSource?.DarkWrites ?? 0;
     public long PostDarkWrites => _localVideoSource?.PostDarkWrites ?? 0;
+    public long RtspPlayRequestCount =>
+        _localVideoSource?.PlayRequestCount ?? 0;
     public int LocalVideoEncoderProcessId =>
         _localVideoSource?.EncoderProcessId ?? 0;
     public long ManagerEvidenceRequestCount =>

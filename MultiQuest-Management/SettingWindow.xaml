@@ -11,7 +11,7 @@
         <SolidColorBrush x:Key="Card" Color="#171B30"/>
     </Window.Resources>
 
-    <Grid Margin="12">
+    <Grid x:Name="SettingsBody" Margin="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <!-- 상단바 -->

@@ -9,12 +9,10 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
-using LibVLCSharp.Shared;
 
 using Button = System.Windows.Controls.Button;
 using MessageBox = System.Windows.MessageBox;
 using Window = System.Windows.Window;
-using MediaPlayer = LibVLCSharp.Shared.MediaPlayer;
 
 namespace MultiQuest_Management
 {
@@ -24,28 +22,22 @@ namespace MultiQuest_Management
             FindName("DevicePaintBattleLevelPanel") as FrameworkElement;
 
         private readonly MainWindow _mainWindow;
-        private readonly LibVLC _rtspLibVlc;
-
-        /*
-         * 화면 상태 동기화, RTSP 재생성, 수동 새로고침이 동시에 MediaPlayer를
-         * Dispose하지 않도록 직렬화합니다.
-         *
-         * 중요:
-         * Window가 닫힐 때 이 SemaphoreSlim을 Dispose하지 않습니다.
-         * 닫기 직전에 이미 진입한 비동기 작업이 finally에서 Release()할 수 있기
-         * 때문입니다. SemaphoreSlim은 AvailableWaitHandle을 사용하지 않는 한 별도
-         * 네이티브 핸들을 만들지 않으므로 Window 수명 종료 후 GC에 맡기는 편이
-         * ObjectDisposedException보다 안전합니다.
-         */
-        private readonly SemaphoreSlim _syncLock = new(1, 1);
-        private readonly CancellationTokenSource _lifetimeCts = new();
-
-        private CancellationTokenSource _retryCts;
-        private CancellationTokenSource _runningDebounceCts;
-
-        // 0=open, 1=closing, 2=closed
+        private readonly CancellationTokenSource _lifetimeCts=new();
         private int _closeState;
         private int _commandInProgress;
+        private long _detailGeneration;
+        private readonly string _openedId;
+        private readonly string _openedHost;
+        private readonly int _openedPort;
+        internal System.Windows.Controls.Border MirrorDestination => DetailSeat;
+        private bool _identityInvalidated;
+        internal bool IdentityUnchanged => !_identityInvalidated &&
+            string.Equals(_openedId,CurrentDevice.AgentDeviceId,StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(_openedHost,CurrentDevice.AgentHost,StringComparison.OrdinalIgnoreCase) &&
+            _openedPort==(CurrentDevice.AgentStatusPort>0?CurrentDevice.AgentStatusPort:18080);
+        public string WindowStatus { get; private set; }="기기 전체보기";
+        private bool _isRefreshing;
+        private bool IsClosingOrClosed=>Volatile.Read(ref _closeState)!=0;
 
         // 코딩 Stage는 내부적으로 0~27을 사용합니다.
         private int _selectedCodingLevel = -1;
@@ -57,1538 +49,80 @@ namespace MultiQuest_Management
             private set
             {
                 if (_currentDevice == value) return;
+                _detailGeneration++;
                 _currentDevice = value;
+                WindowStatus = "기기 상세 · MultiQuest";
+                OnPropertyChanged(nameof(WindowStatus));
                 OnPropertyChanged(nameof(CurrentDevice));
             }
         }
 
-        private MediaPlayer _mediaPlayer;
-        public MediaPlayer MediaPlayer
+        public DeviceWindow(MainWindow mainWindow,Device device)
         {
-            get => _mediaPlayer;
-            private set
-            {
-                if (_mediaPlayer == value) return;
-                _mediaPlayer = value;
-                OnPropertyChanged(nameof(MediaPlayer));
-            }
-        }
-
-        private Media _media;
-        private DispatcherTimer _statusTimer;
-
-        private string _lastPlayedUrl;
-        private bool _isRefreshing;
-        private bool _suppressDeviceEvents;
-        private volatile bool _forceSoftwareDecode;
-
-        private int _errorCount;
-        private DateTime _lastReconnectUtc = DateTime.MinValue;
-        private DateTime _connectStartedUtc = DateTime.MinValue;
-
-        private string _pendingRunningUrl;
-
-        private const int StatusPollSeconds = 5;
-
-        // 개인 화면은 큰 타일보다 화질/안정 균형을 조금 더 좋게 둡니다.
-        private const int PersonalNetworkCachingMs = 900;
-        private const int PersonalLiveCachingMs = 900;
-
-        // VLC 연결 직후 초기 노이즈 구간입니다.
-        private const int StartupNoiseWindowSeconds = 12;
-
-        // RUNNING 전환 후 RTSP 서버가 실제 준비될 시간을 흡수합니다.
-        private const int RunningDebounceMs = 1_500;
-
-        // 자동 재연결 과도 실행 방지
-        private const int MinReconnectIntervalMs = 2_000;
-
-        private bool IsClosingOrClosed =>
-            Volatile.Read(ref _closeState) != 0;
-
-        public DeviceWindow(
-            MainWindow mainWindow,
-            Device device,
-            LibVLC rtspLibVlc)
-        {
+            _mainWindow=mainWindow??throw new ArgumentNullException(nameof(mainWindow));
+            CurrentDevice=device??throw new ArgumentNullException(nameof(device));
+            _openedId=CurrentDevice.AgentDeviceId;
+            _openedHost=CurrentDevice.AgentHost;
+            _openedPort=CurrentDevice.AgentStatusPort>0?CurrentDevice.AgentStatusPort:18080;
             InitializeComponent();
-
-            _mainWindow =
-                mainWindow ??
-                throw new ArgumentNullException(nameof(mainWindow));
-
-            _rtspLibVlc =
-                rtspLibVlc ??
-                throw new ArgumentNullException(nameof(rtspLibVlc));
-
-            CurrentDevice =
-                device ??
-                throw new ArgumentNullException(nameof(device));
-
-            DataContext = this;
-
+            DataContext=this;
             BuildContentSelectorButtons();
             ApplyDeviceContentEditionVisibility();
-
-            Loaded += Window_Loaded;
-            Closing += Window_Closing;
-            Closed += Window_Closed;
-
-            CurrentDevice.PropertyChanged +=
-                CurrentDevice_PropertyChanged;
+            Loaded+=AttachOutput;
         }
 
-        public void SetDevice(Device device)
+        private void AttachOutput(object sender,RoutedEventArgs e)
         {
-            if (device == null)
-                throw new ArgumentNullException(nameof(device));
-
-            if (IsClosingOrClosed)
+            Loaded-=AttachOutput;
+            if(IsClosingOrClosed)return;
+            CurrentDevice.PropertyChanged+=IdentityChanged;
+            if(!_mainWindow.ShowMirror(this,CurrentDevice,DetailSeat))
+            {
+                SetWindowStatus("영상을 옮기지 못했습니다. 목록에서 다시 열어 주세요.");
+                PresentationFallback.Visibility=Visibility.Visible;
+                _identityInvalidated=true;
                 return;
-
-            try
-            {
-                if (CurrentDevice != null)
-                {
-                    CurrentDevice.PropertyChanged -=
-                        CurrentDevice_PropertyChanged;
-                }
             }
-            catch
-            {
-            }
-
-            CurrentDevice = device;
-            DataContext = this;
-
-            CurrentDevice.PropertyChanged +=
-                CurrentDevice_PropertyChanged;
-
-            _ = RunSerializedAsync(
-                () => SyncFromAgentAndApplyAsync("SetDevice"));
+            SetWindowStatus("이 기기 한 대만 조작합니다.");
         }
 
-        private async void Window_Loaded(
-            object sender,
-            RoutedEventArgs e)
+        private void IdentityChanged(object sender,PropertyChangedEventArgs e)
         {
-            if (IsClosingOrClosed)
-                return;
-
-            Debug.WriteLine(
-                $"[DeviceWindow] Loaded. " +
-                $"Device={CurrentDevice.Name}, " +
-                $"Agent={CurrentDevice.AgentHost}:" +
-                $"{CurrentDevice.AgentStatusPort}, " +
-                $"state={CurrentDevice.StreamState}, " +
-                $"url={CurrentDevice.RtspUrl}");
-
-            StartStatusTimer();
-
-            try
+            if(e.PropertyName is not (nameof(Device.AgentDeviceId) or nameof(Device.AgentHost) or
+                nameof(Device.AgentStatusPort) or nameof(Device.HasIdentityNotice)))return;
+            void Check()
             {
-                await RunSerializedAsync(
-                    () => SyncFromAgentAndApplyAsync(
-                        "Window_Loaded"));
+                if(IsClosingOrClosed || IdentityUnchanged)return;
+                _identityInvalidated=true;
+                // Do not put a replacement device on the projector.
+                DetailSeat.Visibility=Visibility.Hidden;
+                if(IsPresenting)PresentationFallback.Visibility=Visibility.Visible;
+                SetWindowStatus("기기 정보가 바뀌었습니다. 창을 닫고 다시 열어 주세요.");
             }
-            catch (OperationCanceledException)
-                when (IsClosingOrClosed)
-            {
-                // 닫기 중에는 정상 취소입니다.
-            }
-            catch (Exception ex)
-            {
-                // async-void 이벤트에서 예외가 Dispatcher까지 전파되지 않게 합니다.
-                Debug.WriteLine(
-                    $"[DeviceWindow] Window_Loaded ignored error: {ex}");
-            }
+            if(Dispatcher.CheckAccess())Check();else SafeDispatcherBeginInvoke(Check);
         }
 
-        private void Window_Closing(
-            object sender,
-            CancelEventArgs e)
+        protected override void OnClosing(CancelEventArgs e)
         {
-            if (Interlocked.CompareExchange(
-                    ref _closeState,
-                    1,
-                    0) != 0)
-            {
-                return;
-            }
-
-            Debug.WriteLine(
-                $"[DeviceWindow] Closing. device={CurrentDevice?.Name}");
-
-            try
-            {
-                _lifetimeCts.Cancel();
-            }
-            catch
-            {
-            }
-
-            StopStatusTimer();
-            CancelRetry();
-            CancelRunningDebounce();
+            base.OnClosing(e);
+            if(e.Cancel || Interlocked.Exchange(ref _closeState,1)!=0)return;
+            Loaded-=AttachOutput;
+            CurrentDevice.PropertyChanged-=IdentityChanged;
+            try { _lifetimeCts.Cancel(); }
+            finally { _mainWindow.ReturnMirror(this,CurrentDevice); }
         }
 
-        private void Window_Closed(
-            object sender,
-            EventArgs e)
+        protected override void OnClosed(EventArgs e)
         {
-            Interlocked.Exchange(ref _closeState, 2);
-
-            try
-            {
-                CurrentDevice.PropertyChanged -=
-                    CurrentDevice_PropertyChanged;
-            }
-            catch
-            {
-            }
-
-            try
-            {
-                Loaded -= Window_Loaded;
-                Closing -= Window_Closing;
-                Closed -= Window_Closed;
-            }
-            catch
-            {
-            }
-
-            StopStatusTimer();
-            CancelRetry();
-            CancelRunningDebounce();
-
-            /*
-             * Closed는 UI Dispatcher에서 발생하므로 동기 정리가 안전합니다.
-             * _syncLock은 여기에서 Dispose하지 않습니다.
-             */
-            StopMirrorOnUiThread();
-
-            Debug.WriteLine(
-                $"[DeviceWindow] Closed safely. device={CurrentDevice?.Name}");
-        }
-
-        private void StartStatusTimer()
-        {
-            if (_statusTimer != null || IsClosingOrClosed)
-                return;
-
-            _statusTimer = new DispatcherTimer
-            {
-                Interval = TimeSpan.FromSeconds(
-                    StatusPollSeconds)
-            };
-
-            _statusTimer.Tick += StatusTimer_Tick;
-            _statusTimer.Start();
-        }
-
-        private void StopStatusTimer()
-        {
-            var timer = _statusTimer;
-            _statusTimer = null;
-
-            if (timer == null)
-                return;
-
-            try
-            {
-                timer.Stop();
-                timer.Tick -= StatusTimer_Tick;
-            }
-            catch
-            {
-            }
-        }
-
-        private async void StatusTimer_Tick(
-            object sender,
-            EventArgs e)
-        {
-            if (IsClosingOrClosed)
-                return;
-
-            try
-            {
-                await RunSerializedAsync(
-                    () => SyncFromAgentAndApplyAsync(
-                        "timer"));
-            }
-            catch (OperationCanceledException)
-                when (IsClosingOrClosed)
-            {
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine(
-                    $"[DeviceWindow] status timer error ignored: {ex}");
-            }
-        }
-
-        private async void CurrentDevice_PropertyChanged(
-            object sender,
-            PropertyChangedEventArgs e)
-        {
-            if (IsClosingOrClosed ||
-                _suppressDeviceEvents)
-            {
-                return;
-            }
-
-            if (e.PropertyName != nameof(Device.StreamState) &&
-                e.PropertyName != nameof(Device.RtspUrl) &&
-                e.PropertyName != nameof(Device.AgentHost) &&
-                e.PropertyName != nameof(Device.AgentStatusPort))
-            {
-                return;
-            }
-
-            try
-            {
-                await RunSerializedAsync(
-                    () => ApplyCurrentDeviceStateAsync(
-                        $"PropertyChanged:{e.PropertyName}"));
-            }
-            catch (OperationCanceledException)
-                when (IsClosingOrClosed)
-            {
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine(
-                    $"[DeviceWindow] property-change error ignored: {ex}");
-            }
-        }
-
-        private async Task RunSerializedAsync(
-            Func<Task> action)
-        {
-            if (action == null ||
-                IsClosingOrClosed)
-            {
-                return;
-            }
-
-            bool entered = false;
-
-            try
-            {
-                entered = await _syncLock.WaitAsync(
-                    millisecondsTimeout: 0,
-                    cancellationToken: _lifetimeCts.Token);
-
-                if (!entered ||
-                    IsClosingOrClosed)
-                {
-                    return;
-                }
-
-                await action();
-            }
-            catch (OperationCanceledException)
-                when (_lifetimeCts.IsCancellationRequested ||
-                      IsClosingOrClosed)
-            {
-                // Window 닫기에서 발생한 정상 취소입니다.
-            }
-            catch (ObjectDisposedException)
-                when (IsClosingOrClosed)
-            {
-                // 이전 버전에서 Semaphore/Dispatcher가 닫기 중 Dispose된 경우를 방어합니다.
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine(
-                    $"[DeviceWindow] serialized action failed: {ex}");
-            }
-            finally
-            {
-                if (entered)
-                {
-                    try
-                    {
-                        _syncLock.Release();
-                    }
-                    catch (ObjectDisposedException)
-                    {
-                        // 현재 수정본은 _syncLock을 Dispose하지 않지만,
-                        // 닫기 경쟁에 대한 최종 방어입니다.
-                    }
-                    catch (SemaphoreFullException ex)
-                    {
-                        Debug.WriteLine(
-                            $"[DeviceWindow] sync release ignored: {ex.Message}");
-                    }
-                }
-            }
-        }
-
-        private async Task SyncFromAgentAndApplyAsync(
-            string reason)
-        {
-            if (IsClosingOrClosed)
-                return;
-
-            Device queriedDevice =
-                CurrentDevice;
-            if (string.IsNullOrWhiteSpace(
-                    queriedDevice.AgentHost))
-            {
-                _mainWindow.InvalidateRtspRecovery(
-                    queriedDevice,
-                    "network:no-agent");
-                await ApplyCurrentDeviceStateAsync(
-                    $"{reason}:no-agent");
-                return;
-            }
-
-            int port =
-                queriedDevice.AgentStatusPort > 0
-                    ? queriedDevice.AgentStatusPort
-                    : 18080;
-            string queriedHost =
-                queriedDevice.AgentHost;
-            long sequence =
-                _mainWindow.BeginAgentStatusRequest(
-                    queriedDevice,
-                    out long expectedRecoveryEpoch);
-            string expectedDeviceId =
-                queriedDevice.AgentDeviceId;
-
-            QuestAgentInfo status = null;
-            AgentStatusResult statusResult = null;
-
-            try
-            {
-                statusResult =
-                    await AgentApi.GetStatusDetailedAsync(
-                    queriedHost,
-                    port,
-                    TimeSpan.FromSeconds(2),
-                    expectedDeviceId,
-                    _lifetimeCts.Token,
-                    managerConnectionEvidence:
-                        AgentIdentity.IsValidDeviceId(
-                            expectedDeviceId));
-                status = statusResult.IsSuccess
-                    ? statusResult.Status
-                    : null;
-            }
-            catch (OperationCanceledException)
-                when (_lifetimeCts.IsCancellationRequested ||
-                      IsClosingOrClosed)
-            {
-                return;
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine(
-                    $"[DeviceWindow] status poll failed: {ex.Message}");
-            }
-
-            if (IsClosingOrClosed ||
-                !ReferenceEquals(
-                    CurrentDevice,
-                    queriedDevice) ||
-                !IsAgentStatusEndpointCurrent(
-                    queriedDevice,
-                    queriedHost,
-                    port))
-                return;
-
-            if (!_mainWindow
-                    .IsRtspRecoveryEpochCurrent(
-                        queriedDevice,
-                        expectedRecoveryEpoch))
-            {
-                return;
-            }
-
-            if (statusResult?.FailureKind ==
-                AgentStatusFailureKind
-                    .DeviceIdentityMismatch ||
-                statusResult?.FailureKind ==
-                    AgentStatusFailureKind
-                        .DeviceIdentityUnavailable)
-            {
-                if (!_mainWindow
-                        .TryAcceptAgentStatusSequence(
-                            queriedDevice,
-                            sequence,
-                            expectedRecoveryEpoch))
-                {
-                    return;
-                }
-
-                if (statusResult.FailureKind ==
-                    AgentStatusFailureKind
-                        .DeviceIdentityMismatch)
-                {
-                    queriedDevice.IdentityPendingMessage = null;
-                    queriedDevice.IdentityConflictMessage =
-                        $"기대 DeviceId " +
-                        $"{statusResult.ExpectedDeviceId}와 다른 기기 " +
-                        $"{statusResult.ObservedDeviceId}가 " +
-                        $"{queriedHost}에서 응답했습니다.";
-                }
-                else
-                {
-                    queriedDevice.IdentityPendingMessage =
-                        $"주소 {queriedHost}의 기기 고유 ID를 " +
-                        "확인할 수 없습니다.";
-                }
-
-                _mainWindow.InvalidateRtspRecovery(
-                    queriedDevice,
-                    $"identity:{statusResult.FailureKind}");
-                await StopMirrorAsync();
-                return;
-            }
-
-            if (status == null)
-            {
-                if (!_mainWindow
-                        .TryAcceptAgentStatusSequence(
-                            queriedDevice,
-                            sequence,
-                            expectedRecoveryEpoch))
-                {
-                    return;
-                }
-                await Dispatcher.InvokeAsync(() =>
-                {
-                    if (!IsClosingOrClosed &&
-                        ReferenceEquals(
-                            CurrentDevice,
-                            queriedDevice))
-                    {
-                        queriedDevice.ObservePowerPoll(
-                            null);
-                    }
-                });
-                _mainWindow.InvalidateRtspRecovery(
-                    queriedDevice,
-                    $"network:{statusResult?.FailureKind.ToString() ?? "no-response"}");
-                CancelRunningDebounce();
-                return;
-            }
-
-            if (status != null)
-            {
-                bool urlChanged = false;
-                bool identityApplied = false;
-                bool addressUnavailable =
-                    status.ManagementNetworkAvailable ==
-                        false ||
-                    !string.IsNullOrWhiteSpace(
-                        status.ManagementIpv4) &&
-                    !string.IsNullOrWhiteSpace(
-                        status.RtspUrl) &&
-                    AgentRtspEndpointPolicy.TryParse(
-                        status.RtspUrl,
-                        out string rtspHost,
-                        out _) &&
-                    !string.Equals(
-                        status.ManagementIpv4,
-                        rtspHost,
-                        StringComparison.OrdinalIgnoreCase);
-
-                try
-                {
-                    await Dispatcher.InvokeAsync(() =>
-                    {
-                        if (IsClosingOrClosed ||
-                            !ReferenceEquals(
-                                CurrentDevice,
-                                queriedDevice))
-                            return;
-
-                        _suppressDeviceEvents = true;
-
-                        try
-                        {
-                            if (!_mainWindow
-                                    .ApplyAgentIdentityStatusFromDeviceWindow(
-                                        queriedDevice,
-                                        status,
-                                        sequence,
-                                        queriedHost,
-                                        expectedRecoveryEpoch))
-                            {
-                                return;
-                            }
-                            identityApplied = true;
-
-                            if (!string.IsNullOrWhiteSpace(
-                                    status.RtspUrl) &&
-                                !addressUnavailable &&
-                                AgentRtspEndpointPolicy.TryParse(
-                                    status.RtspUrl,
-                                    out _,
-                                    out _) &&
-                                !string.Equals(
-                                    queriedDevice.RtspUrl,
-                                    status.RtspUrl,
-                                    StringComparison.OrdinalIgnoreCase))
-                            {
-                                urlChanged = true;
-
-                                Debug.WriteLine(
-                                    $"[DeviceWindow] RTSP URL 변경: " +
-                                    $"{queriedDevice.RtspUrl} → " +
-                                    $"{status.RtspUrl}");
-                            }
-
-                            if (!string.IsNullOrWhiteSpace(
-                                    status.RtspUrl) &&
-                                !addressUnavailable &&
-                                AgentRtspEndpointPolicy.TryParse(
-                                    status.RtspUrl,
-                                    out _,
-                                    out _))
-                            {
-                                queriedDevice.RtspUrl =
-                                    status.RtspUrl;
-                            }
-
-                            if (!string.IsNullOrWhiteSpace(
-                                    status.StreamState))
-                            {
-                                queriedDevice.StreamState =
-                                    status.StreamState;
-                            }
-
-                            queriedDevice
-                                .ApplyBatteryStatus(status);
-
-                        }
-                        finally
-                        {
-                            _suppressDeviceEvents = false;
-                        }
-                    });
-                }
-                catch (TaskCanceledException)
-                    when (IsClosingOrClosed)
-                {
-                    return;
-                }
-                catch (InvalidOperationException)
-                    when (IsClosingOrClosed)
-                {
-                    return;
-                }
-
-                if (IsClosingOrClosed ||
-                    !ReferenceEquals(
-                        CurrentDevice,
-                        queriedDevice))
-                    return;
-
-                if (urlChanged)
-                {
-                    _mainWindow.InvalidateRtspRecovery(
-                        queriedDevice,
-                        "network:rtsp-url-changed");
-                }
-
-                if (!identityApplied)
-                {
-                    if (Interlocked.Read(
-                            ref queriedDevice
-                                .LastAgentStatusSequence) >
-                        sequence)
-                    {
-                        return;
-                    }
-
-                    _mainWindow.InvalidateRtspRecovery(
-                        queriedDevice,
-                        "identity:rejected");
-                    await StopMirrorAsync();
-                    return;
-                }
-
-                if (addressUnavailable)
-                {
-                    _mainWindow.InvalidateRtspRecovery(
-                        queriedDevice,
-                        "network:unavailable");
-                    await StopMirrorAsync();
-                    return;
-                }
-
-                if (urlChanged &&
-                    string.Equals(
-                        status.StreamState,
-                        "RUNNING",
-                        StringComparison.OrdinalIgnoreCase))
-                {
-                    string expectedUrl =
-                        queriedDevice.RtspUrl;
-                    string expectedDeviceIdAtRestart =
-                        queriedDevice.AgentDeviceId;
-                    string expectedHostAtRestart =
-                        queriedDevice.AgentHost ??
-                        string.Empty;
-                    int expectedPortAtRestart =
-                        queriedDevice.AgentStatusPort > 0
-                            ? queriedDevice.AgentStatusPort
-                            : 18080;
-                    long? expectedNetworkRevisionAtRestart =
-                        queriedDevice.LastAgentStatus?
-                            .ManagementNetworkRevision;
-
-                    if (!IsRtspStartTargetCurrent(
-                            expectedDeviceIdAtRestart,
-                            expectedHostAtRestart,
-                            expectedPortAtRestart,
-                            expectedUrl,
-                            expectedNetworkRevisionAtRestart))
-                    {
-                        await ApplyCurrentDeviceStateAsync(
-                            "url-changed:target-updated");
-                        return;
-                    }
-
-                    long recoveryEpoch =
-                        _mainWindow.CaptureRtspRecoveryEpoch(
-                            queriedDevice);
-                    await StopMirrorAsync();
-
-                    await Task.Delay(
-                        700,
-                        _lifetimeCts.Token);
-
-                    if (IsClosingOrClosed)
-                        return;
-
-                    if (!_mainWindow
-                            .IsRtspRecoveryEpochCurrent(
-                                queriedDevice,
-                                recoveryEpoch) ||
-                        !IsRtspStartTargetCurrent(
-                            expectedDeviceIdAtRestart,
-                            expectedHostAtRestart,
-                            expectedPortAtRestart,
-                            expectedUrl,
-                            expectedNetworkRevisionAtRestart))
-                    {
-                        await ApplyCurrentDeviceStateAsync(
-                            "url-changed:delayed-target-updated");
-                        return;
-                    }
-
-                    // 이미 _syncLock 내부이므로 RunSerializedAsync를 재호출하지 않습니다.
-                    await StartRtspMirrorAsync(
-                        forceRestart: true,
-                        reason: "url-changed",
-                        recoveryEpoch);
-
-                    return;
-                }
-            }
-
-            await ApplyCurrentDeviceStateAsync(reason);
-        }
-
-        private async Task ApplyCurrentDeviceStateAsync(
-            string reason)
-        {
-            if (IsClosingOrClosed)
-                return;
-
-            string state =
-                CurrentDevice.StreamState
-                    ?.Trim()
-                    .ToUpperInvariant();
-
-            switch (state)
-            {
-                case "RUNNING":
-                    if (string.IsNullOrWhiteSpace(
-                            CurrentDevice.RtspUrl))
-                    {
-                        return;
-                    }
-
-                    if (Volatile.Read(ref _errorCount) > 3)
-                    {
-                        Interlocked.Exchange(ref _errorCount, 0);
-                        _forceSoftwareDecode = false;
-                    }
-
-                    ScheduleRunningDebounce(
-                        CurrentDevice.RtspUrl,
-                        reason);
-                    break;
-
-                case "STARTING":
-                case "WAITING_PERMISSION":
-                    CancelRunningDebounce();
-                    await StopMirrorAsync();
-                    SetWindowStatus("화면공유 준비 중");
-                    break;
-
-                case "STOPPED":
-                case "IDLE":
-                    CancelRunningDebounce();
-                    _mainWindow.InvalidateRtspRecovery(
-                        CurrentDevice,
-                        $"stream:{state}");
-                    await StopMirrorAsync();
-                    SetWindowStatus("화면공유 중지됨");
-                    break;
-
-                case "ERROR":
-                case "FROZEN":
-                    CancelRunningDebounce();
-                    await StopMirrorAsync();
-                    SetWindowStatus(
-                        $"화면공유 상태: {state}");
-                    break;
-
-                default:
-                    if (!string.IsNullOrWhiteSpace(
-                            CurrentDevice.RtspUrl) &&
-                        (MediaPlayer == null ||
-                         !MediaPlayer.IsPlaying))
-                    {
-                        ScheduleRunningDebounce(
-                            CurrentDevice.RtspUrl,
-                            $"unknown_state:{reason}");
-                    }
-                    break;
-            }
-        }
-
-        private async Task StartRtspMirrorAsync(
-            bool forceRestart,
-            string reason,
-            long? recoveryEpoch = null)
-        {
-            if (IsClosingOrClosed)
-                return;
-
-            recoveryEpoch ??=
-                _mainWindow.CaptureRtspRecoveryEpoch(
-                    CurrentDevice);
-            long expectedRecoveryEpoch =
-                recoveryEpoch.Value;
-
-            if (!_mainWindow.IsRtspRecoveryEpochCurrent(
-                    CurrentDevice,
-                    expectedRecoveryEpoch))
-            {
-                return;
-            }
-
-            string currentUrl = CurrentDevice.RtspUrl;
-
-            if (string.IsNullOrWhiteSpace(currentUrl))
-            {
-                Debug.WriteLine(
-                    "[DeviceWindow] Start skipped: RtspUrl empty");
-                return;
-            }
-
-            string expectedDeviceId =
-                CurrentDevice.AgentDeviceId;
-            string expectedHost =
-                CurrentDevice.AgentHost ?? string.Empty;
-            int expectedPort =
-                CurrentDevice.AgentStatusPort > 0
-                    ? CurrentDevice.AgentStatusPort
-                    : 18080;
-            long? expectedNetworkRevision =
-                CurrentDevice.LastAgentStatus?
-                    .ManagementNetworkRevision;
-
-            if (!_mainWindow.IsRtspRecoveryEpochCurrent(
-                    CurrentDevice,
-                    expectedRecoveryEpoch) ||
-                !IsRtspStartTargetCurrent(
-                    expectedDeviceId,
-                    expectedHost,
-                    expectedPort,
-                    currentUrl,
-                    expectedNetworkRevision))
-            {
-                Debug.WriteLine(
-                    "[DeviceWindow] Start skipped: target identity " +
-                    "or network session changed");
-                return;
-            }
-
-            if (!forceRestart &&
-                string.Equals(
-                    _lastPlayedUrl,
-                    currentUrl,
-                    StringComparison.OrdinalIgnoreCase) &&
-                MediaPlayer != null &&
-                MediaPlayer.IsPlaying)
-            {
-                Debug.WriteLine(
-                    $"[DeviceWindow] Already playing. url={currentUrl}");
-                return;
-            }
-
-            DateTime now = DateTime.UtcNow;
-
-            if ((now - _lastReconnectUtc).TotalMilliseconds <
-                MinReconnectIntervalMs)
-            {
-                Debug.WriteLine(
-                    "[DeviceWindow] Reconnect skipped by cooldown");
-                return;
-            }
-
-            _lastReconnectUtc = now;
-
-            Debug.WriteLine(
-                $"[DeviceWindow] Start RTSP. reason={reason}, " +
-                $"url={currentUrl}, swDecode={_forceSoftwareDecode}");
-
-            await StopMirrorAsync();
-
-            await Task.Delay(
-                250,
-                _lifetimeCts.Token);
-
-            if (IsClosingOrClosed)
-                return;
-
-            if (!IsRtspStartTargetCurrent(
-                    expectedDeviceId,
-                    expectedHost,
-                    expectedPort,
-                    currentUrl,
-                    expectedNetworkRevision))
-            {
-                return;
-            }
-
-            try
-            {
-                await Dispatcher.InvokeAsync(() =>
-                {
-                    if (IsClosingOrClosed ||
-                        !_mainWindow
-                            .IsRtspRecoveryEpochCurrent(
-                                CurrentDevice,
-                                expectedRecoveryEpoch) ||
-                        !IsRtspStartTargetCurrent(
-                            expectedDeviceId,
-                            expectedHost,
-                            expectedPort,
-                            currentUrl,
-                            expectedNetworkRevision))
-                    {
-                        return;
-                    }
-
-                    try
-                    {
-                        var player = new MediaPlayer(
-                            _rtspLibVlc)
-                        {
-                            EnableHardwareDecoding =
-                                !_forceSoftwareDecode,
-                            Mute = true
-                        };
-
-                        AttachMediaPlayerEvents(player);
-
-                        var media = new Media(
-                            _rtspLibVlc,
-                            currentUrl,
-                            FromType.FromLocation);
-
-                        AddPersonalQualityOptions(media);
-
-                        MediaPlayer = player;
-                        _media = media;
-                        RtspVideoView.MediaPlayer = player;
-
-                        player.Play(media);
-
-                        _lastPlayedUrl = currentUrl;
-                        _connectStartedUtc = DateTime.UtcNow;
-
-                        SetWindowStatus(
-                            _forceSoftwareDecode
-                                ? "개인 화면 재생 중 - SW 디코딩"
-                                : "개인 화면 재생 중 - 고화질");
-                    }
-                    catch (Exception ex)
-                    {
-                        Debug.WriteLine(
-                            $"[DeviceWindow] RTSP start failed: {ex}");
-
-                        SetWindowStatus("RTSP 시작 실패");
-                        ScheduleRetry("start_failed");
-                    }
-                });
-            }
-            catch (TaskCanceledException)
-                when (IsClosingOrClosed)
-            {
-            }
-            catch (InvalidOperationException)
-                when (IsClosingOrClosed)
-            {
-            }
-        }
-
-        private void AttachMediaPlayerEvents(
-            MediaPlayer player)
-        {
-            player.Playing += (_, __) =>
-            {
-                if (IsClosingOrClosed)
-                    return;
-
-                Interlocked.Exchange(ref _errorCount, 0);
-
-                SafeDispatcherBeginInvoke(() =>
-                {
-                    SetWindowStatus(
-                        _forceSoftwareDecode
-                            ? "개인 화면 재생 중 - SW 디코딩"
-                            : "개인 화면 재생 중 - 고화질");
-                });
-            };
-
-            player.Buffering += (_, __) => { };
-            player.Paused += (_, __) => { };
-            player.Stopped += (_, __) => { };
-
-            player.EncounteredError += (_, __) =>
-            {
-                if (IsClosingOrClosed ||
-                    IsInStartupNoiseWindow())
-                {
-                    return;
-                }
-
-                ScheduleRetry("vlc_error");
-            };
-
-            player.EndReached += (_, __) =>
-            {
-                if (IsClosingOrClosed ||
-                    IsInStartupNoiseWindow())
-                {
-                    return;
-                }
-
-                // 기존 코드의 중복 return 때문에 도달하지 않던 재연결 경로를 복구합니다.
-                ScheduleRetry("end_reached");
-            };
-        }
-
-        private void AddPersonalQualityOptions(
-            Media media)
-        {
-            media.AddOption(":rtsp-tcp");
-            media.AddOption(
-                $":network-caching={PersonalNetworkCachingMs}");
-            media.AddOption(
-                $":live-caching={PersonalLiveCachingMs}");
-            media.AddOption(":clock-jitter=0");
-            media.AddOption(":no-audio");
-            media.AddOption(":avcodec-threads=2");
-
-            if (_forceSoftwareDecode)
-            {
-                media.AddOption(":avcodec-hw=none");
-            }
-        }
-
-        private void ScheduleRunningDebounce(
-            string url,
-            string reason)
-        {
-            if (IsClosingOrClosed)
-                return;
-
-            CancelRunningDebounce();
-
-            _pendingRunningUrl = url;
-            long recoveryEpoch =
-                _mainWindow.CaptureRtspRecoveryEpoch(
-                    CurrentDevice);
-            string expectedDeviceId =
-                CurrentDevice.AgentDeviceId;
-            string expectedHost =
-                CurrentDevice.AgentHost ?? string.Empty;
-            int expectedPort =
-                CurrentDevice.AgentStatusPort > 0
-                    ? CurrentDevice.AgentStatusPort
-                    : 18080;
-            long? expectedNetworkRevision =
-                CurrentDevice.LastAgentStatus?
-                    .ManagementNetworkRevision;
-
-            var cts =
-                CancellationTokenSource.CreateLinkedTokenSource(
-                    _lifetimeCts.Token);
-
-            Interlocked.Exchange(
-                ref _runningDebounceCts,
-                cts);
-
-            _ = RunRunningDebounceAsync(
-                cts,
-                url,
-                reason,
-                expectedDeviceId,
-                expectedHost,
-                expectedPort,
-                expectedNetworkRevision,
-                recoveryEpoch);
-
-            Debug.WriteLine(
-                $"[DeviceWindow] RUNNING 디바운스 시작. " +
-                $"url={url}, delay={RunningDebounceMs}ms");
-        }
-
-        private async Task RunRunningDebounceAsync(
-            CancellationTokenSource cts,
-            string url,
-            string reason,
-            string expectedDeviceId,
-            string expectedHost,
-            int expectedPort,
-            long? expectedNetworkRevision,
-            long recoveryEpoch)
-        {
-            try
-            {
-                await Task.Delay(
-                    RunningDebounceMs,
-                    cts.Token);
-
-                if (IsClosingOrClosed ||
-                    cts.IsCancellationRequested)
-                {
-                    return;
-                }
-
-                // 현재 예약이 아니면 오래된 작업입니다.
-                if (!ReferenceEquals(
-                        Interlocked.CompareExchange(
-                            ref _runningDebounceCts,
-                            null,
-                            cts),
-                        cts))
-                {
-                    return;
-                }
-
-                string state =
-                    CurrentDevice.StreamState
-                        ?.Trim()
-                        .ToUpperInvariant();
-
-                if (state != "RUNNING" ||
-                    !_mainWindow
-                        .IsRtspRecoveryEpochCurrent(
-                            CurrentDevice,
-                            recoveryEpoch) ||
-                    !string.Equals(
-                        CurrentDevice.RtspUrl,
-                        url,
-                        StringComparison.OrdinalIgnoreCase) ||
-                    !string.Equals(
-                        _pendingRunningUrl,
-                        url,
-                        StringComparison.OrdinalIgnoreCase) ||
-                    !IsRtspStartTargetCurrent(
-                        expectedDeviceId,
-                        expectedHost,
-                        expectedPort,
-                        url,
-                        expectedNetworkRevision))
-                {
-                    Debug.WriteLine(
-                        $"[DeviceWindow] RunningDebounce cancelled. " +
-                        $"state={state} url={CurrentDevice.RtspUrl}");
-                    return;
-                }
-
-                await RunSerializedAsync(() =>
-                    StartRtspMirrorAsync(
-                        forceRestart: false,
-                        reason: $"debounced_RUNNING:{reason}",
-                        recoveryEpoch));
-            }
-            catch (OperationCanceledException)
-            {
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine(
-                    $"[DeviceWindow] debounce error ignored: {ex}");
-            }
-            finally
-            {
-                Interlocked.CompareExchange(
-                    ref _runningDebounceCts,
-                    null,
-                    cts);
-
-                try
-                {
-                    cts.Dispose();
-                }
-                catch
-                {
-                }
-            }
-        }
-
-        private void CancelRunningDebounce()
-        {
-            var cts = Interlocked.Exchange(
-                ref _runningDebounceCts,
-                null);
-
-            _pendingRunningUrl = null;
-
-            try
-            {
-                cts?.Cancel();
-            }
-            catch
-            {
-            }
-        }
-
-        private bool IsRtspStartTargetCurrent(
-            string expectedDeviceId,
-            string expectedHost,
-            int expectedPort,
-            string expectedRtspUrl,
-            long? expectedNetworkRevision)
-        {
-            if (IsClosingOrClosed ||
-                CurrentDevice == null ||
-                CurrentDevice.HasIdentityNotice)
-            {
-                return false;
-            }
-
-            QuestAgentInfo? status =
-                CurrentDevice.LastAgentStatus;
-            if (status == null ||
-                !RtspQualityProductionFeedPolicy
-                    .IsStatusEvidenceCurrent(
-                        status,
-                        CurrentDevice.ConnectionDiagnostic
-                            .Snapshot,
-                        DateTimeOffset.UtcNow) ||
-                !AgentRtspRecoveryPolicy.IsStartAllowed(
-                    status.StreamState,
-                    status.ManagementNetworkAvailable,
-                    status.ManagementIpv4,
-                    CurrentDevice.RtspUrl,
-                    requireRunning: true,
-                    manualStop:
-                        ConnectionDiagnosticPolicy
-                            .IsManualStop(status)))
-            {
-                return false;
-            }
-
-            int currentPort =
-                CurrentDevice.AgentStatusPort > 0
-                    ? CurrentDevice.AgentStatusPort
-                    : 18080;
-
-            return AgentIdentity.IsValidDeviceId(
-                       expectedDeviceId) &&
-                string.Equals(
-                    expectedDeviceId,
-                    CurrentDevice.AgentDeviceId,
-                    StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(
-                    expectedHost,
-                    CurrentDevice.AgentHost ?? string.Empty,
-                    StringComparison.OrdinalIgnoreCase) &&
-                expectedPort == currentPort &&
-                string.Equals(
-                    expectedRtspUrl,
-                    CurrentDevice.RtspUrl,
-                    StringComparison.OrdinalIgnoreCase) &&
-                expectedNetworkRevision ==
-                    CurrentDevice.LastAgentStatus?
-                        .ManagementNetworkRevision;
-        }
-
-        private static bool IsAgentStatusEndpointCurrent(
-            Device device,
-            string queriedHost,
-            int queriedPort)
-        {
-            if (device == null)
-                return false;
-
-            int currentPort =
-                device.AgentStatusPort > 0
-                    ? device.AgentStatusPort
-                    : 18080;
-            return string.Equals(
-                       device.AgentHost,
-                       queriedHost,
-                       StringComparison.OrdinalIgnoreCase) &&
-                currentPort == queriedPort;
-        }
-
-        private bool IsInStartupNoiseWindow()
-        {
-            if (_connectStartedUtc == DateTime.MinValue)
-                return false;
-
-            return (
-                DateTime.UtcNow -
-                _connectStartedUtc
-                ).TotalSeconds <
-                StartupNoiseWindowSeconds;
-        }
-
-        private void ScheduleRetry(
-            string reason)
-        {
-            if (IsClosingOrClosed)
-                return;
-
-            CancelRetry();
-
-            int errorCount =
-                Interlocked.Increment(ref _errorCount);
-
-            if (IsConfirmedHardwareDecoderError(reason))
-            {
-                _forceSoftwareDecode = true;
-            }
-
-            if (errorCount > 3)
-            {
-                Debug.WriteLine(
-                    $"[DeviceWindow] Retry stopped. " +
-                    $"max error count reached. reason={reason}");
-
-                SetWindowStatus(
-                    "재연결 실패 - 수동 새로고침 필요");
-                return;
-            }
-
-            int delaySec = errorCount switch
-            {
-                1 => 4,
-                2 => 8,
-                _ => 15
-            };
-
-            Debug.WriteLine(
-                $"[DeviceWindow] Retry scheduled. " +
-                $"reason={reason}, errorCount={errorCount}, " +
-                $"delay={delaySec}s, swDecode={_forceSoftwareDecode}");
-
-            var cts =
-                CancellationTokenSource.CreateLinkedTokenSource(
-                    _lifetimeCts.Token);
-
-            Interlocked.Exchange(ref _retryCts, cts);
-
-            _ = RunRetryAsync(
-                cts,
-                reason,
-                delaySec);
-        }
-
-        private static bool IsConfirmedHardwareDecoderError(string reason)
-        {
-            return !string.IsNullOrWhiteSpace(reason) &&
-                   (reason.Contains(
-                        "hardware_decoder_error",
-                        StringComparison.OrdinalIgnoreCase) ||
-                    reason.Contains(
-                        "gpu_decode_error",
-                        StringComparison.OrdinalIgnoreCase));
-        }
-
-        private async Task RunRetryAsync(
-            CancellationTokenSource cts,
-            string reason,
-            int delaySec)
-        {
-            try
-            {
-                await Task.Delay(
-                    TimeSpan.FromSeconds(delaySec),
-                    cts.Token);
-
-                if (IsClosingOrClosed ||
-                    cts.IsCancellationRequested)
-                {
-                    return;
-                }
-
-                if (!ReferenceEquals(
-                        Interlocked.CompareExchange(
-                            ref _retryCts,
-                            null,
-                            cts),
-                        cts))
-                {
-                    return;
-                }
-
-                await RunSerializedAsync(() =>
-                    SyncFromAgentAndApplyAsync(
-                        $"retry:{reason}"));
-            }
-            catch (OperationCanceledException)
-            {
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine(
-                    $"[DeviceWindow] retry error ignored: {ex}");
-            }
-            finally
-            {
-                Interlocked.CompareExchange(
-                    ref _retryCts,
-                    null,
-                    cts);
-
-                try
-                {
-                    cts.Dispose();
-                }
-                catch
-                {
-                }
-            }
-        }
-
-        private void CancelRetry()
-        {
-            var cts = Interlocked.Exchange(
-                ref _retryCts,
-                null);
-
-            try
-            {
-                cts?.Cancel();
-            }
-            catch
-            {
-            }
-        }
-
-        private Task StopMirrorAsync()
-        {
-            if (Dispatcher.HasShutdownStarted ||
-                Dispatcher.HasShutdownFinished)
-            {
-                return Task.CompletedTask;
-            }
-
-            if (Dispatcher.CheckAccess())
-            {
-                StopMirrorOnUiThread();
-                return Task.CompletedTask;
-            }
-
-            try
-            {
-                return Dispatcher
-                    .InvokeAsync(
-                        StopMirrorOnUiThread,
-                        DispatcherPriority.Send)
-                    .Task;
-            }
-            catch (InvalidOperationException)
-            {
-                return Task.CompletedTask;
-            }
-            catch (TaskCanceledException)
-            {
-                return Task.CompletedTask;
-            }
-        }
-
-        private void StopMirrorOnUiThread()
-        {
-            if (!Dispatcher.CheckAccess())
-            {
-                SafeDispatcherBeginInvoke(
-                    StopMirrorOnUiThread);
-                return;
-            }
-
-            CancelRetry();
-            CancelRunningDebounce();
-
-            MediaPlayer player = MediaPlayer;
-            Media media = _media;
-
-            // 먼저 UI 및 필드에서 참조를 끊어 이후 비동기 작업이
-            // Dispose 중인 객체를 다시 사용하지 못하게 합니다.
-            MediaPlayer = null;
-            _media = null;
-            _lastPlayedUrl = null;
-            _connectStartedUtc = DateTime.MinValue;
-
-            try
-            {
-                if (RtspVideoView != null)
-                {
-                    RtspVideoView.MediaPlayer = null;
-                }
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine(
-                    $"[DeviceWindow] VideoView detach failed: {ex.Message}");
-            }
-
-            try
-            {
-                player?.Stop();
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine(
-                    $"[DeviceWindow] MediaPlayer.Stop failed: {ex.Message}");
-            }
-
-            try
-            {
-                media?.Dispose();
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine(
-                    $"[DeviceWindow] Media.Dispose failed: {ex.Message}");
-            }
-
-            try
-            {
-                player?.Dispose();
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine(
-                    $"[DeviceWindow] MediaPlayer.Dispose failed: {ex.Message}");
-            }
+            // Application shutdown may bypass the normal close route.
+            Loaded-=AttachOutput;
+            CurrentDevice.PropertyChanged-=IdentityChanged;
+            if(Interlocked.Exchange(ref _closeState,2)==0)
+            {
+                try { _lifetimeCts.Cancel(); }
+                finally { _mainWindow.ReturnMirror(this,CurrentDevice); }
+            }
+            base.OnClosed(e);
         }
 
         private void SetWindowStatus(
@@ -1606,8 +140,8 @@ namespace MultiQuest_Management
 
             try
             {
-                Title =
-                    $"{CurrentDevice?.Name ?? "Device"} - {text}";
+                WindowStatus = text;
+                OnPropertyChanged(nameof(WindowStatus));
 
                 Debug.WriteLine(
                     $"[DeviceWindow] Status: {text}");
@@ -1644,69 +178,40 @@ namespace MultiQuest_Management
             }
         }
 
+        private bool CanUseDetail() => !IsClosingOrClosed && !IsPresenting && !CurrentDevice.HasIdentityNotice &&
+            IdentityUnchanged && _mainWindow.AllowsDetail(CurrentDevice);
+
         private async void RefreshTile_Click(
             object sender,
             RoutedEventArgs e)
         {
+            if (!CanUseDetail()) return;
             if (_isRefreshing ||
                 IsClosingOrClosed)
             {
                 return;
             }
 
-            _isRefreshing = true;
-
+            _isRefreshing=true;
             try
             {
-                Interlocked.Exchange(ref _errorCount, 0);
-
-                await RunSerializedAsync(async () =>
-                {
-                    await SyncFromAgentAndApplyAsync(
-                        "manual_refresh_before_restart");
-
-                    if (IsClosingOrClosed)
-                        return;
-
-                    if (string.Equals(
-                            CurrentDevice.StreamState,
-                            "RUNNING",
-                            StringComparison.OrdinalIgnoreCase))
-                    {
-                        await StartRtspMirrorAsync(
-                            forceRestart: true,
-                            reason: "manual_refresh");
-                    }
-                    else
-                    {
-                        Debug.WriteLine(
-                            $"[DeviceWindow] Manual refresh skipped playback. " +
-                            $"state={CurrentDevice.StreamState}");
-                    }
-                });
+                // The teacher explicitly requested a refresh. Use only the
+                // existing device-specific recovery path, including MANUAL_STOP.
+                await _mainWindow.RequestManualReconnectAsync(CurrentDevice);
             }
-            catch (OperationCanceledException)
-                when (IsClosingOrClosed)
+            catch(OperationCanceledException) { }
+            catch(Exception ex)
             {
+                if(!IsClosingOrClosed)SafeShowError("새로고침 실패: "+ex.Message);
             }
-            catch (Exception ex)
-            {
-                if (!IsClosingOrClosed)
-                {
-                    SafeShowError(
-                        $"새로고침 실패:\n{ex.Message}");
-                }
-            }
-            finally
-            {
-                _isRefreshing = false;
-            }
+            finally { _isRefreshing=false; }
         }
 
         private void OpenIdHistory_Click(
             object sender,
             RoutedEventArgs e)
         {
+            if (!CanUseDetail()) return;
             var window =
                 new DeviceIdHistoryWindow(
                     _mainWindow,
@@ -1721,9 +226,17 @@ namespace MultiQuest_Management
             object sender,
             RoutedEventArgs e)
         {
+            if (!CanUseDetail()) return;
             if (IsClosingOrClosed ||
                 !CurrentDevice.CanRequestReconnect)
             {
+                return;
+            }
+
+            if (CurrentDevice.DiagnosticCode == "MQ-STREAM-003" ||
+                (CurrentDevice.LastAgentStatus is { } last && ConnectionDiagnosticPolicy.IsManualStop(last)))
+            {
+                SetWindowStatus("직접 중지한 화면 공유는 헤드셋에서 다시 켜 주세요.");
                 return;
             }
 
@@ -1757,20 +270,48 @@ namespace MultiQuest_Management
             if (!TryBeginCommand())
                 return;
 
-            SetCommandUiEnabled(false);
-
             try
             {
-                Debug.WriteLine(
-                    $"[DeviceWindow] 앱 중지 요청. device={CurrentDevice?.Name}");
+                long generation = _detailGeneration;
+                var target = ClassroomTarget.Capture(CurrentDevice, _mainWindow.Devices);
+                if (target == null || _mainWindow.ClassroomCommandsBlocked)
+                {
+                    SafeShowError("기기 연결과 ID를 확인한 후 다시 시도하세요. 검색 중에는 종료할 수 없습니다.");
+                    return;
+                }
 
+                string label = ClassroomScopeText.RowLabel(target.Row);
+                if (!IntegrationTestRuntime.IsEnabled &&
+                    MessageBox.Show(this,
+                        $"{label} 한 대에서 수업 앱을 종료할까요?\n헤드셋 전원은 켜져 있습니다.",
+                        "개별 앱 종료", MessageBoxButton.YesNo, MessageBoxImage.Question,
+                        MessageBoxResult.No) != MessageBoxResult.Yes)
+                {
+                    return;
+                }
+
+                // Showing a modal dialog pumps the dispatcher. Never follow a replaced row.
+                bool StillSelected() =>
+                    !IsClosingOrClosed && generation == _detailGeneration &&
+                    ReferenceEquals(CurrentDevice, target.Row) && target.IsCurrent(_mainWindow.Devices) &&
+                    string.Equals(target.Name, target.Row.Name, StringComparison.Ordinal) &&
+                    string.Equals(label, ClassroomScopeText.RowLabel(target.Row), StringComparison.Ordinal);
+
+                if (!StillSelected() || _mainWindow.ClassroomCommandsBlocked)
+                {
+                    SafeShowError("기기 정보가 바뀌어 종료를 취소했습니다. 기기를 다시 확인하세요.");
+                    return;
+                }
+
+                SetCommandUiEnabled(false);
                 AgentCommandReply reply =
                     await _mainWindow.StopDeviceAppAsync(
-                        CurrentDevice,
+                        target.Row,
                         _lifetimeCts.Token,
-                        showErrorUi: false);
+                        showErrorUi: false,
+                        pinned: target);
 
-                if (IsClosingOrClosed)
+                if (!StillSelected())
                     return;
 
                 bool deliveryUncertain =
@@ -2780,11 +1321,24 @@ namespace MultiQuest_Management
             }
         }
 
+        internal bool HasActiveCommand => System.Threading.Volatile.Read(ref _commandInProgress)!=0;
+
         private bool TryBeginCommand()
         {
+            if (_mainWindow.ClassroomCommandsBlocked)
+            {
+                SafeShowError("기기 검색 또는 일괄 명령이 끝난 후 다시 시도하세요.");
+                return false;
+            }
             if (IsClosingOrClosed)
                 return false;
 
+            if (!CanUseDetail() ||
+                !ClassroomTarget.Eligible(CurrentDevice,_mainWindow.Devices))
+            {
+                SafeShowError("연결 또는 기기 ID를 확인하고 해당 기기 창을 다시 열어 주세요.");
+                return false;
+            }
             if (CurrentDevice?.HasIdentityConflict == true)
             {
                 SafeShowError(

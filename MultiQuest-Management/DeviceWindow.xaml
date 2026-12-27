@@ -3,15 +3,35 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:MultiQuest_Management"
         xmlns:vlc="clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF"
-        Title="기기 상세 · MultiQuest"
-        Height="700" Width="1200"
+        Height="700" Width="1200" WindowStartupLocation="CenterScreen"
+        PreviewKeyDown="Presentation_PreviewKeyDown" PreviewKeyUp="Presentation_PreviewKeyUp"
+        Loaded="FitTeacherWindow" DpiChanged="Presentation_DpiChanged"
         Background="#0B0D1B"
         UseLayoutRounding="True"
         TextOptions.TextFormattingMode="Display"
         TextOptions.TextRenderingMode="ClearType">
 
+    <Window.Style>
+        <Style TargetType="{x:Type Window}">
+            <Setter Property="Title">
+                <Setter.Value>
+                    <MultiBinding StringFormat="전체보기 · {0} · {1}" Mode="OneWay" FallbackValue="전체보기 · MultiQuest">
+                        <Binding Path="CurrentDevice.ClassroomAccessibleName"/>
+                        <Binding Path="WindowStatus"/>
+                    </MultiBinding>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsPresenting}" Value="True">
+                    <Setter Property="Title" Value="발표 화면 · MultiQuest"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Style>
+
     <!-- ================== 글로벌 리소스(팔레트/스타일) ================== -->
     <Window.Resources>
+        <local:PresentationVideoVisibility x:Key="PresentationVideoVisibility"/>
         <!-- Palette -->
         <SolidColorBrush x:Key="Bg0" Color="#0B0D1B"/>
         <SolidColorBrush x:Key="Bg1" Color="#121722"/>
@@ -110,6 +130,9 @@
                                 <Setter TargetName="neon" Property="Opacity" Value="1"/>
                                 <Setter TargetName="bg" Property="BorderBrush" Value="#3E5F8C"/>
                             </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="neon" Property="Opacity" Value="1"/>
+                            </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="bg" Property="RenderTransform">
                                     <Setter.Value>
@@ -150,12 +173,12 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition/>
                 <!-- Left: 미러 전체 -->
-                <ColumnDefinition Width="268"/>
+                <ColumnDefinition x:Name="TeacherColumn" Width="268"/>
                 <!-- Right: 컨트롤 패널 -->
             </Grid.ColumnDefinitions>
 
             <!-- ====== Left: Single Mirror ====== -->
-            <Grid Grid.Column="0" Margin="10,20,10,24">
+            <Grid x:Name="MirrorArea" Grid.Column="0" Margin="10,20,10,24">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <!-- 헤더 -->
@@ -165,7 +188,7 @@
                 </Grid.RowDefinitions>
 
                 <!-- 헤더(상태/이름/IP + 배터리 + Refresh) -->
-                <Grid Grid.Row="0" Margin="10,0,10,8" MinHeight="30" VerticalAlignment="Center"
+                <Grid x:Name="TeacherHeader" Grid.Row="0" Margin="10,0,10,8" MinHeight="30" VerticalAlignment="Center"
                       DataContext="{Binding CurrentDevice}">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
@@ -191,7 +214,9 @@
                             </Ellipse.Style>
                         </Ellipse>
 
-                        <TextBlock Text="{Binding Name}" Foreground="{StaticResource Text}" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding ClassroomAccessibleName, Mode=OneWay}" Foreground="{StaticResource Text}"
+                                   FontWeight="SemiBold" MaxWidth="205" TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding ClassroomAccessibleName}"/>
                         <TextBlock Text="•" Foreground="#314B6D" Margin="6,0,6,0"/>
                         <TextBlock Text="{Binding Ip, StringFormat= (IP {0})}"
                                    Foreground="#6482A7" Margin="6,0,0,0"/>
@@ -234,11 +259,11 @@
 
                     <!-- 오른쪽: 배터리 + Refresh (두 행에 걸쳐서) -->
                     <StackPanel Grid.Row="0" Grid.RowSpan="2" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Wall.Battery, StringFormat='배터리 {0}', FallbackValue=—}"
+                        <TextBlock Text="{Binding Wall.Battery, StringFormat='배터리 {0}', FallbackValue=—}" ToolTip="{Binding Power.Detail}"
                                    Margin="0,0,10,0" VerticalAlignment="Center" FontWeight="SemiBold"
                                    FontSize="13" Foreground="{StaticResource Text}"/>
 
-                        <Button Content="새로고침"
+                        <Button Content="새로고침" ToolTip="기존 미러링 연결을 확인합니다. 직접 중지한 화면 공유는 헤드셋에서 다시 켜 주세요."
                                 Style="{StaticResource NeonMini}"
                                 VerticalAlignment="Center"
                                 Click="RefreshTile_Click"
@@ -252,21 +277,37 @@
                     </StackPanel>
                 </Grid>
 
-                <Expander Grid.Row="1" Header="화면이 검거나 멈췄나요?" Foreground="#8CDEFF"
+                <Expander x:Name="TeacherHelp" Grid.Row="1" Header="화면이 검거나 멈췄나요?" Foreground="#8CDEFF"
                           Margin="10,0,10,6" IsExpanded="False">
                     <TextBlock Text="{Binding CurrentDevice.ScreenGuide, Mode=OneWay}"
                                Foreground="#DCEAFB" TextWrapping="Wrap" Margin="22,6,8,6"/>
                 </Expander>
 
                 <!-- 미러 호스트: RTSP VideoView -->
-                <Border Grid.Row="2"
+                <Border x:Name="MirrorFrame" Grid.Row="2"
                         Style="{StaticResource MirrorSurface}">
-                    <Grid x:Name="PART_MirrorHost">
-                        <!-- RTSP 비디오 뷰 -->
-                        <vlc:VideoView x:Name="RtspVideoView"
-                                       Background="#0B1019"
-                                       HorizontalAlignment="Stretch"
-                                       VerticalAlignment="Stretch"/>
+                    <Grid x:Name="PART_MirrorHost" Focusable="True" KeyboardNavigation.IsTabStop="False">
+                        <Border x:Name="PresentationFallback" Background="Black" Visibility="Collapsed">
+                            <TextBlock Text="영상을 기다리는 중입니다" Foreground="#CACDDF" FontSize="19"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <!-- Borrow the existing rendering HWND. No second player. -->
+                        <Border x:Name="DetailSeat" Background="Transparent">
+                            <Border.Visibility>
+                                <MultiBinding Converter="{StaticResource PresentationVideoVisibility}" Mode="OneWay" FallbackValue="Hidden">
+                                    <Binding Path="IsPresenting"/>
+                                    <Binding Path="CurrentDevice.Rtsp.MediaPlayer"/>
+                                    <Binding Path="CurrentDevice.StreamState"/>
+                                    <Binding Path="CurrentDevice.IsConnected"/>
+                                    <Binding Path="CurrentDevice.HasIdentityNotice"/>
+                                    <Binding Path="CurrentDevice.HasDiagnostic"/>
+                                    <Binding Path="CurrentDevice.AgentDeviceId"/>
+                                    <Binding Path="CurrentDevice.RtspUrl"/>
+                                    <Binding Path="."/>
+                                    <Binding Path="CurrentDevice.Wall.Video"/>
+                                </MultiBinding>
+                            </Border.Visibility>
+                        </Border>
 
                         <!-- 로딩/상태 오버레이 -->
                         <Border x:Name="StatusOverlay"
@@ -322,7 +363,7 @@
             </Grid>
 
             <!-- ====== Right: 컨트롤 패널 ====== -->
-            <Grid Grid.Column="1" Margin="0,20,24,24">
+            <Grid x:Name="TeacherControls" Grid.Column="1" Margin="0,12,16,16">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
@@ -330,13 +371,19 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <!-- 상단 설명 -->
-                <Label Grid.Row="0"
-                       Content="Device Start Menus"
-                       Foreground="{StaticResource TextDim}"
-                       HorizontalContentAlignment="Center"
-                       Background="{x:Null}"
-                       BorderBrush="{x:Null}"/>
+                <StackPanel Grid.Row="0">
+                    <Button x:Name="PresentButton" Content="발표 모드  ·  F11" Click="Presentation_Click"
+                            AutomationProperties.Name="발표 모드 F11, 교사 화면으로 복귀 Esc"
+                            ToolTip="이 창에 영상만 표시합니다. F11 또는 Esc로 돌아오세요."
+                            MinHeight="40" FontSize="15" Style="{StaticResource NeonButton}"
+                            Background="#5743CD" BorderBrush="#978DFA"/>
+                    <TextBlock Foreground="#D9D4FF" FontSize="13" FontWeight="SemiBold" Margin="4,9,2,1"
+                               TextTrimming="CharacterEllipsis" ToolTip="{Binding CurrentDevice.ClassroomAccessibleName}">
+                        <Run Text="개별 실행  ·  "/><Run Text="{Binding CurrentDevice.ClassroomAccessibleName, Mode=OneWay}"/>
+                    </TextBlock>
+                    <TextBlock Text="이 창의 명령은 이 기기 1대에만 적용됩니다."
+                               Foreground="#B8C4DF" FontSize="12" Margin="4,1,0,2"/>
+                </StackPanel>
 
                 <!-- 앱 종류 탭 -->
                 <WrapPanel Grid.Row="1"
@@ -464,6 +511,7 @@
                         <Grid x:Name="DeviceExperiencePanel"
                               Visibility="Visible">
 
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <Grid x:Name="IconButtonGrid"
                                   Width="190"
                                   Height="475">
@@ -582,6 +630,7 @@
                                 </Button>
 
                             </Grid>
+                            </ScrollViewer>
                         </Grid>
 
                         <!-- 코딩 앱 -->
@@ -875,13 +924,14 @@
 
                 <!-- Device Stop -->
                 <Button Grid.Row="3"
-                        Content="Stop App"
+                        Content="이 기기에서 앱 종료"
+                        ToolTip="확인 후 이 기기의 수업 앱만 종료합니다. 헤드셋 전원은 유지됩니다."
                         Click ="StopAppBtn_Click"
-                        HorizontalAlignment="Right"
-                        Width="212" Height="50"
+                        HorizontalAlignment="Stretch"
+                        Height="46"
                         FontSize="20" FontWeight="Bold"
                         Style="{StaticResource NeonButton}"
-                        Foreground="{StaticResource Bad}"
+                        Foreground="#FFBAC4" Background="#361F32" BorderBrush="#793A57"
                         Margin="0,8,0,0"/>
             </Grid>
         </Grid>

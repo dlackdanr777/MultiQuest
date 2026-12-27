@@ -1,0 +1,72 @@
+{
+  "source": "ACTUAL",
+  "platform": "Windows WPF",
+  "head": "b785ced4749775730890578c98b4681c1b84f695",
+  "static": {
+    "productPathsVerified": 19,
+    "sourceContracts": 30,
+    "eventNames": 91,
+    "updateContracts": 13,
+    "validatorAccepted": 1,
+    "validatorRejected": 26
+  },
+  "harness": {
+    "powerSamples": 29,
+    "transferRoundtrips": 10,
+    "pickerChecks": 14,
+    "dialogChecks": 16,
+    "updateChecks": 10
+  },
+  "mq07": {
+    "run": "37bc7f099f03403f84adf215c75c9f22",
+    "stagesPassed": 7,
+    "virtual": 10,
+    "picture": 32,
+    "identity": 114,
+    "integration": 16,
+    "diagnostics": 32,
+    "faults": 5,
+    "dark13Seconds": 300,
+    "dark13Checkpoints": 10,
+    "dark13Samples": 59
+  },
+  "sharedMirror": {
+    "run": "b3248c2c-5946-44eb-a5d7-45b2d7cb6675",
+    "seconds": 180,
+    "records": 40,
+    "roundtrips": 10,
+    "createdPlayers": 1,
+    "disposedPlayers": 0,
+    "createdMedia": 1,
+    "disposedMedia": 0,
+    "baselinePlayRequests": 1,
+    "finalPlayRequests": 1,
+    "newPlayRequests": 0,
+    "baselineCaptureCommands": 0,
+    "finalCaptureCommands": 0,
+    "newCaptureCommands": 0
+  },
+  "scale16": {
+    "seconds": 60,
+    "devices": 16,
+    "playing": 16,
+    "visible": 16,
+    "oneRtspClientPerDevice": true,
+    "onePlayerSessionPerDevice": true,
+    "createdPlayers": 16,
+    "disposedPlayers": 0,
+    "createdMedia": 16,
+    "disposedMedia": 0,
+    "decoded": 22646,
+    "displayed": 20350,
+    "lostPicturesMin": 0,
+    "lostPicturesMax": 6
+  },
+  "unverified": [
+    "actual UI screenshot",
+    "125% and 150% display scaling",
+    "high contrast",
+    "physical mouse and keyboard matrix",
+    "Quest hardware"
+  ]
+}

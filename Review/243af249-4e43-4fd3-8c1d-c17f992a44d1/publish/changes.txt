@@ -1,0 +1,15 @@
+startHead=b785ced4749775730890578c98b4681c1b84f695
+endHead=b785ced4749775730890578c98b4681c1b84f695
+branch=HTTP_Test
+patch=MQ-08-R4.2.patch
+patchSha256=338b2fe3cc5a618d2a380e02aa4bd14ccc8e762fbb30b881c105afa93086b4a5
+productModified=10
+productAdded=9
+executorFilesChanged=3
+commit=false
+push=false
+
+Executor additions:
+MultiQuest-AgentSimulator/SimulatedAgent.cs: expose loopback RTSP PLAY count for tests.
+MultiQuest-Management.IntegrationTests/LocalVideoIntegrationScenario.cs: forward explicit shared-mirror flag and assert zero PLAY/capture deltas.
+TestTools/LoopbackRtspSource.cs: count successful PLAY requests.

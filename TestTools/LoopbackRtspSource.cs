@@ -78,6 +78,7 @@ public sealed class LoopbackRtspSource : IAsyncDisposable
     private string _lastError = string.Empty;
     private long _encodedFrameCount;
     private long _publishedFrameCount;
+    private long _playRequestCount;
     private long _lastFrameAtUtcMilliseconds;
     private int _generation;
     private int _publishing = 1;
@@ -127,6 +128,8 @@ public sealed class LoopbackRtspSource : IAsyncDisposable
         Interlocked.Read(ref _encodedFrameCount);
     public long PublishedFrameCount =>
         Interlocked.Read(ref _publishedFrameCount);
+    public long PlayRequestCount =>
+        Interlocked.Read(ref _playRequestCount);
     public long LastFrameAtUtcMilliseconds =>
         Interlocked.Read(ref _lastFrameAtUtcMilliseconds);
     public int ActiveClientCount =>
@@ -698,6 +701,8 @@ public sealed class LoopbackRtspSource : IAsyncDisposable
                                     $"seq={seq};rtptime={timestamp}\r\n"),
                             cancellationToken);
                         session.Play();
+                        Interlocked.Increment(
+                            ref _playRequestCount);
                         break;
                     case "PAUSE":
                         session?.Pause();

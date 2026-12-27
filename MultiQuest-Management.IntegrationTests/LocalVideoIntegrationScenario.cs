@@ -103,6 +103,17 @@ internal static partial class Program
             "--mq-test-product-tile-stage",
             "Video"
         ];
+        bool sharedMirror =
+            Array.Exists(
+                args,
+                value =>
+                    value ==
+                    "--mq-test-shared-mirror");
+        if (sharedMirror)
+        {
+            managerArgs.Add(
+                "--mq-test-shared-mirror");
+        }
         bool longIsolation =
             durationMinutes >= 240 &&
             requestedCount == 2;
@@ -134,6 +145,24 @@ internal static partial class Program
                 fleet,
                 manager,
                 TimeSpan.FromSeconds(45));
+            long[] baselinePlayRequests =
+                sharedMirror
+                    ? fleet.Agents
+                        .OrderBy(agent => agent.Index)
+                        .Select(
+                            agent =>
+                                agent.RtspPlayRequestCount)
+                        .ToArray()
+                    : [];
+            long[] baselineCaptureCommands =
+                sharedMirror
+                    ? fleet.Agents
+                        .OrderBy(agent => agent.Index)
+                        .Select(
+                            agent =>
+                                agent.CaptureCommandCount)
+                        .ToArray()
+                    : [];
 
             lastResourceUtc =
                 DateTimeOffset.UtcNow;
@@ -292,6 +321,65 @@ internal static partial class Program
                 fleet,
                 baselinePlayerGenerations,
                 longIsolation);
+            if (sharedMirror)
+            {
+                long[] finalPlayRequests =
+                    fleet.Agents
+                        .OrderBy(agent => agent.Index)
+                        .Select(
+                            agent =>
+                                agent.RtspPlayRequestCount)
+                        .ToArray();
+                long[] finalCaptureCommands =
+                    fleet.Agents
+                        .OrderBy(agent => agent.Index)
+                        .Select(
+                            agent =>
+                                agent.CaptureCommandCount)
+                        .ToArray();
+                long[] newPlayRequests =
+                    finalPlayRequests
+                        .Zip(
+                            baselinePlayRequests,
+                            (final, baseline) =>
+                                final - baseline)
+                        .ToArray();
+                long[] newCaptureCommands =
+                    finalCaptureCommands
+                        .Zip(
+                            baselineCaptureCommands,
+                            (final, baseline) =>
+                                final - baseline)
+                        .ToArray();
+                Require(
+                    newPlayRequests.All(
+                        count => count == 0),
+                    "shared-mirror 전환 중 추가 RTSP PLAY가 발생했습니다.");
+                Require(
+                    newCaptureCommands.All(
+                        count => count == 0),
+                    "shared-mirror 전환 중 재캡처 명령이 발생했습니다.");
+                await File.WriteAllTextAsync(
+                    Path.Combine(
+                        scenarioRoot,
+                        "shared-mirror-source.json"),
+                    JsonSerializer.Serialize(
+                        new
+                        {
+                            BaselinePlayRequests =
+                                baselinePlayRequests,
+                            FinalPlayRequests =
+                                finalPlayRequests,
+                            NewPlayRequests =
+                                newPlayRequests,
+                            BaselineCaptureCommands =
+                                baselineCaptureCommands,
+                            FinalCaptureCommands =
+                                finalCaptureCommands,
+                            NewCaptureCommands =
+                                newCaptureCommands
+                        }));
+            }
             _report.Metrics.ManagerWorkingSetMb =
                 manager.HasExited
                     ? 0

@@ -428,10 +428,15 @@ namespace MultiQuest_Management
         }
 
         // 선택된 두뇌 트레이닝 stage를 모든 연결 기기에 전달하고 앱 실행
-        private async Task StartBrainAppAsync(int stage)
+        private async Task StartBrainAppAsync(int stage, ClassroomTarget[]? reviewed = null)
         {
-            var scope = ClassroomTargets();
+            var scope = reviewed ?? ClassroomTargets();
             if (scope == null) return;
+            if (reviewed == null && !IntegrationTestRuntime.IsEnabled)
+            {
+                await ReviewLaunchAsync(scope, new ClassroomChoice(LessonGroup.Brain,stage));
+                return;
+            }
             var targetDevices = scope.ToList();
 
             if (targetDevices.Count == 0)
@@ -480,10 +485,15 @@ namespace MultiQuest_Management
         }
 
         // 선택된 stage를 모든 연결 기기에 전달하고 앱 실행
-        private async Task StartGardenAppAsync(int stage)
+        private async Task StartGardenAppAsync(int stage, ClassroomTarget[]? reviewed = null)
         {
-            var scope = ClassroomTargets();
+            var scope = reviewed ?? ClassroomTargets();
             if (scope == null) return;
+            if (reviewed == null && !IntegrationTestRuntime.IsEnabled)
+            {
+                await ReviewLaunchAsync(scope, new ClassroomChoice(LessonGroup.Farm,stage));
+                return;
+            }
             var targetDevices = scope.ToList();
 
             if (targetDevices.Count == 0)
@@ -1076,7 +1086,7 @@ namespace MultiQuest_Management
         {
             if (!IntegrationTestRuntime.UsesProductTile ||
                 IntegrationTestRuntime.ReceiveIsolation ||
-                IntegrationTestRuntime.UsesLocalVideoTargets ||
+                (!LocalTransferRequested && IntegrationTestRuntime.UsesLocalVideoTargets) ||
                 IntegrationTestRuntime
                     .LoadInjectedTargets()
                     .Count > 2 ||
@@ -1094,6 +1104,13 @@ namespace MultiQuest_Management
                 return;
             }
 
+            // An opt-in local mirror test must never enter the emitter/refresh steps.
+            if (LocalTransferRequested)
+            {
+                if (_integrationActionStep>34 || !LocalTransferTargetsReady())return;
+                if (_integrationActionStep==0)_integrationActionStep=14;
+                if (_integrationActionStep<14)return;
+            }
             _integrationActionRunning = true;
             _lastIntegrationActionUtc = DateTime.UtcNow;
             int step = _integrationActionStep;
@@ -1177,14 +1194,21 @@ namespace MultiQuest_Management
                          step <= 33 &&
                          step % 2 == 0)
                 {
+                    BeginTransferTrace(primary,(step-12)/2);
                     OpenDeviceWindow(primary);
+                    await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.ContextIdle);
+                    AppendTransferTrace(primary,"open");
                     _integrationActionResults.Add(
                         $"device-window:open:{(step - 12) / 2}");
                 }
                 else if (step >= 14 &&
                          step <= 33)
                 {
+                    AppendTransferTrace(primary,"held");
                     _deviceWindow?.Close();
+                    await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.ContextIdle);
+                    AppendTransferTrace(primary,"return");
+                    _transferCheck=null;
                     _integrationActionResults.Add(
                         $"device-window:close:{(step - 13) / 2}");
                 }
@@ -1206,6 +1230,7 @@ namespace MultiQuest_Management
                         "Video");
                 Directory.CreateDirectory(
                     actionDirectory);
+                if(step>=14 && step<=34)await SaveMirrorTraceAsync(actionDirectory,step==34);
                 await File.WriteAllTextAsync(
                     Path.Combine(
                         actionDirectory,
@@ -1243,16 +1268,11 @@ namespace MultiQuest_Management
             if (container == null)
                 return default;
 
-            LibVLCSharp.WPF.VideoView? videoView =
-                FindVisualChild<
-                    LibVLCSharp.WPF.VideoView>(
-                    container);
-            bool connected =
-                videoView != null &&
-                device.Rtsp != null &&
-                ReferenceEquals(
-                    videoView.MediaPlayer,
-                    device.Rtsp.MediaPlayer);
+            var videoView=FindSurface(device);
+            bool connected=videoView!=null && device.Rtsp!=null &&
+                ReferenceEquals(videoView.Player,device.Rtsp.MediaPlayer) &&
+                videoView.Parent is System.Windows.Controls.Border site &&
+                videoView.IsAttached(site);
             return new ProductTileVisualState(
                 container != null,
                 connected,
@@ -2263,45 +2283,31 @@ namespace MultiQuest_Management
                 !string.IsNullOrWhiteSpace(reportedName) &&
                 !looksGenerated;
 
-            if (explicitlyCustom || customFromLegacyAgent)
+            // Prefer a verified tombstone even if a legacy packet also carries an old name.
+            if (agent.DeviceNameExplicitlyCleared ||
+                ((explicitlyCustom || customFromLegacyAgent) && !string.IsNullOrWhiteSpace(reportedName)))
             {
-                device.Name = reportedName;
-                _agentNameRestoreFailures[
-            agent.DeviceId] = 0;
-                _agentNameRecoveryStore.ObserveAgentName(
-                    agent.DeviceId,
-                    reportedName,
-                    agent.DeviceNameRevision,
-                    explicitlyCleared: false,
-                    agent.Serial,
-                    agent.Host,
-                    reason: "AGENT_NAME_OBSERVED",
+                bool clear = agent.DeviceNameExplicitlyCleared;
+                AgentRegistrationRecord observed = _agentNameRecoveryStore.ObserveAgentName(
+                    agent.DeviceId, clear ? string.Empty : reportedName,
+                    agent.DeviceNameRevision, clear, agent.Serial, agent.Host,
+                    reason: clear ? "AGENT_EXPLICIT_CLEAR" : "AGENT_NAME_OBSERVED",
                     actor: "Agent");
 
-                Debug.WriteLine(
-                    $"[NameRecovery] cache custom name: " +
-                    $"deviceId={agent.DeviceId} name='{reportedName}' source={source}");
-
+                // ObserveAgentName returns the newer stored decision on out-of-order revisions.
+                if (observed.NameExplicitlyCleared)
+                    device.ApplyVerifiedClassroomName(string.Empty, cleared: true);
+                else if (!string.IsNullOrWhiteSpace(observed.UserId))
+                    device.ApplyVerifiedClassroomName(observed.UserId, cleared: false);
+                _agentNameRestoreFailures[agent.DeviceId] = 0;
                 return;
             }
 
             string recoveredName = null;
-
-            if (agent.DeviceNameExplicitlyCleared)
+            if (_agentNameRecoveryStore.Find(agent.DeviceId)?.NameExplicitlyCleared == true)
             {
-                _agentNameRecoveryStore.ObserveAgentName(
-                    agent.DeviceId,
-                    string.Empty,
-                    agent.DeviceNameRevision,
-                    explicitlyCleared: true,
-                    agent.Serial,
-                    agent.Host,
-                    reason: "AGENT_EXPLICIT_CLEAR",
-                    actor: "Agent");
-                device.Name = string.IsNullOrWhiteSpace(
-                        device.Name)
-                    ? "ID 초기화됨"
-                    : device.Name;
+                // Never resurrect a cleared ID from the serial alias, including after reconnect.
+                device.ApplyVerifiedClassroomName(string.Empty, cleared: true);
                 return;
             }
 
@@ -2682,18 +2688,20 @@ namespace MultiQuest_Management
                     "확인된 DeviceId가 있는 기기만 ID를 변경할 수 있습니다.");
             }
 
+            Dispatcher.VerifyAccess();
+            var target = ClassroomTarget.Capture(device, Devices);
+            if (target == null || ScopeBlocked)
+                throw new InvalidOperationException("기기 연결과 대상 정보를 다시 확인하세요.");
+
             string normalizedName = requestedName?.Trim();
             bool explicitClear =
                 string.IsNullOrWhiteSpace(normalizedName);
-            int port =
-                device.AgentStatusPort > 0
-                    ? device.AgentStatusPort
-                    : 18080;
+            int port = target.Port;
 
             if (!explicitClear)
             {
                 _agentNameRecoveryStore.BeginPendingNameChange(
-                    device.AgentDeviceId,
+                    target.Id,
                     normalizedName,
                     reason,
                     actor: "Administrator",
@@ -2702,17 +2710,17 @@ namespace MultiQuest_Management
 
             bool accepted = explicitClear
                 ? await AgentApi.ClearDeviceNameAsync(
-                        device.AgentHost,
+                        target.Host,
                         port,
                         _recoveryLifetimeCts.Token,
-                        device.AgentDeviceId)
+                        target.Id)
                     .ConfigureAwait(false)
                 : await AgentApi.SetDeviceNameAsync(
-                        device.AgentHost,
+                        target.Host,
                         port,
                         normalizedName,
                         _recoveryLifetimeCts.Token,
-                        device.AgentDeviceId)
+                        target.Id)
                     .ConfigureAwait(false);
 
             if (!accepted)
@@ -2720,15 +2728,15 @@ namespace MultiQuest_Management
 
             QuestAgentInfo verified = explicitClear
                 ? await WaitForAgentNameClearAsync(
-                        device.AgentDeviceId,
-                        device.AgentHost,
+                        target.Id,
+                        target.Host,
                         port,
                         TimeSpan.FromSeconds(8),
                         _recoveryLifetimeCts.Token)
                     .ConfigureAwait(false)
                 : await WaitForAgentNameAsync(
-                        device.AgentDeviceId,
-                        device.AgentHost,
+                        target.Id,
+                        target.Host,
                         port,
                         normalizedName,
                         TimeSpan.FromSeconds(8),
@@ -2741,43 +2749,44 @@ namespace MultiQuest_Management
                     "Agent 상태에서 ID 변경 완료를 확인하지 못했습니다.");
             }
 
-            AgentRegistrationRecord observed =
-                _agentNameRecoveryStore.ObserveAgentName(
-                device.AgentDeviceId,
-                verified.DeviceName,
-                verified.DeviceNameRevision,
-                verified.DeviceNameExplicitlyCleared,
-                verified.Serial,
-                verified.Host,
-                reason,
-                actor: "Administrator");
-
-            bool verificationAccepted = explicitClear
-                ? observed.NameExplicitlyCleared
-                : string.Equals(
-                    observed.UserId,
-                    normalizedName,
-                    StringComparison.Ordinal);
-
-            if (verified.DeviceNameRevision > 0 &&
-                observed.LastAgentRevision >
-                    verified.DeviceNameRevision)
-            {
-                verificationAccepted = false;
-            }
-
-            if (!verificationAccepted)
-            {
-                throw new InvalidOperationException(
-                    "더 최신 Agent 이름 변경이 확인되어 요청을 적용하지 않았습니다.");
-            }
-
             await Dispatcher.InvokeAsync(() =>
             {
-                device.Name = explicitClear
-                    ? "ID 초기화됨"
-                    : normalizedName;
-                device.IdentityConflictMessage = null;
+                if (ScopeBlocked || !target.IsCurrent(Devices))
+                    throw new InvalidOperationException("대상이 변경되어 이름을 다시 확인해야 합니다.");
+
+                AgentRegistrationRecord observed =
+                    _agentNameRecoveryStore.ObserveAgentName(
+                    target.Id,
+                    verified.DeviceName,
+                    verified.DeviceNameRevision,
+                    verified.DeviceNameExplicitlyCleared,
+                    verified.Serial,
+                    verified.Host,
+                    reason,
+                    actor: "Administrator");
+
+                bool verificationAccepted = explicitClear
+                    ? observed.NameExplicitlyCleared
+                    : string.Equals(
+                        observed.UserId,
+                        normalizedName,
+                        StringComparison.Ordinal);
+
+                if (verified.DeviceNameRevision > 0 &&
+                    observed.LastAgentRevision >
+                        verified.DeviceNameRevision)
+                {
+                    verificationAccepted = false;
+                }
+
+                if (!verificationAccepted)
+                {
+                    throw new InvalidOperationException(
+                        "더 최신 Agent 이름 변경이 확인되어 요청을 적용하지 않았습니다.");
+                }
+
+                device.ApplyVerifiedClassroomName(
+                    explicitClear ? string.Empty : normalizedName, explicitClear);
             });
         }
 
@@ -2824,6 +2833,8 @@ namespace MultiQuest_Management
 
             foreach (var device in Devices)
             {
+                if (device.ObservedNameCleared || string.IsNullOrWhiteSpace(device.Serial))
+                    continue;
                 if (_serialNameDic.TryGetValue(device.Serial, out var name))
                 {
                     if (device.Name?.Equals(name, StringComparison.Ordinal) == true) continue;
@@ -3625,6 +3636,13 @@ namespace MultiQuest_Management
                 return false;
             }
 
+            var pinned = ClassroomTarget.Capture(device, Devices);
+            if (pinned == null || !AllowsDetail(device))
+            {
+                if (showErrorUi) ShowMsg("기기 정보가 바뀌었습니다. 목록에서 확인하세요.");
+                return false;
+            }
+
             using var timeoutCts =
                 CancellationTokenSource.CreateLinkedTokenSource(
                     cancellationToken);
@@ -3639,7 +3657,7 @@ namespace MultiQuest_Management
                         device,
                         _pkgNames[index],
                         extras: null,
-                        timeoutCts.Token);
+                        timeoutCts.Token, pinned: pinned);
 
                 if (result.Success)
                 {
@@ -3991,10 +4009,15 @@ namespace MultiQuest_Management
             Dictionary<string, object> payload,
             CancellationToken cancellationToken)
         {
+            var pinned = ClassroomTarget.Capture(device, Devices);
+            if (pinned == null || !AllowsDetail(device))
+                return CreateDeviceContentFailure("TARGET_CHANGED","기기 정보를 확인하세요.");
+
             using var timeoutCts =
                 CancellationTokenSource.CreateLinkedTokenSource(
                     cancellationToken);
 
+            timeoutCts.CancelAfter(IndividualContentTotalTimeoutMs);
             var results = new ConcurrentBag<ContentDispatchResult>();
 
             try
@@ -4006,7 +4029,7 @@ namespace MultiQuest_Management
                     payload,
                     batchId: Guid.NewGuid().ToString("N"),
                     results,
-                    timeoutCts.Token);
+                    timeoutCts.Token, pinned: pinned);
 
                 if (results.IsEmpty)
                 {
@@ -4850,12 +4873,18 @@ namespace MultiQuest_Management
                 return;
             }
 
-            PanelMetaDevice.Visibility = Visibility.Visible;
-            PanelXrExperience.Visibility = Visibility.Collapsed;
-            PanelXrCoding.Visibility = Visibility.Collapsed;
-            PanelXrEnglish.Visibility = Visibility.Collapsed;
-            SetSideButtonActive(BtnMetaDevice);
+            if (!IntegrationTestRuntime.IsEnabled)
+            {
+                await ReviewLaunchAsync(scope, ClassroomChoice.Experience(index));
+                return;
+            }
+            await RunXrExperienceAsync(index,scope);
+        }
 
+        private async Task RunXrExperienceAsync(int index, ClassroomTarget[] scope)
+        {
+            var targetDevices=scope.ToList();
+            BtnMetaDevice_Click(BtnMetaDevice, new RoutedEventArgs());
             string[] candidates =
                 IntegrationTestRuntime.IsEnabled
                     ? [ "tdg.MultiquestAgent" ]
@@ -5059,52 +5088,31 @@ namespace MultiQuest_Management
         // 아이콘(Tag=0~27) 클릭 → 레벨(Tag+1) 오버레이 표시 → Unit 1~4 선택 → 앱 실행
         // Unity 수신: getIntExtra("level", 1), getIntExtra("unit", 1)
 
-        private int _selectedCodingLevel = 1; // 클릭된 아이콘의 레벨(Tag+1)
-
-        // 아이콘 클릭 → 오버레이에 레벨 표시 후 표시
-        private void CodingAppBtn_Click(object sender, RoutedEventArgs e)
+        // ShowDialog keeps Tab and Shift+Tab inside the unit chooser.
+        private async void CodingAppBtn_Click(object sender, RoutedEventArgs e)
         {
+            if (sender is not Button button || !int.TryParse(button.Tag as string, out int tag) ||
+                tag is < 0 or > 27 || BtnXrCoding.Visibility != Visibility.Visible) return;
+            var scope = ClassroomTargets();
+            if (scope == null) return;
             PlayClickSound();
-            if (sender is not Button btn) return;
-            if (!int.TryParse(btn.Tag as string, out int tag) || tag < 0) return;
-
-            _selectedCodingLevel = tag; // Tag=0 → 레벨 0, Tag=27 → 레벨 27
-
-            var titleBlock = (System.Windows.Controls.TextBlock)FindName("CodingOverlayTitle");
-            if (titleBlock != null)
-                titleBlock.Text = $"[XR 코딩 교육]\n레벨 {_selectedCodingLevel + 1}";
-
-            var overlay = (Border)FindName("CodingUnitOverlay");
-            if (overlay != null) overlay.Visibility = Visibility.Visible;
-        }
-
-        // 오버레이 닫기 버튼
-        private void CodingOverlayCloseBtn_Click(object sender, RoutedEventArgs e)
-        {
-            PlayClickSound();
-            var overlay = (Border)FindName("CodingUnitOverlay");
-            if (overlay != null) overlay.Visibility = Visibility.Collapsed;
-        }
-
-        // Unit 버튼 클릭 → 전체 기기에 level + lesson 전달 후 앱 실행
-        private async void CodingUnitBtn_Click(object sender, RoutedEventArgs e)
-        {
-            PlayClickSound();
-            if (sender is not Button btn) return;
-            if (!int.TryParse(btn.Tag as string, out int lesson) || lesson < 1 || lesson > 4) return;
-
-            var overlay2 = (Border)FindName("CodingUnitOverlay");
-            if (overlay2 != null) overlay2.Visibility = Visibility.Collapsed;
-            await StartCodingAppAsync(_selectedCodingLevel, lesson);
+            await ReviewLaunchAsync(scope, new ClassroomChoice(LessonGroup.Coding,tag));
+            if (!_isShuttingDown && button.IsVisible && button.IsEnabled)
+                button.Focus();
         }
 
         // level + lesson 을 모든 연결 기기에 병렬 전송
         private async Task StartCodingAppAsync(
             int level,
-            int lesson)
+            int lesson, ClassroomTarget[]? reviewed = null)
         {
-            var scope = ClassroomTargets();
+            var scope = reviewed ?? ClassroomTargets();
             if (scope == null) return;
+            if (reviewed == null && !IntegrationTestRuntime.IsEnabled)
+            {
+                await ReviewLaunchAsync(scope, new ClassroomChoice(LessonGroup.Coding,level,lesson));
+                return;
+            }
             var targetDevices = scope.ToList();
 
             if (targetDevices.Count == 0)
@@ -5707,8 +5715,12 @@ namespace MultiQuest_Management
         public async Task<AgentCommandReply> StopDeviceAppAsync(
             Device device,
             CancellationToken cancellationToken = default,
-            bool showErrorUi = false)
+            bool showErrorUi = false,
+            ClassroomTarget? pinned = null)
         {
+            if (pinned != null && (!ReferenceEquals(pinned.Row,device) ||
+                !await CurrentTargetAsync(pinned,cancellationToken)))
+                return TargetChangedReply();
             if (device == null ||
                 string.IsNullOrWhiteSpace(device.AgentHost))
             {
@@ -5759,7 +5771,7 @@ namespace MultiQuest_Management
                 AgentCommandReply reply =
                     await StopDeviceUnifiedDetailedAsync(
                         device,
-                        cancellationToken);
+                        cancellationToken, pinned);
 
                 bool deliveryUncertain =
                     reply?.TimedOut == true ||
@@ -5885,7 +5897,8 @@ namespace MultiQuest_Management
         /// </summary>
         private Task<AgentCommandReply> StopDeviceUnifiedDetailedAsync(
             Device device,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            ClassroomTarget? pinned = null)
         {
             if (device != null)
             {
@@ -5896,7 +5909,7 @@ namespace MultiQuest_Management
 
             return SendStopDeviceUnifiedDetailedAsync(
                 device,
-                cancellationToken);
+                cancellationToken, pinned);
         }
 
         private Task<AgentCommandReply>
@@ -5979,7 +5992,7 @@ namespace MultiQuest_Management
             RoutedEventArgs e)
         {
             var scope = ClassroomTargets();
-            if (scope == null || !ConfirmStop(scope)) return;
+            if (scope == null || ClassroomCommandsBlocked || !ConfirmStop(scope)) return;
             IntegrationTestRuntime.TraceIsolation("source=AllDeviceStopAppBtn_Click action=stopAll");
             PlayClickSound();
             _fleetReport?.Close();
@@ -5989,14 +6002,16 @@ namespace MultiQuest_Management
             bool statusTimerWasEnabled =
                 _statusCheckTimer?.IsEnabled == true;
 
+            _fleetStopBusy=true;
             try
             {
                 try
                 {
                     _fleetLaunchCancelSource?.Cancel();
                 }
-                catch
+                catch (ObjectDisposedException ex)
                 {
+                    Debug.WriteLine(ex);
                 }
 
                 _statusCheckTimer?.Stop();
@@ -6096,6 +6111,7 @@ namespace MultiQuest_Management
                     _statusCheckTimer?.Start();
                 }
 
+                _fleetStopBusy=false;
                 this.IsEnabled = true;
             }
         }
@@ -6104,12 +6120,24 @@ namespace MultiQuest_Management
         private DispatcherTimer _spinnerTimer;
         private double _spinnerAngle = 0;
 
+        // Search always hands back to the mirror, including cancel, empty and error exits.
+        private void ResetSearchToMirror()
+        {
+            _classroomReview?.Close();
+            SecondaryTools.Visibility = Visibility.Visible;
+            BtnMetaDevice_Click(BtnMetaDevice, new RoutedEventArgs());
+            ClassToolbar.Visibility = Visibility.Visible;
+            CinemaButton.Content = "간편 보기";
+        }
+
         private void ShowSearchOverlay(string statusText = "디바이스 탐색 중...")
         {
             _isScanning = true;
+            ResetSearchToMirror();
             SupportPane.Visibility=Visibility.Collapsed;
             ProfileToggle.IsChecked=false;
             ClassToolbar.IsEnabled=false;
+            SecondaryTools.IsEnabled=false;
             SearchStatusText.Text = statusText;
             SearchPercentText.Text = "0%";
 
@@ -6144,10 +6172,10 @@ namespace MultiQuest_Management
             _spinnerTimer?.Stop();
             SearchOverlay.Visibility = Visibility.Collapsed;
 
-            // PanelMetaDevice를 다시 표시 (검색 전 상태로 복원)
-            PanelMetaDevice.Visibility = Visibility.Visible;
+            ResetSearchToMirror();
 
             ClassToolbar.IsEnabled=true;
+            SecondaryTools.IsEnabled=true;
             UpdateWall();
             BtnXrGarden.IsEnabled = true;
             BtnMetaDevice.IsEnabled = true;
@@ -6155,8 +6183,26 @@ namespace MultiQuest_Management
             BtnXrCoding.IsEnabled = true;
             BtnXrEnglish.IsEnabled = true;
             BtnMindStep.IsEnabled = true;
+            if (!_isShuttingDown) BtnMetaDevice.Focus();
         }
 
+        private string DiscoverySummary(int found)
+        {
+            // HideSearchOverlay refreshes Wall from verified picture evidence first.
+            int connected = Devices.Count(d => d.Wall.Connected);
+            int receiving = Devices.Count(d => d.Wall.Video);
+            int eligible = Devices.Count(d => ClassroomTarget.Eligible(d, Devices));
+            int disconnected = Devices.Count - connected;
+            int unverified = connected - eligible;
+            string summary = $"이번 검색에서 {found}대 발견\n" +
+                $"현재 등록 {Devices.Count}대 · 연결 {connected}대 · 영상 수신 {receiving}대\n" +
+                $"앱 명령 가능 {eligible}대";
+            if (disconnected + unverified > 0)
+                summary += $"\n명령 제외 {disconnected + unverified}대  " +
+                    $"(연결 확인 {disconnected}대 · 기기 ID 또는 주소 확인 {unverified}대)";
+            if (eligible > 16) summary += "\n한 번에 최대 16대를 선택하세요.";
+            return summary;
+        }
 
         private void SearchCancelBtn_Click(object sender, RoutedEventArgs e)
         {
@@ -6253,7 +6299,7 @@ namespace MultiQuest_Management
                     HideSearchOverlay();
 
                     MessageBox.Show(
-                        "연결된 기기를 찾지 못했습니다.\n\n" +
+                        DiscoverySummary(0) + "\n\n이번 검색에서 기기를 찾지 못했습니다.\n" +
                         "1. 헤드셋이 켜져 있는지 확인해 주세요.\n" +
                         "2. PC와 헤드셋의 Wi-Fi 연결을 확인해 주세요.\n" +
                         "3. 잠시 후 다시 검색해 주세요.",
@@ -6316,29 +6362,22 @@ namespace MultiQuest_Management
                     HideSearchOverlay();
 
                     MessageBox.Show(
-                        "기기가 연결되었습니다.\n" +
-                        "화면 공유 상태를 확인해 주세요.",
-                        $"연결 기기: {agents.Count}개",
+                        DiscoverySummary(agents.Count) +
+                        "\n\n새로 확인한 영상 주소가 없습니다. 헤드셋에서 화면 공유 상태를 확인하세요.",
+                        "기기 검색 완료",
                         MessageBoxButton.OK,
                         MessageBoxImage.Warning);
                     return;
                 }
-
-                PanelMetaDevice.Visibility = Visibility.Visible;
-                PanelXrExperience.Visibility = Visibility.Collapsed;
-                PanelXrCoding.Visibility = Visibility.Collapsed;
-                PanelXrEnglish.Visibility = Visibility.Collapsed;
-                SetSideButtonActive(BtnMetaDevice);
 
                 // Agent 검색 후 즉시 상태 업데이트
                 UpdateStatus(null, null);
 
                 HideSearchOverlay();
 
-                // 연결 성공 메시지만 표시
                 MessageBox.Show(
-                    $"연결된 기기: {agents.Count}개\n" +
-                    $"화면 표시 준비: {activeStreamCount}개",
+                    DiscoverySummary(agents.Count) +
+                    $"\n이번 검색에서 영상 표시를 준비한 기기 {activeStreamCount}대",
                     "기기 검색 완료",
                     MessageBoxButton.OK,
                     MessageBoxImage.Information);
@@ -6726,32 +6765,6 @@ namespace MultiQuest_Management
                 DispatcherPriority.Background);
         }
 
-        private void EnsureRtspVideoViewAttachment(
-            Device device)
-        {
-            if (device.Rtsp == null)
-                return;
-            DependencyObject? container =
-                Tiles.ItemContainerGenerator
-                    .ContainerFromItem(device);
-            if (container == null)
-                return;
-            LibVLCSharp.WPF.VideoView? view =
-                FindVisualChild<
-                    LibVLCSharp.WPF.VideoView>(
-                    container);
-            if (view == null ||
-                ReferenceEquals(
-                    view.MediaPlayer,
-                    device.Rtsp.MediaPlayer))
-            {
-                return;
-            }
-            view.MediaPlayer = null;
-            view.MediaPlayer =
-                device.Rtsp.MediaPlayer;
-        }
-
         private async Task StartRtspTilesStaggeredAsync(
             IReadOnlyList<RtspStaggeredStartRequest> requests,
             int activeStreamCount)
@@ -6965,6 +6978,7 @@ namespace MultiQuest_Management
                                         },
                                         () =>
                                         {
+                                            EnsureRtspVideoViewAttachment(device);
                                             device.Rtsp?
                                                 .Start(
                                                     activeStreamCount);
@@ -6979,7 +6993,8 @@ namespace MultiQuest_Management
                             }
                         }
                     },
-                    DispatcherPriority.Normal,
+                    // Allow DataTemplate construction, layout and the video HWND to attach first.
+                    DispatcherPriority.Background,
                     cancellation.Token);
             }
             catch (OperationCanceledException)
@@ -7756,9 +7771,7 @@ namespace MultiQuest_Management
         {
             foreach(var device in _trackedDevices) device.PropertyChanged-=ClassroomChanged;
             _classTargets.Clear();
-            // 공유 LibVLC를 Dispose하기 전에 소유 중인 DeviceWindow를 먼저 닫습니다.
-            // 그렇지 않으면 개인 창의 MediaPlayer가 공유 LibVLC를 사용하는 도중
-            // MainWindow가 LibVLC를 먼저 Dispose하는 경쟁이 발생할 수 있습니다.
+            // Return the shared output before the tile releases its player.
             try
             {
                 if (_deviceWindow != null)
@@ -7803,6 +7816,9 @@ namespace MultiQuest_Management
                 try { DisposeDeviceTile(device); }
                 catch (Exception ex) { Debug.WriteLine($"[RTSP] shutdown: {ex}"); }
             }
+
+            // Dispose the player before destroying its native drawing target.
+            ShutdownSurfaces();
 
             if (IntegrationTestRuntime.IsEnabled)
             {
@@ -7916,26 +7932,60 @@ namespace MultiQuest_Management
             WindowState = WindowState.Minimized;
         }
 
+        private System.Windows.Rect? _normalClientBounds;
+        private bool _applyingWorkArea;
+        private bool _sizedToWorkArea;
+
+        private System.Windows.Rect CurrentMonitorWorkArea()
+        {
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            var source = System.Windows.Interop.HwndSource.FromHwnd(hwnd);
+            if (hwnd == IntPtr.Zero || source?.CompositionTarget is not { } target)
+                return SystemParameters.WorkArea;
+
+            // WPF uses DIPs, including for Left/Top. The monitor may have a negative origin.
+            var work = System.Windows.Forms.Screen.FromHandle(hwnd).WorkingArea;
+            var fromPixels = target.TransformFromDevice;
+            return new System.Windows.Rect(
+                fromPixels.Transform(new System.Windows.Point(work.Left, work.Top)),
+                fromPixels.Transform(new System.Windows.Point(work.Right, work.Bottom)));
+        }
+
+        private void FitToMonitor(System.Windows.Rect work, bool fill)
+        {
+            if (_applyingWorkArea || work.IsEmpty || work.Width <= 0 || work.Height <= 0) return;
+            _applyingWorkArea = true;
+            try
+            {
+                WindowState = WindowState.Normal;
+                // Keep every edge accessible on 720p and high-DPI displays.
+                MinWidth = Math.Min(820d, work.Width);
+                MinHeight = Math.Min(500d, work.Height);
+                var saved = _normalClientBounds;
+                Width = fill ? work.Width : Math.Clamp(saved?.Width ?? 1280d, MinWidth, work.Width);
+                Height = fill ? work.Height : Math.Clamp(saved?.Height ?? 750d, MinHeight, work.Height);
+                double x = saved?.Left ?? (work.Width - Width) / 2;
+                double y = saved?.Top ?? (work.Height - Height) / 2;
+                Left = work.Left + (fill ? 0 : Math.Clamp(x, 0d, work.Width - Width));
+                Top = work.Top + (fill ? 0 : Math.Clamp(y, 0d, work.Height - Height));
+                _sizedToWorkArea = fill;
+                MaximizeRestoreButton.Content = fill ? "❐" : "□";
+            }
+            finally
+            {
+                _applyingWorkArea = false;
+            }
+        }
+
         private void MaximizeRestoreWindow_Click(object sender, RoutedEventArgs e)
         {
-            if (WindowState == WindowState.Maximized ||
-                (Width == SystemParameters.WorkArea.Width && Height == SystemParameters.WorkArea.Height))
+            var work = CurrentMonitorWorkArea();
+            if (WindowState == WindowState.Maximized || _sizedToWorkArea)
             {
-                // 복원
-                WindowState = WindowState.Normal;
-                Width = 1280;
-                Height = 750;
-                // 화면 중앙에 배치
-                Left = (SystemParameters.PrimaryScreenWidth - Width) / 2;
-                Top = (SystemParameters.PrimaryScreenHeight - Height) / 2;
-                MaximizeRestoreButton.Content = "□";
+                FitToMonitor(work, fill: false);
+                return;
             }
-            else
-            {
-                // 최대화
-                MaximizeToWorkArea();
-                MaximizeRestoreButton.Content = "❐";
-            }
+            MaximizeToWorkArea();
         }
 
         private void CloseWindow_Click(object sender, RoutedEventArgs e)
@@ -9205,6 +9255,22 @@ namespace MultiQuest_Management
             if (d == null)
                 return;
 
+            if (_deviceWindow != null &&
+                ReferenceEquals(
+                    _deviceWindow.CurrentDevice,
+                    d))
+            {
+                try
+                {
+                    _deviceWindow.Close();
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine(
+                        $"[Device] Device window close failed: " +
+                        $"{ex.GetType().Name}");
+                }
+            }
             InvalidateRtspRecovery(
                 d,
                 "device:removed");
@@ -9219,6 +9285,8 @@ namespace MultiQuest_Management
                     $"{ex.GetType().Name}");
             }
 
+            try { ReleaseSurface(d); }
+            catch(Exception ex) { Debug.WriteLine($"[Mirror] Surface cleanup: {ex.GetType().Name}"); }
             string deviceId = d.AgentDeviceId?.Trim() ?? string.Empty;
             bool removed = !Devices.Any(current => string.Equals(current.AgentDeviceId, deviceId, StringComparison.OrdinalIgnoreCase));
             if (removed)
@@ -9246,23 +9314,6 @@ namespace MultiQuest_Management
                 {
                     Debug.WriteLine(
                         $"[Device] Integration probe close failed: " +
-                        $"{ex.GetType().Name}");
-                }
-            }
-
-            if (_deviceWindow != null &&
-                ReferenceEquals(
-                    _deviceWindow.CurrentDevice,
-                    d))
-            {
-                try
-                {
-                    _deviceWindow.Close();
-                }
-                catch (Exception ex)
-                {
-                    Debug.WriteLine(
-                        $"[Device] Device window close failed: " +
                         $"{ex.GetType().Name}");
                 }
             }
@@ -9864,30 +9915,25 @@ namespace MultiQuest_Management
 
         private void Window_StateChanged(object sender, EventArgs e)
         {
-            // 최대화 시 작업 영역에 맞게 조정
-            if (WindowState == WindowState.Maximized)
-            {
-                MaximizeToWorkArea();
-            }
-
-            // 최대화/복원 버튼 텍스트 업데이트
+            if (_applyingWorkArea) return;
+            if (WindowState == WindowState.Maximized) MaximizeToWorkArea();
             if (MaximizeRestoreButton != null)
-            {
-                MaximizeRestoreButton.Content = WindowState == WindowState.Maximized ? "❐" : "□";
-            }
+                MaximizeRestoreButton.Content = _sizedToWorkArea ? "❐" : "□";
         }
 
         private void MaximizeToWorkArea()
         {
-            // 작업 영역 가져오기
-            var workArea = SystemParameters.WorkArea;
-
-            // WindowState를 Normal로 설정하고 작업 영역에 맞게 크기와 위치 조정
-            this.WindowState = WindowState.Normal;
-            this.Left = workArea.Left;
-            this.Top = workArea.Top;
-            this.Width = workArea.Width;
-            this.Height = workArea.Height;
+            var work = CurrentMonitorWorkArea();
+            var restore = WindowState == WindowState.Maximized ? RestoreBounds :
+                new System.Windows.Rect(Left, Top, ActualWidth, ActualHeight);
+            if (!_sizedToWorkArea && !restore.IsEmpty &&
+                double.IsFinite(restore.X) && double.IsFinite(restore.Y) &&
+                restore.Width > 0 && restore.Height > 0)
+            {
+                _normalClientBounds = new System.Windows.Rect(
+                    restore.X - work.Left, restore.Y - work.Top, restore.Width, restore.Height);
+            }
+            FitToMonitor(work, fill: true);
         }
 
         // ========== 안정화된 FindInItemTemplate ==========
@@ -10189,6 +10235,11 @@ namespace MultiQuest_Management
             }
         }
 
+        private static MirroringRecoveryResult DirectStopPreserved(QuestAgentInfo status) =>
+            MirroringRecoveryResult.Failure(
+                "직접 중지한 화면 공유는 헤드셋에서 다시 켜 주세요.",
+                operationId: null, streamGeneration: status.StreamGeneration, level: 0);
+
         private async Task<MirroringRecoveryResult> RecoverMirroringAsync(
             Device device,
             string host,
@@ -10222,6 +10273,9 @@ namespace MultiQuest_Management
                 $"generation={initialStatus.StreamGeneration?.ToString() ?? "-"} " +
                 $"frames={initialStatus.EncodedFrameCount?.ToString() ?? "-"} " +
                 $"frameAgeMs={initialStatus.FrameAgeMs?.ToString() ?? "-"}");
+
+            if (ConnectionDiagnosticPolicy.IsManualStop(initialStatus))
+                return DirectStopPreserved(initialStatus);
 
             QuestAgentInfo? interactiveStatus = initialStatus;
             if (!IsInteractiveReady(
@@ -10281,6 +10335,9 @@ namespace MultiQuest_Management
                     level: 0);
             }
 
+            if (ConnectionDiagnosticPolicy.IsManualStop(interactiveStatus))
+                return DirectStopPreserved(interactiveStatus);
+
             QuestAgentInfo? statusBeforePlayer =
                 await GetStatusForRecoveryAsync(
                     device,
@@ -10302,6 +10359,8 @@ namespace MultiQuest_Management
                     level: 0);
             }
 
+            if (ConnectionDiagnosticPolicy.IsManualStop(statusBeforePlayer))
+                return DirectStopPreserved(statusBeforePlayer);
             if (IsCaptureHealthy(statusBeforePlayer))
             {
                 if (!_rtspRecoveryEpochs.IsCurrent(
@@ -10339,7 +10398,7 @@ namespace MultiQuest_Management
                     port,
                     cancellationToken,
                     device.AgentDeviceId,
-                    allowManualStopResume: true,
+                    allowManualStopResume: false,
                     captureIntentContext:
                         captureIntentContext);
 
@@ -10394,6 +10453,8 @@ namespace MultiQuest_Management
                             retryWakeOperation?.Completed == true,
                         cancellationToken);
 
+                if (interactiveStatus != null && ConnectionDiagnosticPolicy.IsManualStop(interactiveStatus))
+                    return DirectStopPreserved(interactiveStatus);
                 if (interactiveStatus != null &&
                     retryWakeOperation is { Completed: true } &&
                     IsInteractiveReady(
@@ -10410,7 +10471,7 @@ namespace MultiQuest_Management
                             port,
                             cancellationToken,
                             device.AgentDeviceId,
-                            allowManualStopResume: true,
+                            allowManualStopResume: false,
                             captureIntentContext:
                                 captureIntentContext);
                 }
@@ -10874,21 +10935,39 @@ namespace MultiQuest_Management
         private DeviceWindow _deviceWindow;
         private void OpenDeviceWindow(Device device)
         {
-            if (device == null) return;
-
-            // 1) 기존 창이 있으면 닫기
-            if (_deviceWindow != null)
+            if (device == null || _isShuttingDown || !Devices.Any(d=>ReferenceEquals(d,device))) return;
+            if (_deviceWindow is { } previous)
             {
-                try { _deviceWindow.Closed -= DeviceWindow_Closed; } catch { }
-                try { _deviceWindow.Close(); } catch { }
-                _deviceWindow = null;
+                if (ReferenceEquals(previous.CurrentDevice,device) && previous.IdentityUnchanged)
+                {
+                    if (previous.WindowState==WindowState.Minimized) previous.WindowState=WindowState.Normal;
+                    previous.Activate();
+                    return;
+                }
+                if (previous.IsPresenting || previous.HasActiveCommand)
+                {
+                    ShowMsg("별도 창에서 발표 또는 기기 명령을 마친 뒤 다른 기기를 열어 주세요.");
+                    return;
+                }
+                previous.Close();
+                if (_deviceWindow!=null)return;
             }
 
-            // 2) 새 창 열기 - LibVLC 인스턴스 전달하여 RTSP/HTTP 미러링 사용
-            var win = new DeviceWindow(this, device, _rtspLibVlc) { Owner = this };
-            _deviceWindow = win;
-            win.Closed += DeviceWindow_Closed;
-            win.Show();
+            EnsureRtspVideoViewAttachment(device);
+            // Keep the teacher's projector alive when the manager is minimized.
+            // OnClose and row removal still close this window before releasing LibVLC.
+            var win = new DeviceWindow(this, device) { ShowInTaskbar = true };
+            _deviceWindow=win;
+            win.Closed+=DeviceWindow_Closed;
+            try { win.Show(); }
+            catch(Exception ex)
+            {
+                Debug.WriteLine($"[Classroom] Detail open failed: {ex}");
+                try { win.Close(); }
+                catch(Exception closeError) { Debug.WriteLine(closeError); }
+                if(ReferenceEquals(_deviceWindow,win))_deviceWindow=null;
+                ShowMsg("별도 창을 열 수 없습니다. 미러링 연결을 확인해 주세요.");
+            }
         }
 
         private void DeviceWindow_Closed(object? sender, EventArgs e)
@@ -10915,7 +10994,8 @@ namespace MultiQuest_Management
             if (!ReferenceEquals(active,BtnMetaDevice))
             {
                 ClassToolbar.Visibility=Visibility.Visible;
-                CinemaButton.Content="영상 확대";
+                SecondaryTools.Visibility=Visibility.Visible;
+                CinemaButton.Content="간편 보기";
                 SupportPane.Visibility=Visibility.Collapsed;
                 ProfileToggle.IsChecked=false;
             }
@@ -11024,12 +11104,17 @@ namespace MultiQuest_Management
             await DispatchActivitySceneToFleetAsync(PaintBattleScene, level);
         }
 
-        private async Task DispatchActivitySceneToFleetAsync(int scene, int? level)
+        private async Task DispatchActivitySceneToFleetAsync(int scene, int? level, ClassroomTarget[]? reviewed = null)
         {
             if (scene < 0 || scene > PaintBattleScene) return;
 
-            var scope = ClassroomTargets();
+            var scope = reviewed ?? ClassroomTargets();
             if (scope == null) return;
+            if (reviewed == null && !IntegrationTestRuntime.IsEnabled)
+            {
+                await ReviewLaunchAsync(scope, new ClassroomChoice(LessonGroup.Activity,scene,level));
+                return;
+            }
             var targetDevices = scope.ToList();
 
             if (targetDevices.Count == 0)
@@ -11158,8 +11243,18 @@ namespace MultiQuest_Management
                 return;
             }
 
-            var scope = ClassroomTargets();
+            await StartEnglishLessonAsync(stage);
+        }
+
+        private async Task StartEnglishLessonAsync(int stage, ClassroomTarget[]? reviewed = null)
+        {
+            var scope = reviewed ?? ClassroomTargets();
             if (scope == null) return;
+            if (reviewed == null && !IntegrationTestRuntime.IsEnabled)
+            {
+                await ReviewLaunchAsync(scope, new ClassroomChoice(LessonGroup.English,stage));
+                return;
+            }
             var targetDevices = scope.ToList();
 
             if (targetDevices.Count == 0)
@@ -12326,15 +12421,29 @@ namespace MultiQuest_Management
         }
 
         public int DisplayNumber => ManagementNumber;
+        public string ClassroomLabel =>
+            string.IsNullOrWhiteSpace(WallLabel) ? "이름 미설정" : WallLabel;
         public string ClassroomAccessibleName =>
-            "#" + DisplayNumber.ToString("D2") + " " +
-            (string.IsNullOrWhiteSpace(WallLabel) ? "이름 미설정" : WallLabel);
-        private bool _wallFocus;
-        public bool WallFocus
+            "#" + DisplayNumber.ToString("D2") + " " + ClassroomLabel;
+
+        // A name decision belongs to the stable ID. It must outlive the 30-second sensor sample.
+        private bool? _resolvedNameCleared;
+        internal void ApplyVerifiedClassroomName(string name, bool cleared)
         {
-            get=>_wallFocus;
-            internal set { if(_wallFocus!=value){ _wallFocus=value; OnPropertyChanged(); } }
+            _resolvedNameCleared = cleared;
+            Name = cleared ? string.Empty : name;
+            RefreshWallLabel();
         }
+        private bool _inViewer;
+        public bool InViewer
+        {
+            get=>_inViewer;
+            internal set {if(_inViewer!=value){_inViewer=value;OnPropertyChanged();}}
+        }
+
+        public ClassroomPower Power { get; private set; } =
+            ClassroomPower.Read(false,false,0,null,null,null,null,0);
+
         private bool _classSelected;
         public bool ClassSelected
         {
@@ -12353,6 +12462,7 @@ namespace MultiQuest_Management
             if(string.Equals(next,_wallLabel,StringComparison.Ordinal))return;
             _wallLabel=next;
             OnPropertyChanged(nameof(WallLabel));
+            OnPropertyChanged(nameof(ClassroomLabel));
             OnPropertyChanged(nameof(ClassroomAccessibleName));
         }
 
@@ -12372,8 +12482,20 @@ namespace MultiQuest_Management
                 AgentRtspRecoveryPolicy.HasRecentVideo(player.HasVideoOutputEvidence,
                     player.VideoEvidenceAgeMilliseconds);
             var sample=CurrentScreenSample;
-            string battery=connected && sample!=null && AgentHealthObservationPolicy.IsBatterySampleUsable(sample)
-                && sample.Battery is >=0 and <=100 ? $"{sample.Battery}%{(sample.IsCharging?" ⚡":"")}" : "—";
+            bool sameSource=sample!=null &&
+                _lastPowerPollPort==(AgentStatusPort>0?AgentStatusPort:18080) &&
+                string.Equals(AgentHost,_lastPowerPollHost,StringComparison.OrdinalIgnoreCase);
+            var power=ClassroomPower.Read(connected && sameSource,
+                sample?.ReportedFields.Contains("battery")==true,sample?.Battery??-1,
+                sample?.ExternalPower,sample?.ChargingStatus,sample?.BatterySampleValid,
+                sample?.BatterySampleAgeMs,sample==null?0:Stopwatch.GetElapsedTime(_lastPowerPollTimestamp).TotalMilliseconds);
+            if(power!=Power)
+            {
+                Power=power;
+                OnPropertyChanged(nameof(Power));
+                OnPropertyChanged(nameof(BatteryText));
+            }
+            string battery=power.Percent+" · "+power.Caption;
             string label, guide;
             bool attention=true;
             if(HasIdentityNotice)
@@ -12569,6 +12691,7 @@ namespace MultiQuest_Management
                 }
 
                 _agentDeviceId = value;
+                _resolvedNameCleared = null;
                 Interlocked.Increment(ref _classroomRevision);
                 ResetPowerPoll();
                 OnPropertyChanged();
@@ -12605,8 +12728,14 @@ namespace MultiQuest_Management
             {
                 if (_status != value)
                 {
+                    // Discovery is already command-ready. Its first successful poll is not a new endpoint.
+                    // Changes to ID, host, port, notices and membership each have an independent fence.
+                    bool firstPoll = IsAgentOnly &&
+                        string.Equals(value, "Connected", StringComparison.OrdinalIgnoreCase) &&
+                        !HasIdentityNotice && !string.IsNullOrWhiteSpace(AgentHost) &&
+                        AgentIdentity.IsValidDeviceId(AgentDeviceId);
                     _status = value;
-                    Interlocked.Increment(ref _classroomRevision);
+                    if (!firstPoll) Interlocked.Increment(ref _classroomRevision);
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(IsConnected));
                     OnPropertyChanged(nameof(IsAgentOnly));
@@ -12869,10 +12998,10 @@ namespace MultiQuest_Management
                 ? s.Serial.Trim() : null;
 
         internal bool ObservedNameCleared =>
-            CurrentScreenSample?.DeviceNameExplicitlyCleared == true;
+            _resolvedNameCleared ?? (CurrentScreenSample?.DeviceNameExplicitlyCleared == true);
 
         internal string? ObservedAgentId =>
-            CurrentScreenSample is { DeviceNameExplicitlyCleared: false } s &&
+            !ObservedNameCleared && CurrentScreenSample is { DeviceNameExplicitlyCleared: false } s &&
             string.Equals(s.DeviceNameSource, "custom", StringComparison.OrdinalIgnoreCase) &&
             !AgentIdentity.IsGeneratedName(s.DeviceName, s.DeviceId, s.Host, s.Model)
                 ? s.DeviceName.Trim() : null;
@@ -13203,16 +13332,7 @@ namespace MultiQuest_Management
         public bool HasBatteryWarning =>
             TryGetBatteryWarning(out _);
 
-        public string BatteryText
-        {
-            get
-            {
-                if (BatteryLevel < 0) return "N/A";
-                string text = $"{BatteryLevel}%";
-                if (IsCharging) text += " ⚡";
-                return text;
-            }
-        }
+        public string BatteryText => Power.Percent+" · "+Power.Caption;
 
         private bool TryGetBatteryWarning(
             out string warning)

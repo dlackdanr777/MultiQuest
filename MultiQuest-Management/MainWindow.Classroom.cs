@@ -99,7 +99,6 @@ public partial class MainWindow
             d.PropertyChanged-=ClassroomChanged;
             d.InvalidateClassroomRegistration();
             if(_classTargets.Remove(d))_targetInvalid=true;
-            d.WallFocus=false;
             d.ClassSelected=false;
         }
         QueueWall();
@@ -107,9 +106,10 @@ public partial class MainWindow
 
     private void ClassroomChanged(object? sender,PropertyChangedEventArgs e)
     {
-        if(e.PropertyName is nameof(Device.IsConnected) or nameof(Device.HasDiagnostic) or
+        if(e.PropertyName is nameof(Device.LastAgentStatus) or nameof(Device.IsConnected) or nameof(Device.HasDiagnostic) or
             nameof(Device.ShowDarkWarning) or nameof(Device.HasBatteryWarning) or
             nameof(Device.HasIdentityNotice) or nameof(Device.HasIdentityConflict) or nameof(Device.AgentDeviceId) or
+            nameof(Device.WallLabel) or nameof(Device.DisplayNumber) or
             nameof(Device.Rtsp) or nameof(Device.BatteryText) or nameof(Device.DiagnosticIsRecovering) or
             nameof(Device.AgentHost) or nameof(Device.AgentStatusPort) or nameof(Device.Name) or nameof(Device.Status) or nameof(Device.StreamState))
             QueueWall();
@@ -136,6 +136,9 @@ public partial class MainWindow
         return !_targetInvalid;
     }
 
+    private bool _fleetStopBusy;
+    internal bool ClassroomCommandsBlocked => ScopeBlocked || _isFleetLaunchRunning || _fleetStopBusy ||
+        _reviewOpen || IntegrationTestRuntime.ReceiveIsolation;
     private bool ScopeBlocked => _isShuttingDown || _isScanning || SearchOverlay.Visibility==Visibility.Visible;
 
     // Devices is UI-owned. A queued worker must check the original snapshot on the
@@ -143,7 +146,7 @@ public partial class MainWindow
     private System.Threading.Tasks.Task<bool> CurrentTargetAsync(
         ClassroomTarget target,System.Threading.CancellationToken token)
     {
-        bool Check()=>!ScopeBlocked && target.IsCurrent(Devices);
+        bool Check()=>!ScopeBlocked && AllowsDetail(target.Row) && target.IsCurrent(Devices);
         token.ThrowIfCancellationRequested();
         if(Dispatcher.HasShutdownStarted)return System.Threading.Tasks.Task.FromResult(false);
         if(Dispatcher.CheckAccess())return System.Threading.Tasks.Task.FromResult(Check());
@@ -167,9 +170,10 @@ public partial class MainWindow
             IssueList.ItemsSource=issues;
         NoIssues.Visibility=attention==0?Visibility.Visible:Visibility.Collapsed;
         SupportButton.Content=attention==0?"기기 도움":$"도움 {attention}대";
-        var zoomed=Devices.FirstOrDefault(d=>d.WallFocus);
-        ClearFocus.Visibility=zoomed!=null?Visibility.Visible:Visibility.Collapsed;
-        WallSummary.Text=$"등록 {Devices.Count}  ·  연결 {Devices.Count(d=>d.Wall.Connected)}  ·  영상 {Devices.Count(d=>d.Wall.Video)}";
+        UpdateViewport();
+        int eligible=Devices.Count(d=>ClassroomTarget.Eligible(d,Devices));
+        int excluded=Devices.Count-eligible;
+        WallSummary.Text=$"등록 {Devices.Count}   연결 {Devices.Count(d=>d.Wall.Connected)}   영상 {Devices.Count(d=>d.Wall.Video)}   명령 가능 {eligible}   제외 {excluded}";
         NoDevices.Visibility=Devices.Count==0?Visibility.Visible:Visibility.Collapsed;
         bool valid=SelectionValid();
         bool all=_classTargets.Count==0 && valid;
@@ -177,15 +181,57 @@ public partial class MainWindow
             ?Devices.Select(d=>ClassroomTarget.Capture(d,Devices)).OfType<ClassroomTarget>().ToArray()
             :_classTargets.Values.ToArray();
         int count=_displayedScope.Length;
-        ClassroomStop.IsEnabled=valid && !ScopeBlocked && count is >0 and <=16;
-        bool includesZoom=zoomed!=null && _displayedScope.Any(t=>ReferenceEquals(t.Row,zoomed));
-        ScopeText.Text=ClassroomScopeText.Describe(valid,all,count,zoomed!=null,includesZoom);
+        ClassroomLaunch.IsEnabled=ClassroomStop.IsEnabled=valid && !ScopeBlocked && count is >0 and <=16;
+        ClassroomLaunch.Content=CommandCaption("실행",valid,all,count);
+        ClassroomStop.Content=CommandCaption("종료",valid,all,count);
+        ScopeText.Text=ClassroomScopeText.Describe(valid,all,count,false,false);
         ScopeText.ToolTip=!valid?"대상이 바뀌었습니다. 미러링에서 원하는 기기를 다시 체크하세요.":
-            all?"확대는 화면 크기만 바꿉니다. 한 대에만 보내려면 해당 기기를 체크하세요.":
+            all?"한 대만 조작하려면 그 기기의 전체보기를 여세요.":
             string.Join("\n",_classTargets.Keys.Select(ClassroomScopeText.RowLabel));
         ResetScope.Visibility=all?Visibility.Collapsed:Visibility.Visible;
         RetryScope.Visibility=!valid && _classTargets.Count>0?Visibility.Visible:Visibility.Collapsed;
-        ClassroomStop.Content=valid?$"앱 종료 · {count}대":"앱 종료";
+        ScopeDetail.Text=!valid?"다시 선택하거나 전체로 변경하세요":
+            count>16?"한 번에 최대 16대입니다. 기기를 체크하세요":
+            all?(excluded>0?$"{excluded}대 제외 · 이유 보기":"체크하면 선택한 기기에만 적용"):
+            string.Join("  ",_displayedScope.Take(3).Select(t=>$"#{t.Row.DisplayNumber:D2}"))+
+            (count>3?$" 외 {count-3}대":"")+(excluded>0?$"   ·   제외 {excluded}대":"");
+        ScopeRoster.ToolTip=ScopeText.ToolTip;
+        QueueClipCheck();
+    }
+
+    private static string CommandCaption(string action,bool valid,bool all,int count) =>
+        !valid ? $"선택 {action} · 0대" : $"{(all?"일괄":"선택")} {action} · {count}대";
+
+    private readonly HashSet<ClassroomPicker> _livePicks=new();
+    private void PickLoaded(object sender,RoutedEventArgs e)
+    {
+        if (sender is ClassroomPicker box) _livePicks.Add(box);
+    }
+    private void PickUnloaded(object sender,RoutedEventArgs e)
+    {
+        if (sender is ClassroomPicker box) _livePicks.Remove(box);
+    }
+
+    private bool SelectionAgrees()
+    {
+        // Compare object identity as well as the count. An excluded or recycled row
+        // must never turn a visibly limited selection into an all-device action.
+        if(!SelectionValid() || Devices.Any(d=>d.ClassSelected != _classTargets.ContainsKey(d)))return false;
+        var seen=new HashSet<Device>(ReferenceEqualityComparer.Instance);
+        foreach(var box in _livePicks)
+        {
+            if(!box.IsLoaded)continue;
+            if(box.DataContext is not Device d || !seen.Add(d) ||
+               box.IsChecked!=d.ClassSelected || !Devices.Any(x=>ReferenceEquals(x,d)))return false;
+        }
+        return !Tiles.IsVisible || seen.Count==Devices.Count;
+    }
+
+    private void RejectSelection()
+    {
+        _targetInvalid=true;
+        UpdateWall();
+        ShowMsg("기기 선택이나 연결 정보가 달라 명령을 보내지 않았습니다. 목록에서 대상을 다시 확인하세요.");
     }
 
     private void ClearChosenRows()
@@ -196,35 +242,40 @@ public partial class MainWindow
 
     private void PickDevice(object sender,RoutedEventArgs args)
     {
-        if(sender is not System.Windows.Controls.CheckBox {DataContext:Device d} box)return;
-        bool valid=SelectionValid();
-        var target=ClassroomTarget.Capture(d,Devices);
-        if(ScopeBlocked || target==null)
+        if(sender is not ClassroomPicker { DataContext: Device d } box ||
+           !box.IsLoaded || ClassroomCommandsBlocked)return;
+        if(!Devices.Any(row=>ReferenceEquals(row,d)) || box.IsChecked!=d.ClassSelected)
         {
-            box.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty,d.ClassSelected);
-            UpdateWall();
-            ShowMsg("연결과 기기 ID를 먼저 확인하세요. 기기의 도움말을 눌러 확인 방법을 볼 수 있습니다.");
+            RejectSelection();
             return;
         }
-        // After a stale selection, start again from the explicitly checked row only.
-        if(!valid)
+
+        bool check=!d.ClassSelected;
+        if(!SelectionValid())
         {
             ClearChosenRows();
-            _targetInvalid=false;
-            if(box.IsChecked!=true)
+            _targetInvalid=true;
+            if(!check){UpdateWall();return;}
+        }
+        if(check)
+        {
+            var target=ClassroomTarget.Capture(d,Devices);
+            if(target==null)
             {
-                _targetInvalid=true;
+                if(_classTargets.Count==0)_targetInvalid=true;
                 UpdateWall();
+                ShowMsg("연결과 기기 ID를 먼저 확인하세요. 기기 도움에서 이유를 볼 수 있습니다.");
                 return;
             }
+            _targetInvalid=false;
+            _classTargets[d]=target;
         }
-        if(box.IsChecked!=true)
+        else
         {
             _classTargets.Remove(d);
             if(_classTargets.Count==0)_targetInvalid=true;
         }
-        else _classTargets[d]=target;
-        d.ClassSelected=_classTargets.ContainsKey(d);
+        d.ClassSelected=check;
         UpdateWall();
     }
 
@@ -248,11 +299,15 @@ public partial class MainWindow
 
     private ClassroomTarget[]? ClassroomTargets()
     {
-        if(ScopeBlocked)return null;
-        if(!SelectionValid())
+        if(ScopeBlocked || _fleetStopBusy || _isFleetLaunchRunning || _reviewOpen || IntegrationTestRuntime.ReceiveIsolation)return null;
+        if(_deviceWindow?.HasActiveCommand==true)
         {
-            UpdateWall();
-            ShowMsg("기기를 다시 선택하세요. 미러링에서 대상 기기를 체크하거나 ‘전체로 변경’을 누르세요.");
+            ShowMsg("개별 기기 명령이 처리 중입니다. 잠시 뒤 다시 시도하세요.");
+            return null;
+        }
+        if(!SelectionAgrees())
+        {
+            RejectSelection();
             return null;
         }
         // No newly discovered device may enter a command before the toolbar reflects it.
@@ -277,18 +332,22 @@ public partial class MainWindow
     private bool ConfirmStop(ClassroomTarget[] scope)
     {
         if(IntegrationTestRuntime.IsEnabled)return true;
+        if(_reviewOpen)return false;
+        bool all=_classTargets.Count==0;
         var names=scope.Select(t=>t.Row.Name).ToArray();
         var ids=scope.Select(t=>ClassroomScopeText.RowLabel(t.Row)).ToArray();
         if(ids.Length==0){ShowMsg("종료할 수 있는 수업 앱이 없습니다.");return false;}
-        if(System.Windows.MessageBox.Show(this,$"{ids.Length}대에서 수업 앱을 종료할까요?\n"+string.Join(", ",ids)+
-            "\n헤드셋 전원은 켜져 있습니다.",
-            "수업 앱 종료",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return false;
-        if(!ScopeBlocked && SelectionValid() && scope.All(t=>t.IsCurrent(Devices)) &&
+        var ask=new ClassroomDialog(this,all?"일괄 종료":"선택 종료",ids,ExcludedRows(),stop:true);
+        if(!OpenReview(ask))return false;
+        if(ScopeUnchanged(scope,all) &&
             names.SequenceEqual(scope.Select(t=>t.Row.Name)) &&
             ids.SequenceEqual(scope.Select(t=>ClassroomScopeText.RowLabel(t.Row))))return true;
         ShowMsg("기기 정보가 바뀌어 앱 종료를 취소했습니다.");
         return false;
     }
+
+    internal bool AllowsDetail(Device row) => !ScopeBlocked &&
+        Devices.Any(current=>ReferenceEquals(current,row));
 
     private Device? CardDevice(object sender)
     {
@@ -309,20 +368,6 @@ public partial class MainWindow
         menu.PlacementTarget=button;
         menu.Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom;
         menu.IsOpen=true;
-    }
-
-    private void FocusCard(object sender,RoutedEventArgs args)
-    {
-        if(CardDevice(sender) is not Device target)return;
-        bool enable=!target.WallFocus;
-        foreach(var d in Devices)d.WallFocus=enable && ReferenceEquals(d,target);
-        UpdateWall();
-    }
-
-    private void ClearSpotlight(object sender,RoutedEventArgs args)
-    {
-        foreach(var d in Devices)d.WallFocus=false;
-        UpdateWall();
     }
 
     private void OpenReceiveOptions(object sender,RoutedEventArgs args)
@@ -355,13 +400,13 @@ public partial class MainWindow
 
     private void ToggleCinema(object sender,RoutedEventArgs args)
     {
-        bool compact=ClassToolbar.Visibility==Visibility.Visible;
-        ClassToolbar.Visibility=compact?Visibility.Collapsed:Visibility.Visible;
+        bool compact=SecondaryTools.Visibility==Visibility.Visible;
+        SecondaryTools.Visibility=compact?Visibility.Collapsed:Visibility.Visible;
         if(compact)
         {
             ProfileToggle.IsChecked=false;
             SupportPane.Visibility=Visibility.Collapsed;
         }
-        CinemaButton.Content=compact?"도구 표시":"영상 확대";
+        CinemaButton.Content=compact?"도구 표시":"간편 보기";
     }
 }

@@ -1,0 +1,20 @@
+testId,runId,target,expected,actual,result,durationMs,notes
+patch.verify,r42-verify,R3 19 product paths,postimage exact,19/19 verified,PASS,,SHA-256 and git apply gates
+source.contract,r42-source,changed Manager source,30 contracts,30/30,PASS,,91 event names linked
+header.contract,r42-header,R4.2 tile header,power and action order,OK,PASS,,
+wall.contract,r42-wall,Manager wall and safety,F03-F09 plus 324 geometry,all listed checks,PASS,,geometry is SIMULATED
+update.contract,r42-update,Update source,13 contracts,13/13,PASS,,
+mirror.selftest,r42-validator-synthetic,trace validator,accept 1 reject invalid,1 accepted and 26 rejected,PASS,,
+power.harness,r42-power,ClassroomPower,29 samples,29 samples,PASS,,
+transfer.harness,r42-transfer,MirrorSurfaceHost,10 roundtrips and close/replacement,10 + 1 + 1,PASS,,
+picker.harness,r42-picker,ClassroomPicker,14 UIA/key checks,14 checks 9 requests 13 rows,PASS,,
+dialog.harness,r42-dialog,ClassroomDialog,16 scenarios,16/16,PASS,,
+update.harness,r42-update-wpf,UpdateWindow,10 mock WPF paths,10/10,PASS,,
+build.debug,r42-debug,Manager Debug,0 errors,0 errors 642 warnings,PASS,,
+build.release,r42-release,Manager plus Integration Release,0 errors,0 errors 642 warnings,PASS,,
+wall.runtime,r42-wall-runtime,FieldTools MQ08,504 wall 21 target 10 scope,504 21 10,PASS,,
+mq07.ui.first,39b059a6b67b4a469ed1f86775c20714,MQ07 UI plan,7 stages complete,FFmpeg missing,FAIL,7,0 stages executed
+mq07.ui.retry,37bc7f099f03403f84adf215c75c9f22,MQ07 UI plan,7 stages complete,7 stages COMPLETE,PASS,469974,13-device dark13 300 seconds
+shared.mirror.actual,b3248c2c-5946-44eb-a5d7-45b2d7cb6675,1-device 180-second ProductTile,40 rows and 10 roundtrips,40/40 and source delta 0/0,PASS,186772,PLAY 1->1 capture 0->0
+scale16.actual,scale-16-20261227T062023Z,16-device 60-second ProductTile,16 playing and visible,16/16 1 client session 1,PASS,79987,LostPictures max 6
+visual.dpi,,WPF 125/150% high contrast,manual matrix,no actual run,NOT_RUN,,Manager window and approved display-setting change unavailable
