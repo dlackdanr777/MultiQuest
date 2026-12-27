@@ -11578,7 +11578,29 @@ namespace MultiQuest_Management
         public double? OutputFps { get; set; }
         public long? SyncFrames { get; set; }
         public long? OutputBuffers { get; set; }
+        // Android reports a profile string. Older simulator builds emitted a Boolean.
+        [JsonConverter(typeof(ClassroomProfileConverter))]
         public bool Classroom { get; set; }
+    }
+
+    public sealed class ClassroomProfileConverter : JsonConverter<bool>
+    {
+        public override bool HandleNull => true;
+
+        public override bool Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (reader.TokenType == JsonTokenType.String)
+                return reader.ValueTextEquals("lesson");
+            if (reader.TokenType == JsonTokenType.True)
+                return true;
+            // Optional profile metadata must not hide a device. Never infer lesson mode.
+            if (reader.TokenType is JsonTokenType.StartArray or JsonTokenType.StartObject)
+                reader.Skip();
+            return false;
+        }
+
+        public override void Write(Utf8JsonWriter writer, bool value, JsonSerializerOptions options)
+            => writer.WriteBooleanValue(value);
     }
 
     public sealed class QuestAgentInfo

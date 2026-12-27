@@ -1,0 +1,6 @@
+[Fix] Android classroom 문자열로 인한 기기 검색 누락 수정
+
+- Android `encoderCadence.classroom`의 `"lesson"` 문자열을 기존 bool true와 동일한 수업 프로필로 변환합니다.
+- false, null, object, array와 지원하지 않는 문자열은 false로 유지해 다른 등록·ID 판정을 완화하지 않습니다.
+- 실제 DTO 9개 입력, IdentityTests 114, LessonChecks 38, 1대 발견/RTSP 등록을 검증했습니다.
+- 지정 E: 경로는 존재하지 않아 동일 HEAD의 F:\MultiQuest\MultiQuest에 적용했으며 실물 Quest는 미검증입니다.

@@ -1,0 +1,3 @@
+findingId,status,severity,module,symptom,cause,fix,evidence,nextCheck
+HF1-CLASSROOM-STRING,FIXED,P0,QuestAgentInfo,Android classroom string could fail DTO deserialization and hide the device,String-to-bool direct binding rejected lesson,Add bool converter accepting lesson and legacy true while rejecting other values,Identity 9 cases plus 1-device WPF registration,real Agent status only
+HF1-PATH-MISMATCH,RESOLVED,Environment,Workspace path,E:\WPF\MultiQuest absent,Actual Manager exists at F:\MultiQuest\MultiQuest with exact expected local and remote HEAD,Verify exact HEAD and apply there,Review.md,none for this task

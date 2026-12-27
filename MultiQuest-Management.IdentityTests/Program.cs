@@ -2101,6 +2101,23 @@ internal static class Program
             parkedGate.ReserveParked(30_000) &&
             !parkedGate.ReserveParked(30_001),
             "parked join 30초·2회 예산이 지켜지지 않았습니다.");
+        // Exercise the actual discovery DTO with Android-shaped JSON before typed recovery tests.
+        var discoveryJsonOptions = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+        foreach (var profileCase in new (string Json, bool Expected)[]
+        {
+            ("\"lesson\"", true), ("true", true), ("false", false),
+            ("\"unsupported\"", false), ("\"setup_fallback\"", false),
+            ("\"future\"", false), ("null", false), ("{}", false), ("[]", false)
+        })
+        {
+            string discoveryJson = "{\"deviceId\":\"AAAAAAAAAAAAAAAA\",\"encoderCadence\":{\"classroom\":" +
+                profileCase.Json + ",\"width\":960,\"height\":540,\"bitrate\":1500000,\"targetFps\":10," +
+                "\"outputFps\":null,\"outputBuffers\":1,\"syncFrames\":1},\"liveSyncSupported\":true}";
+            var parsedDiscovery = JsonSerializer.Deserialize<QuestAgentInfo>(discoveryJson, discoveryJsonOptions);
+            Require(parsedDiscovery?.DeviceId == "AAAAAAAAAAAAAAAA" && parsedDiscovery.LiveSyncSupported &&
+                parsedDiscovery.EncoderCadence is { Width: 960, Bitrate: 1500000, OutputFps: null, SyncFrames: 1 } parsedMeter &&
+                parsedMeter.Classroom == profileCase.Expected, "classroom wire contract: " + profileCase.Json);
+        }
         var liveBaseline = new QuestAgentInfo
         {
             DeviceId = "AAAAAAAAAAAAAAAA",

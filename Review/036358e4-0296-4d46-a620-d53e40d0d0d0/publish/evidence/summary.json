@@ -1,0 +1,38 @@
+{
+  "source": "ACTUAL",
+  "requestedRoot": "E:\\WPF\\MultiQuest",
+  "requestedRootExists": false,
+  "actualRoot": "F:\\MultiQuest\\MultiQuest",
+  "head": "27213e5c251751e59347c6cf642d0809cf877d31",
+  "patchSha256": "7ea13848b47a12c3bf3aa15c3c4c6a0c385bcb38c2925790014fee1e02328ec7",
+  "postimages": {
+    "SimulatedAgent": "8d178d6d9ccebf42a3af2126ccacac5adc5e4ed6",
+    "IdentityTests": "32f2ffa262884663c570d4faba338f2ec14ab1e3",
+    "MainWindow": "2d06f3f8b09e9afdee97581b0876bc34cd752a52"
+  },
+  "wireCases": 9,
+  "build": {
+    "configuration": "Debug",
+    "errors": 0,
+    "warnings": 642
+  },
+  "tests": {
+    "identity": 114,
+    "lesson": 38,
+    "integration": 16,
+    "diagnostics": 32
+  },
+  "singleRegistration": {
+    "devices": 1,
+    "productTiles": 1,
+    "playing": true,
+    "rtspClients": 1,
+    "createdPlayers": 1,
+    "disposedPlayers": 0
+  },
+  "unverified": [
+    "physical Quest response",
+    "ADB install or device control",
+    "requested E drive path"
+  ]
+}

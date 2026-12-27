@@ -1,0 +1,13 @@
+testId,runId,target,expected,actual,result,durationMs,notes
+patch.hash,hf1-hash,HF1 patch,sha256 exact,7ea138... match,PASS,,
+patch.preflight,hf1-preflight,Manager current HEAD,git apply check,PREFLIGHT OK,PASS,,
+patch.apply,hf1-apply,3 Manager files,exact apply,applied 3 files,PASS,,
+postimage.hash,hf1-postimage,3 modified files,expected Git blobs,3/3 exact,PASS,,
+postimage.reverse,hf1-reverse,applied patch,reverse clean,OK,PASS,,
+manager.debug,hf1-debug,Manager net8.0-windows Debug,0 errors,0 errors 642 warnings,PASS,,
+identity,hf1-identity,Identity plus 9 wire cases,114,114/114,PASS,,
+lesson,hf1-lesson,LessonChecks,38,38/38,PASS,,
+integration,hf1-integration,Integration count 1,16,16/16,PASS,,
+diagnostics,hf1-diagnostics,Diagnostics count 1,32,32/32,PASS,,
+single.registration,hf1-single,one simulated Agent local-video,1 registered and playing,1/1 player1/client1 disposed0,PASS,42444,
+device.physical,,Quest/ADB,real search,NOT_RUN,NOT_RUN,,

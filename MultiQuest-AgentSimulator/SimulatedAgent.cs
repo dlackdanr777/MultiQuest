@@ -657,7 +657,7 @@ public sealed class SimulatedAgent : IAsyncDisposable
                     {
                         generation =
                             State.StreamGeneration,
-                        classroom = true,
+                        classroom = "lesson",
                         width =
                             State.StreamWidth,
                         height =
