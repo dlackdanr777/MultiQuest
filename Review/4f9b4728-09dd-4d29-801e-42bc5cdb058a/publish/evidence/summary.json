@@ -1,0 +1,74 @@
+{
+  "source": "ACTUAL",
+  "managerStartHead": "0f332b3f6db3b7d5e3d3c20b934a9e6775ed0902",
+  "agentLocalStartHead": "689fafdcd51710680dd7fbf204c2852a8ed122db",
+  "packageApply": {
+    "manager": "PATCH BLOBS VERIFIED",
+    "agent": "PATCH BLOBS VERIFIED"
+  },
+  "build": {
+    "managerDebugErrors": 0,
+    "managerReleaseErrors": 0,
+    "managerWarnings": 642,
+    "identityTests": 114,
+    "agentJvmTests": 159,
+    "agentJvmFailures": 0,
+    "compileReleaseKotlin": "PASS",
+    "buildConfig500": 500000,
+    "buildConfig800": 800000
+  },
+  "parkedJoin": {
+    "playRequests": 1,
+    "captureCommands": 0,
+    "playerSessionGeneration": 1,
+    "firstReceive": true
+  },
+  "sleep13": {
+    "playersBefore": 13,
+    "playersAfter": 13,
+    "mediaBefore": 13,
+    "mediaAfter": 13,
+    "newPlayRequests": 0,
+    "newCaptureCommands": 0,
+    "pendingRecoveries": 0
+  },
+  "dark13": {
+    "seconds": 300,
+    "checkpoints": 10,
+    "samples": 59,
+    "darkRecovery": true
+  },
+  "sharedMirror": {
+    "seconds": 180,
+    "records": 40,
+    "roundtrips": 10,
+    "newPlayRequests": 0,
+    "newCaptureCommands": 0
+  },
+  "scale16": {
+    "seconds": 60,
+    "devices": 16,
+    "playing": 16,
+    "sessionMismatch": 0,
+    "lostPicturesDeltaSum": 0,
+    "lostPicturesDeltaMax": 0
+  },
+  "syntheticVideo": {
+    "executor": "stdlib Python substitute",
+    "sourceScriptBlockedReason": "numpy and ffmpeg lavfi unavailable",
+    "psnr500MedianDb": 49.411,
+    "psnr800MedianDb": 55.308,
+    "beforeIdrMismatches": 12,
+    "beforeIdrFrames": 12,
+    "afterIdrMismatches": 0,
+    "afterIdrFrames": 48
+  },
+  "unverified": [
+    "original video.py dependencies",
+    "Simulation.js Node model",
+    "Quest display sensors",
+    "ADB install and permission UI",
+    "physical 500/800 wireless quality",
+    "DPI and high contrast interaction"
+  ]
+}

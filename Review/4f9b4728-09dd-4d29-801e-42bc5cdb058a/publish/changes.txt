@@ -1,0 +1,28 @@
+managerStartHead=0f332b3f6db3b7d5e3d3c20b934a9e6775ed0902
+managerBranch=HTTP_Test
+agentStartHead=689fafdcd51710680dd7fbf204c2852a8ed122db
+agentRemoteReference=43c164d7796374f8739d10970efc814192bc76f5
+zipSha256=cd5bc73cdf4d1d11264da4b4d88578119c4edfef2b5fa37fc6e38532ea2d2e9e
+managerPatchSha256=3046d940f7b53da0d3234e292df306bd955e879aafa35f6f1c26ff752a880a0c
+agentPatchSha256=cdb498c23bfcf82d428cf2baf4d0afecf9ab45ae83569124125d6fe967742aca
+commit=false
+push=false
+stage=false
+
+Package Manager:
+MultiQuest-Management/MainWindow.xaml.cs
+
+Package Agent:
+app/build.gradle
+app/src/main/java/tdg/oculuswirelessadb/capture/CaptureService.kt
+app/src/main/java/tdg/oculuswirelessadb/rtsp/LiveReference.java
+app/src/main/java/tdg/oculuswirelessadb/rtsp/RtspH264TcpServer.kt
+app/src/test/java/tdg/oculuswirelessadb/rtsp/LiveReferenceTest.java
+
+Local Manager completion:
+MultiQuest-Management/AutoMirrorGate.cs
+MultiQuest-Management/MainWindow.xaml.cs
+MultiQuest-Management/MainWindow.MirrorTrace.cs
+MultiQuest-Management.IdentityTests/Program.cs
+MultiQuest-Management.IntegrationTests/LocalVideoIntegrationScenario.cs
+MultiQuest-AgentSimulator/SimulatedAgent.cs

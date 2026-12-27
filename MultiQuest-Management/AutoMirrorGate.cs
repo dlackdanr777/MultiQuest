@@ -25,6 +25,14 @@ internal sealed class AutoMirrorGate
     internal bool Ready(long now) => !asleep && confirmed && now < validThrough;
     internal bool MayRetry(long now) => Ready(now) && now >= nextTry && attempts < 2;
     internal bool Exhausted() => attempts >= 2;
+    internal bool ReserveParked(long now)
+    {
+        if (now < nextTry || attempts >= 2) return false;
+        attempts++;
+        nextTry = now + 30000;
+        stableSince = -1;
+        return true;
+    }
 
     internal void Observe(long now, bool off, bool valid, long age, bool progressing, long stamp = -1)
     {

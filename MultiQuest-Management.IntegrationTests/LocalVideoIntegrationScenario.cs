@@ -122,11 +122,20 @@ internal static partial class Program
                 value =>
                     value ==
                     "--mq-test-shared-mirror");
+        bool parkedJoin =
+            Array.Exists(
+                args,
+                value =>
+                    value ==
+                    "--mq-test-parked-join");
         if (sharedMirror)
         {
             managerArgs.Add(
                 "--mq-test-shared-mirror");
         }
+        if (parkedJoin)
+            managerArgs.Add(
+                "--mq-test-parked-join");
         bool longIsolation =
             durationMinutes >= 240 &&
             requestedCount == 2;
@@ -153,11 +162,17 @@ internal static partial class Program
                 managerPath,
                 managerArgs);
             processJob.Assign(manager);
+            if (parkedJoin)
+            {
+                fleet.Agents[0]
+                    .AdvancePowerSamples = true;
+            }
             await WaitForDecodedBaselineAsync(
                 managerRoot,
                 fleet,
                 manager,
-                TimeSpan.FromSeconds(45));
+                TimeSpan.FromSeconds(
+                    parkedJoin ? 90 : 45));
             long[] baselinePlayRequests =
                 sharedMirror || sleepGuard
                     ? fleet.Agents
@@ -500,6 +515,58 @@ internal static partial class Program
                                 newCaptureCommands,
                             Observations =
                                 sleepObservations
+                        }));
+            }
+            if (parkedJoin)
+            {
+                long[] playRequests =
+                    fleet.Agents
+                        .OrderBy(agent => agent.Index)
+                        .Select(
+                            agent =>
+                                agent.RtspPlayRequestCount)
+                        .ToArray();
+                long[] captureCommands =
+                    fleet.Agents
+                        .OrderBy(agent => agent.Index)
+                        .Select(
+                            agent =>
+                                agent.CaptureCommandCount)
+                        .ToArray();
+                JsonElement[] devices =
+                    ReadDeviceSnapshots(
+                        finalSnapshot);
+                Require(
+                    playRequests.Length == 1 &&
+                    playRequests[0] == 1,
+                    "parked join에서 최초 PLAY가 정확히 1회가 아닙니다.");
+                Require(
+                    captureCommands.All(
+                        count => count == 0),
+                    "parked join에서 Agent 재캡처가 발생했습니다.");
+                Require(
+                    devices.Length == 1 &&
+                    devices[0]
+                        .GetProperty(
+                            "PlayerSessionGeneration")
+                        .GetInt32() == 1,
+                    "parked join player session이 유효하지 않습니다.");
+                await File.WriteAllTextAsync(
+                    Path.Combine(
+                        scenarioRoot,
+                        "parked-join.json"),
+                    JsonSerializer.Serialize(
+                        new
+                        {
+                            PlayRequests =
+                                playRequests,
+                            CaptureCommands =
+                                captureCommands,
+                            PlayerSessionGeneration =
+                                devices[0]
+                                    .GetProperty(
+                                        "PlayerSessionGeneration")
+                                    .GetInt32()
                         }));
             }
             _report.Metrics.ManagerWorkingSetMb =

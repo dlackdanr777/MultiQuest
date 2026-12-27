@@ -1,0 +1,6 @@
+[Fix] 구독 정체 재접속 및 RTSP IDR 화면 복구 강화
+
+- Manager가 PC 재실행 후 RUNNING·subscriber 0·기존 frame 상태에서 동일 세대 PLAY 복구를 시도하도록 보완했습니다.
+- Agent가 새 PLAY와 정적 키프레임 재생 뒤 실제 IDR까지 종속 프레임을 보류하고 1.5초 간격 요청을 적용했습니다.
+- 13대 sleep/dark, 180초 단일 HWND 왕복, 16대 영상, parked join PLAY 1회와 JVM/Gradle 500·800 빌드를 검증했습니다.
+- 실물 Quest, 권한 화면, 125/150% DPI와 실제 500/800 무선 화질은 미검증입니다.

@@ -84,6 +84,7 @@ public sealed class SimulatedAgent : IAsyncDisposable
     public string DeviceIdAfterNextStatus { get; set; } = string.Empty;
     public bool BoundCommandRoutesSupported { get; set; } = true;
     public bool DisableBoundCommandRoutesAfterNextStatus { get; set; }
+    public bool AdvancePowerSamples { get; set; }
 
     public Task StartAsync(CancellationToken cancellationToken = default) =>
         MoveToAsync(Host, Port, cancellationToken);
@@ -608,6 +609,13 @@ public sealed class SimulatedAgent : IAsyncDisposable
             string json;
             lock (_lock)
             {
+                if (AdvancePowerSamples)
+                {
+                    State.PowerSampleValid = true;
+                    State.PowerSampleAtElapsedMs =
+                        Environment.TickCount64;
+                    State.PowerSampleAgeMs = 0;
+                }
                 LoopbackRtspSource? video =
                     _localVideoSource;
                 if (

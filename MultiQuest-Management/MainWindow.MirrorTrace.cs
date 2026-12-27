@@ -23,6 +23,8 @@ public partial class MainWindow
     private TransferCheck? _firstTransfer;
     private static readonly bool LocalTransferRequested = Array.Exists(
         Environment.GetCommandLineArgs(),value=>value=="--mq-test-shared-mirror");
+    private static readonly bool ParkedJoinRequested = Array.Exists(
+        Environment.GetCommandLineArgs(),value=>value=="--mq-test-parked-join");
 
     // Existing local-rtsp runs remain passive unless the isolated test opts in.
     // Verify every real endpoint as well as the manifest before each local action.

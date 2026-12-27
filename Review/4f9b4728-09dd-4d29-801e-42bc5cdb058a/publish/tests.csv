@@ -1,0 +1,18 @@
+testId,runId,target,expected,actual,result,durationMs,notes
+package.manager.preflight,r432-manager-preflight,Manager R4.3.1 base,exact blob,PREFLIGHT OK,PASS,,
+package.agent.preflight,r432-agent-preflight,Agent R4.3.1 local commit,exact blobs,PREFLIGHT OK,PASS,,
+package.apply,r432-apply,Manager and Agent,postimages exact,both PATCH BLOBS VERIFIED,PASS,,
+gate.csharp,r432-gate,AutoMirrorGate actual C#,28,28/28,PASS,,
+identity.final,r432-identity,Manager identity plus parked budget,114,114/114,PASS,,
+parked.join,r432-parked-join,1 device initial delayed start,PLAY1 capture0 session1,1/0/1,PASS,60000,real WPF loopback
+sleep13,r432-sleep13,13 devices screen off/wake,no restart,players13->13 PLAY/capture0,PASS,60000,
+dark13,r432-dark13,13 devices 300s,dark and bright evidence,10 checkpoints 59 samples recovery true,PASS,316000,
+mirror180,r432-mirror,1 device 10 roundtrips,40 rows no PLAY/capture,40/40 new0/new0,PASS,180000,
+scale16,r432-scale16,16 devices 60s,same sessions,16/16 lost delta sum0 max0,PASS,60000,
+agent.jvm,r432-agent-jvm,Agent JVM tests,all pass,159/159,PASS,,
+agent.debug500,r432-agent500,Debug APK BuildConfig500000,build and value,BUILD SUCCESSFUL 500000,PASS,21000,
+agent.debug800,r432-agent800,Debug APK BuildConfig800000,build and value,BUILD SUCCESSFUL 800000,PASS,21000,
+manager.build,r432-manager-build,Debug Release,0 errors,0 errors; existing Debug warnings 642,PASS,,
+video.synthetic,r432-video-stdlib,500/800 stale IDR synthetic,12 mismatch before 0 after,500 PSNR49.411 800 PSNR55.308; 12/12 and 0/48,PASS,,stdlib substitute
+simulation.node,,Simulation.js 50 conditions,50,Node unavailable,NOT_RUN,,
+quest.device,,Quest/ADB 500/800 and display state,actual device,excluded,NOT_RUN,,

@@ -784,6 +784,15 @@ namespace MultiQuest_Management
                             MirrorDisplayState =
                                 device.LastAgentStatus?
                                     .MirrorDisplayState,
+                            MirrorReady =
+                                device.AutoMirrorReady,
+                            MirrorCanRetry =
+                                device.CanAutoRetry,
+                            ParkedConfirmed =
+                                device.ParkedConfirmed,
+                            ParkedCanJoin =
+                                Device.CanJoinParkedStream(
+                                    device.LastAgentStatus),
                             Interactive = device.LastAgentStatus?.Interactive,
                             DeviceIdle = device.LastAgentStatus?.DeviceIdle,
                             LastScreenEvent = device.LastAgentStatus?.LastScreenEvent,
@@ -2011,7 +2020,8 @@ namespace MultiQuest_Management
                             bool agentRunning = string.Equals(
                                 d.StreamState, "RUNNING", StringComparison.OrdinalIgnoreCase);
 
-                            if (agentRunning && d.Rtsp != null && d.CanAutoRetry && !d.DeferIdleStall)
+                            if (agentRunning && d.Rtsp != null && d.CanAutoRetry && !d.DeferIdleStall &&
+                                !Device.CanJoinParkedStream(status))
                             {
                                 bool hasTelemetry =
                                     status.EncodedFrameCount.HasValue ||
@@ -2143,6 +2153,7 @@ namespace MultiQuest_Management
                             UpdateConnectionDiagnostic(
                                 d,
                                 item.StatusResult);
+                            CheckParkedStream(d, status);
                         }
                     }
                     bool managerNetworkAvailable =
@@ -6994,6 +7005,9 @@ namespace MultiQuest_Management
                                             bool blockedResume =
                                                 device.MirrorGuard.NeedsResume() &&
                                                 !device.CanAutoRetry;
+                                            if (ParkedJoinRequested &&
+                                                player.PlayerSessionGeneration == 0)
+                                                return;
                                             if (waiting || blockedResume) return;
                                             EnsureRtspVideoViewAttachment(device);
                                             device.Rtsp?
@@ -8143,7 +8157,9 @@ namespace MultiQuest_Management
                     "manual refresh:",
                     StringComparison.OrdinalIgnoreCase) ==
                 true;
-            if (!manualRecovery && !device.CanAutoRetry) return null;
+            if (!manualRecovery &&
+                reason != ParkedJoin &&
+                !device.CanAutoRetry) return null;
             if (!manualRecovery &&
                 _rtspMirroringControl
                     .IsReceivingSuppressed(
@@ -8523,6 +8539,16 @@ namespace MultiQuest_Management
         private bool TryReserveRestart(RtspRecoveryRequest request)
         {
             if (request.AllowDuringManualRecovery) return true;
+            if (request.Reason == ParkedJoin)
+            {
+                if (!request.Device.ParkedConfirmed || request.Device.HasIdentityNotice ||
+                    request.Device.Rtsp?.PlayerAgeMilliseconds is >= 0 and < 5000 ||
+                    !Device.CanJoinParkedStream(request.Device.LastAgentStatus) ||
+                    _rtspMirroringControl.IsControlActive(request.OperationKey) ||
+                    _rtspMirroringControl.IsReceivingSuppressed(request.OperationKey) ||
+                    _deviceRecoveryInProgress.Contains(request.OperationKey)) return false;
+                return request.Device.MirrorGuard.ReserveParked(Environment.TickCount64);
+            }
             if (!request.Device.CanAutoRetry || request.MirrorEpoch != request.Device.MirrorGuard.Epoch()) return false;
             if (request.Reason == "url-changed")
                 return request.Device.MirrorGuard.Reserve(Environment.TickCount64);
@@ -8562,7 +8588,9 @@ namespace MultiQuest_Management
             long currentEpoch =
                 _rtspRecoveryEpochs.Capture(
                     request.Device);
-            return (request.AllowDuringManualRecovery || request.Device.MirrorGuard.Current(request.MirrorEpoch, Environment.TickCount64)) &&
+            return (request.AllowDuringManualRecovery ||
+                    request.Reason == ParkedJoin ||
+                    request.Device.MirrorGuard.Current(request.MirrorEpoch, Environment.TickCount64)) &&
                 !_receiveGuard.IsBlocked(request.Device.AgentDeviceId) &&
                 AgentRtspRecoveryPolicy.IsEpochCurrent(
                        request.RecoveryEpoch,
@@ -8702,12 +8730,41 @@ namespace MultiQuest_Management
                 recoveryEpoch);
         }
 
-        /// <summary>
-        /// Agent RUNNING 상태인데 WPF RTSP 플레이어가 첫 프레임/영상 신호를 못 받은 경우 자동 복구
-        /// </summary>
+        private const string ParkedJoin = "zero subscribers: PC player only";
+
+        private void CheckParkedStream(Device d, QuestAgentInfo status)
+        {
+            if (!d.ParkedConfirmed || _isShuttingDown ||
+                !ReferenceEquals(d.LastAgentStatus, status) || !Device.CanJoinParkedStream(status) ||
+                d.HasIdentityNotice || !AgentIdentity.IsValidDeviceId(d.AgentDeviceId) ||
+                !string.Equals(status.DeviceId, d.AgentDeviceId, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(status.RtspUrl, d.RtspUrl, StringComparison.Ordinal) ||
+                !TryGetRtspEndpoint(d.RtspUrl, out string host, out _) ||
+                !string.Equals(host, d.AgentHost, StringComparison.OrdinalIgnoreCase) ||
+                _receiveGuard.IsBlocked(d.AgentDeviceId)) return;
+
+            string key = GetDeviceOperationKey(d);
+            if (_rtspMirroringControl.IsControlActive(key) ||
+                _rtspMirroringControl.IsReceivingSuppressed(key)) return;
+            lock (_rtspHealthLock)
+            {
+                if (_deviceRecoveryInProgress.Contains(key) || _rtspRecoveryPending.IsActive(key)) return;
+            }
+            if (d.Rtsp is { } tile &&
+                (tile.PlayerAgeMilliseconds is >= 0 and < 5000 ||
+                 AgentRtspRecoveryPolicy.HasRecentVideo(tile.HasVideoOutputEvidence,
+                     tile.VideoEvidenceAgeMilliseconds))) return;
+            // Same queue, budget, target, epoch and first-output checks as normal recovery.
+            Debug.WriteLine($"[MQ432] player-only join session={d.Rtsp?.PlayerSessionGeneration} " +
+                $"generation={status.StreamGeneration} clients={status.RtspClientCount} frames={status.EncodedFrameCount}");
+            HardRestartRtspTile(d, ParkedJoin);
+        }
+
         private async Task CheckRtspClientStallAsync(Device device)
         {
             if (device?.Rtsp == null) return;
+            if (device.ParkedConfirmed && Device.CanJoinParkedStream(device.LastAgentStatus) &&
+                device.Rtsp.PlayerSessionGeneration == 0) return;
             var player = device.Rtsp;
             int generation = player.PlayerSessionGeneration;
             long epoch = _rtspRecoveryEpochs.Capture(device);
@@ -8983,6 +9040,10 @@ namespace MultiQuest_Management
                 device.Rtsp is {IsPlaying:true,IsFrozen:false} running &&
                 AgentRtspRecoveryPolicy.HasRecentVideo(running.HasVideoOutputEvidence,running.VideoEvidenceAgeMilliseconds))
                 return;
+            // A missed staggered start has neither player age nor a down marker.
+            // The post-poll join below owns this case, even after a sleep.
+            if (Device.CanJoinParkedStream(device.LastAgentStatus) &&
+                (device.Rtsp == null || device.Rtsp.PlayerSessionGeneration == 0) && !shouldRestart) return;
             if (!device.CanAutoRetry || (!shouldRestart && !device.MirrorGuard.NeedsResume()))
                 return;
 
@@ -10388,7 +10449,12 @@ namespace MultiQuest_Management
 
             if (ConnectionDiagnosticPolicy.IsManualStop(statusBeforePlayer))
                 return DirectStopPreserved(statusBeforePlayer);
-            if (IsCaptureHealthy(statusBeforePlayer))
+            // A detached output is intentional when the Agent has no RTSP subscriber.
+            // Try PLAY first. This does not count as proof of fresh video.
+            if (IsCaptureHealthy(statusBeforePlayer) ||
+                (Device.CanJoinParkedStream(statusBeforePlayer) &&
+                 TryGetRtspEndpoint(statusBeforePlayer.RtspUrl, out string parkedHost, out _) &&
+                 string.Equals(parkedHost,host,StringComparison.OrdinalIgnoreCase)))
             {
                 if (!_rtspRecoveryEpochs.IsCurrent(
                         device,
@@ -12421,8 +12487,14 @@ namespace MultiQuest_Management
             {
                 if (!ReferenceEquals(_lastAgentStatus, value))
                 {
+                    bool oldSleep = SleepInsteadOfProgress;
                     _lastAgentStatus = value;
                     ObserveAutoMirror(value);
+                    if (oldSleep != SleepInsteadOfProgress)
+                    {
+                        OnPropertyChanged(nameof(DiagnosticTitle));
+                        OnPropertyChanged(nameof(DiagnosticGuidance));
+                    }
                     RefreshWallLabel();
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(ConnectionStatusText));
@@ -12596,10 +12668,16 @@ namespace MultiQuest_Management
         public string DiagnosticCode =>
             _connectionDiagnostic.Code;
 
+        private bool SleepInsteadOfProgress =>
+            !_manualReconnectInProgress && !HasIdentityNotice && MirrorGuard.Waiting() &&
+            _connectionDiagnostic.IsRecovering && LastAgentStatus is { } sample &&
+            !ConnectionDiagnosticPolicy.IsManualStop(sample);
+
         public string DiagnosticTitle =>
-            _connectionDiagnostic.Title;
+            SleepInsteadOfProgress ? "화면 상태 확인 중" : _connectionDiagnostic.Title;
 
         public string DiagnosticGuidance =>
+            SleepInsteadOfProgress ? "헤드셋을 착용해 주세요. 화면이 켜지면 자동으로 연결합니다." :
             _connectionDiagnostic.Guidance;
 
         public string DiagnosticIcon =>
@@ -13047,6 +13125,43 @@ namespace MultiQuest_Management
 
         internal readonly AutoMirrorGate MirrorGuard = new();
         private bool _expectDisplayState;
+        private long _parkedSince = -1, _parkedSample = -1;
+        private string? _parkedUrl, _parkedId;
+        private long? _parkedGeneration;
+        internal bool ParkedConfirmed { get; private set; }
+
+        internal static bool CanJoinParkedStream(QuestAgentInfo? s) =>
+            s != null && s.StreamState == "RUNNING" && s.RtspClientCount == 0 &&
+            s.EncodedFrameCount is > 0 && s.StreamGeneration is >= 0 &&
+            s.CaptureServiceAlive && !s.CaptureCleanupInProgress &&
+            s.Interactive && !s.DeviceIdle && s.PowerSampleValid == true &&
+            s.PowerSampleAgeMs is >= 0 and < 10000 &&
+            (!s.MirrorDisplayState.HasValue || s.MirrorDisplayState == 2) &&
+            s.ManagementNetworkAvailable != false && !string.IsNullOrWhiteSpace(s.RtspUrl) &&
+            !ConnectionDiagnosticPolicy.IsManualStop(s);
+
+        private void TrackParkedStream(long now, QuestAgentInfo? s)
+        {
+            ParkedConfirmed = false;
+            if (s == null || !CanJoinParkedStream(s))
+            {
+                _parkedSince = -1;
+                return;
+            }
+            if (_parkedSince < 0 ||
+                _parkedGeneration != s.StreamGeneration || _parkedId != s.DeviceId ||
+                _parkedUrl != s.RtspUrl)
+            {
+                _parkedSince = now;
+                _parkedSample = s.PowerSampleAtElapsedMs ?? -1;
+                _parkedGeneration = s.StreamGeneration;
+                _parkedId = s.DeviceId;
+                _parkedUrl = s.RtspUrl;
+                return;
+            }
+            ParkedConfirmed = now - _parkedSince >= 2000 &&
+                (_parkedSample < 0 || s.PowerSampleAtElapsedMs > _parkedSample);
+        }
         private RtspTileViewModel? _observedPlayer;
         private long _observedTime, _observedPictures;
         private int _observedSession;
@@ -13059,6 +13174,7 @@ namespace MultiQuest_Management
             if (status == null)
             {
                 MirrorGuard.Observe(now,false,false,0,false);
+                TrackParkedStream(now, null);
                 _observedPlayer = null;
                 return;
             }
@@ -13083,6 +13199,7 @@ namespace MultiQuest_Management
             _observedSession=tile?.PlayerSessionGeneration ?? 0;
             MirrorGuard.Observe(now,off,valid,status.PowerSampleAgeMs ?? -1,progressing,
                 status.PowerSampleAtElapsedMs ?? -1);
+            TrackParkedStream(now, status);
         }
 
         internal bool DeferIdleStall =>

@@ -2065,6 +2065,42 @@ internal static class Program
                     managementNetworkAvailable: true,
                     managementIpv4: device.AgentHost),
             "현재 지연 RTSP 시작 조건이 유효하지 않다고 판정됐습니다.");
+        var parkedStatus =
+            new QuestAgentInfo
+            {
+                StreamState = "RUNNING",
+                RtspClientCount = 0,
+                EncodedFrameCount = 1,
+                StreamGeneration = 2,
+                CaptureServiceAlive = true,
+                CaptureCleanupInProgress = false,
+                Interactive = true,
+                DeviceIdle = false,
+                PowerSampleValid = true,
+                PowerSampleAgeMs = 1_000,
+                MirrorDisplayState = 2,
+                ManagementNetworkAvailable = true,
+                RtspUrl = device.RtspUrl
+            };
+        Require(
+            Device.CanJoinParkedStream(parkedStatus),
+            "기존 프레임과 0명 RTSP 상태가 parked join 후보로 인정되지 않았습니다.");
+        parkedStatus.RtspClientCount = 1;
+        Require(
+            !Device.CanJoinParkedStream(parkedStatus),
+            "활성 구독자를 parked join 후보로 인정했습니다.");
+        parkedStatus.RtspClientCount = 0;
+        parkedStatus.MirrorDisplayState = 1;
+        Require(
+            !Device.CanJoinParkedStream(parkedStatus),
+            "화면 OFF 상태를 parked join 후보로 인정했습니다.");
+        var parkedGate = new AutoMirrorGate();
+        Require(
+            parkedGate.ReserveParked(0) &&
+            !parkedGate.ReserveParked(1) &&
+            parkedGate.ReserveParked(30_000) &&
+            !parkedGate.ReserveParked(30_001),
+            "parked join 30초·2회 예산이 지켜지지 않았습니다.");
         Require(
             !AgentRtspRecoveryPolicy
                 .IsStaggeredStartCurrent(
