@@ -1,0 +1,26 @@
+metric,unit,value,source,notes
+patch_paths,count,15,MQ-08ABCDE-R3.patch,11 modified XAML/code-behind plus 4 added files
+wall_checks,count,504,WallChecks,PASS
+target_checks,count,21,WallChecks,PASS
+scope_checks,count,10,WallChecks,PASS
+release_errors,count,0,MQ08-release-final2,PASS
+release_warnings,count,708,MQ08-release-final2,existing project warnings
+python_tests_pass,count,30,MQ07 unittest,
+ui_fresh_seconds,second,605.422,MQ07 91b72f5c,7 steps COMPLETE
+perf_checks,count,59,MQ07 00609bfa,
+xr_checks,count,18,MQ07 00609bfa,PC-only
+xaml_label_ok,count,205,ui-audit-8be7,
+xaml_label_review,count,0,ui-audit-8be7,
+xaml_label_unknown,count,4,ui-audit-8be7,inherited/binding context
+loopback_1_ms,millisecond,67150.764,ui-1-final,
+loopback_13_ms,millisecond,72791.547,ui-13-final,
+loopback_16_ms,millisecond,126616.081,ui-16-final,
+keyboard_13_ms,millisecond,102714.608,ui-13-keyboard,
+dispatch_13_ms,millisecond,116166.680,ui-13-dispatch,
+active_tiles_13,count,13,manager-video,
+disposed_players_13,count,0,manager-video,
+active_tiles_16,count,16,manager-video,
+disposed_players_16,count,0,manager-video,
+dispatch_targets,count,1,CUA/app result,Quest-Sim-11 only
+dispatch_cpu_p95,percent,4.1768214562,performance-summary,
+dispatch_working_set_peak_bytes,byte,897613824,performance-summary,private bytes

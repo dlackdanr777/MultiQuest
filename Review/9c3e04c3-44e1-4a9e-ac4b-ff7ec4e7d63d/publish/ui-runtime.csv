@@ -1,0 +1,6 @@
+caseId,startedUtc,finishedUtc,devices,durationMs,status,activeTiles,createdTiles,disposedTiles,createdPlayers,disposedPlayers,createdMedia,disposedMedia,pendingRecoveries,evidence
+U01,2026-12-27T02:59:56.7159807Z,2026-12-27T03:01:03.9850941Z,1,67150.764,PASS,1,1,0,1,0,1,0,0,../local/ui-1-final
+U13,2026-12-27T03:01:10.2397735Z,2026-12-27T03:02:23.1720212Z,13,72791.547,PASS,13,13,0,13,0,13,0,0,../local/ui-13-final
+U16,2026-12-27T02:57:35.2845617Z,2026-12-27T02:59:42.0199409Z,16,126616.081,PASS,16,16,0,16,0,16,0,0,../local/ui-16-final
+K13,2026-12-27T03:04:40.6363594Z,2026-12-27T03:06:23.4725478Z,13,102714.608,PASS,13,13,0,13,0,13,0,0,../local/ui-13-keyboard
+D13,2026-12-27T03:20:56.6816363Z,2026-12-27T03:22:52.9723834Z,13,116166.680,PASS,13,13,0,13,0,13,0,0,../local/ui-13-dispatch

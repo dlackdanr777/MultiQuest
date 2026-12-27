@@ -1,0 +1,18 @@
+checkId,scope,target,expected,actual,kind,result,evidence,notes
+C01,layout,1 device,1 connected video and #01,1 registered/connected/video; #01 visible,Runtime,PASS,ui-1-final,
+C02,layout,13 devices,#01-#13 and 13 video,#01-#13; 13/13; 13/13 RTSP output,Runtime,PASS,ui-13-final,
+C03,layout,16 devices,#01-#16 and 16 video,#01-#16; 16/16; 16/16 RTSP output,Runtime,PASS,ui-16-final,
+C04,selection,#01 one selection,scope one and stop one,scope selected 1; stop 1,Runtime,PASS,ui-13-keyboard,Space
+C05,spotlight,#03,only visual size changes,13 ActiveTile before/after; created/disposed 13/0,Runtime,PASS,ui-13-keyboard,
+C06,selection,#01 and #03,two targets remain,scope selected 2; stop 2,Runtime,PASS,ui-13-keyboard,
+C07,dispatch,#01 only,launch result contains one target,only Quest-Sim-11 in result window,Runtime,PASS,ui-13-dispatch,English app request
+C08,stop,#01 only,one stop request only,accepted 1; no other target listed,Runtime,PASS,ui-13-dispatch,integration mode skips confirmation
+C09,lifetime,13/16,zero player recreation on layout,created 13/16; disposed 0/0,Runtime,PASS,manager-video,
+C10,identity,rename/reconnect/missing/duplicate,snapshot fenced against all identity changes,21 target and 504 wall guards pass,Static,PASS,WallChecks,not all real UI interaction
+C11,accessibility,labels,no review entries,205 ok; 0 review; 4 inherited unknown,Static,PASS,ui-audit-8be,
+C12,DPI,100/125/150,layout and text remain readable,no runtime measurement,Manual,NOT_RUN,,requires isolated interactive capture
+C13,keyboard,Tab/Shift+Tab,logical tile and toolbar order,no full traversal,Manual,NOT_RUN,,Space selection proven
+C14,high contrast,Windows High Contrast,text and warning contrast,no runtime measurement,Manual,NOT_RUN,,audit inherited contrast unknown=339
+C15,confirm stop,default No/cancel,zero command on cancel,integration mode bypassed ConfirmStop,Manual,NOT_RUN,,ordinary WPF only
+C16,physical,Quest/ADB,Unity,no physical scope,excluded by request,Device,NOT_RUN,,
+C17,performance,wall layout 17-32,geometry contract remains valid,WALL 504 includes 1-32 and edge widths,Static,PASS,WallChecks,

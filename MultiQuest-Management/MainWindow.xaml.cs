@@ -430,13 +430,9 @@ namespace MultiQuest_Management
         // 선택된 두뇌 트레이닝 stage를 모든 연결 기기에 전달하고 앱 실행
         private async Task StartBrainAppAsync(int stage)
         {
-            var targetDevices = Devices
-                .Where(device =>
-                    device != null &&
-                    !device.HasIdentityConflict &&
-                    !string.IsNullOrWhiteSpace(device.AgentHost))
-                .Take(16)
-                .ToList();
+            var scope = ClassroomTargets();
+            if (scope == null) return;
+            var targetDevices = scope.ToList();
 
             if (targetDevices.Count == 0)
             {
@@ -485,13 +481,10 @@ namespace MultiQuest_Management
 
         // 선택된 stage를 모든 연결 기기에 전달하고 앱 실행
         private async Task StartGardenAppAsync(int stage)
-        {            var targetDevices = Devices
-                .Where(device =>
-                    device != null &&
-                    !device.HasIdentityConflict &&
-                    !string.IsNullOrWhiteSpace(device.AgentHost))
-                .Take(16)
-                .ToList();
+        {
+            var scope = ClassroomTargets();
+            if (scope == null) return;
+            var targetDevices = scope.ToList();
 
             if (targetDevices.Count == 0)
             {
@@ -647,6 +640,7 @@ namespace MultiQuest_Management
 
             // 초기 UI 반영
             UpdateProfileUI();
+            UpdateWall();
 
             StartupTimeline.Record("main-window-constructor-complete");
         }
@@ -2863,6 +2857,7 @@ namespace MultiQuest_Management
         /// </summary>
         private void QualityInfoTimer_Tick(object? sender, EventArgs e)
         {
+            QueueWall(); // Re-evaluate freshness even if there were no new status notifications.
             try
             {
                 DateTimeOffset sampledAtUtc =
@@ -4270,7 +4265,8 @@ namespace MultiQuest_Management
             string[] candidates,
             object extras,
             CancellationToken cancellationToken,
-            bool fleetReport = false)
+            bool fleetReport = false,
+            ClassroomTarget? pinned = null)
         {
             var stopwatch = Stopwatch.StartNew();
 
@@ -4311,15 +4307,18 @@ namespace MultiQuest_Management
                     elapsedMs: stopwatch.ElapsedMilliseconds);
             }
 
-            int port = device.AgentStatusPort > 0
-                ? device.AgentStatusPort
-                : 18080;
+            if (pinned != null && (!ReferenceEquals(device,pinned.Row) ||
+                !await CurrentTargetAsync(pinned,cancellationToken).ConfigureAwait(false)))
+                return FailedLaunchResult(device, "TARGET_CHANGED", "기기 연결 정보가 바뀌었습니다.", 0);
+
+            int port = pinned?.Port ?? (device.AgentStatusPort > 0 ? device.AgentStatusPort : 18080);
 
             long epoch = Interlocked.Increment(ref device.AppCommandEpoch);
-            string host = device.AgentHost;
-            string deviceId = device.AgentDeviceId;
+            string host = pinned?.Host ?? device.AgentHost;
+            string deviceId = pinned?.Id ?? device.AgentDeviceId;
 
             bool Current() =>
+                (pinned==null || pinned.MatchesRow()) &&
                 Interlocked.Read(ref device.AppCommandEpoch) == epoch &&
                 !device.HasIdentityNotice &&
                 string.Equals(device.AgentDeviceId, deviceId, StringComparison.OrdinalIgnoreCase) &&
@@ -4340,7 +4339,7 @@ namespace MultiQuest_Management
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                if (!Current())
+                if ((pinned!=null && attempts>0 && !await CurrentTargetAsync(pinned,cancellationToken).ConfigureAwait(false)) || !Current())
                     return Superseded();
 
                 attempts++;
@@ -4393,7 +4392,7 @@ namespace MultiQuest_Management
                         retryDelayMs,
                         cancellationToken);
 
-                    if (!Current())
+                    if ((pinned!=null && !await CurrentTargetAsync(pinned,cancellationToken).ConfigureAwait(false)) || !Current())
                         return Superseded();
 
                     attempts++;
@@ -4421,6 +4420,9 @@ namespace MultiQuest_Management
                         $"message={reply?.Message}");
                 }
 
+                if (pinned!=null && !await CurrentTargetAsync(pinned,CancellationToken.None).ConfigureAwait(false))
+                    return FailedLaunchResult(device, "DELIVERY_UNCERTAIN",
+                        "명령을 보낸 후 기기 정보가 바뀌었습니다. 기기에서 실행 여부를 확인하세요.", attempts);
                 if (!Current())
                     return Superseded();
 
@@ -4819,13 +4821,9 @@ namespace MultiQuest_Management
                 return;
             }
 
-            var targetDevices = Devices
-                .Where(device =>
-                    device != null &&
-                    !device.HasIdentityConflict &&
-                    !string.IsNullOrWhiteSpace(device.AgentHost))
-                .Take(16)
-                .ToList();
+            var scope = ClassroomTargets();
+            if (scope == null) return;
+            var targetDevices = scope.ToList();
 
             if (targetDevices.Count == 0)
             {
@@ -4866,7 +4864,7 @@ namespace MultiQuest_Management
                 targetDevices,
                 candidates,
                 extras: null,
-                resultTitle: "전체 기기 앱 실행");
+                resultTitle: $"대상 {targetDevices.Count}대 앱 실행");
         }
 
         /// <summary>
@@ -4874,7 +4872,7 @@ namespace MultiQuest_Management
         /// 5초 미만 명령 전송 파이프라인입니다.
         /// </summary>
         private async Task ExecuteFastFleetLaunchAsync(
-            IReadOnlyList<Device> targetDevices,
+            IReadOnlyList<ClassroomTarget> targetDevices,
             string[] candidates,
             object extras,
             string resultTitle)
@@ -5003,12 +5001,13 @@ namespace MultiQuest_Management
         }
 
         private async Task LaunchOneFleetDeviceFastAsync(
-            Device device,
+            ClassroomTarget target,
             string[] candidates,
             object extras,
             ConcurrentBag<DeviceAppLaunchResult> results,
             CancellationToken cancellationToken)
         {
+            Device device=target.Row;
             try
             {
                 await _fleetLaunchGate
@@ -5022,7 +5021,7 @@ namespace MultiQuest_Management
                             candidates,
                             extras,
                             cancellationToken,
-                            fleetReport: true);
+                            fleetReport: true, pinned: target);
 
                     results.Add(result);
                 }
@@ -5104,14 +5103,9 @@ namespace MultiQuest_Management
             int level,
             int lesson)
         {
-            var targetDevices = Devices
-                .Where(device =>
-                    device != null &&
-                    !device.HasIdentityConflict &&
-                    !string.IsNullOrWhiteSpace(
-                        device.AgentHost))
-                .Take(16)
-                .ToList();
+            var scope = ClassroomTargets();
+            if (scope == null) return;
+            var targetDevices = scope.ToList();
 
             if (targetDevices.Count == 0)
             {
@@ -5161,7 +5155,7 @@ namespace MultiQuest_Management
         /// 3) Unity 플러그인의 COMMAND_ACK를 operationId로 확인
         /// </summary>
         private async Task ExecuteReliableContentFleetAsync(
-            IReadOnlyList<Device> targetDevices,
+            IReadOnlyList<ClassroomTarget> targetDevices,
             string[] candidates,
             string command,
             Dictionary<string, object> payload,
@@ -5214,13 +5208,14 @@ namespace MultiQuest_Management
                 Task[] tasks = targetDevices
                     .Select(device =>
                         DispatchContentToDeviceAsync(
-                            device,
+                            device.Row,
                             candidates,
                             command,
                             payload,
                             batchId,
                             results,
-                            totalCts.Token))
+                            totalCts.Token,
+                            pinned: device))
                     .ToArray();
 
                 await Task.WhenAll(tasks);
@@ -5291,7 +5286,8 @@ namespace MultiQuest_Management
             Dictionary<string, object> payload,
             string batchId,
             ConcurrentBag<ContentDispatchResult> results,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            ClassroomTarget? pinned = null)
         {
             bool gateEntered = false;
 
@@ -5302,13 +5298,20 @@ namespace MultiQuest_Management
                     .ConfigureAwait(false);
 
                 gateEntered = true;
+                if (pinned!=null && (!ReferenceEquals(device,pinned.Row) ||
+                    !await CurrentTargetAsync(pinned,cancellationToken).ConfigureAwait(false)))
+                {
+                    results.Add(new ContentDispatchResult { Device=device, Dispatched=false, Verified=false,
+                        State="TARGET_CHANGED", Message="기기 연결 정보가 바뀌었습니다." });
+                    return;
+                }
 
-                string deviceKey =
+                string deviceKey = pinned?.Id ?? (
                     !string.IsNullOrWhiteSpace(
                         device?.AgentDeviceId)
                         ? device.AgentDeviceId
                         : device?.AgentHost
-                          ?? "unknown";
+                          ?? "unknown");
 
                 string requestId =
                     $"{batchId}:{deviceKey}:{command}";
@@ -5364,14 +5367,9 @@ namespace MultiQuest_Management
                         ["command"] = command
                     };
 
-                string originalDeviceId =
-                        device.AgentDeviceId;
-                string originalHost =
-                        device.AgentHost;
-                int originalPort =
-                        device.AgentStatusPort > 0
-                            ? device.AgentStatusPort
-                            : 18080;
+                string originalDeviceId = pinned?.Id ?? device.AgentDeviceId;
+                string originalHost = pinned?.Host ?? device.AgentHost;
+                int originalPort = pinned?.Port ?? (device.AgentStatusPort > 0 ? device.AgentStatusPort : 18080);
                 long expectedEpoch =
                         Interlocked.Read(
                             ref device.AppCommandEpoch) +
@@ -5398,7 +5396,8 @@ namespace MultiQuest_Management
                         device,
                         normalizedCandidates,
                         launchPayload,
-                        cancellationToken);
+                        cancellationToken,
+                        pinned: pinned);
 
                 _ = ObserveContentLaunchInBackgroundAsync(
                     device,
@@ -5415,13 +5414,26 @@ namespace MultiQuest_Management
                             command,
                             commandPayload,
                             requestId,
-                            cancellationToken);
+                            cancellationToken,
+                            pinned);
 
                 (
                     AgentCommandReply commandReply,
                     string commandPackageName) =
                         await commandTask
                             .ConfigureAwait(false);
+
+                if (pinned!=null && commandPackageName!=null &&
+                    (!await CurrentTargetAsync(pinned,CancellationToken.None).ConfigureAwait(false) ||
+                     Interlocked.Read(ref device.AppCommandEpoch)!=expectedEpoch))
+                {
+                    results.Add(new ContentDispatchResult
+                    {
+                        Device=device, Dispatched=false, Verified=false, State="DELIVERY_UNCERTAIN",
+                        Message="명령을 보낸 후 대상이나 요청이 바뀌었습니다. 기기에서 수업 내용을 확인하세요."
+                    });
+                    return;
+                }
 
                 /*
                  * WPF 결과창은 Agent의 콘텐츠 재전송 예약 여부를 기준으로
@@ -5549,7 +5561,8 @@ namespace MultiQuest_Management
                 string command,
                 Dictionary<string, object> payload,
                 string requestId,
-                CancellationToken cancellationToken)
+                CancellationToken cancellationToken,
+                ClassroomTarget? pinned)
         {
             if (device == null ||
                 string.IsNullOrWhiteSpace(
@@ -5569,10 +5582,7 @@ namespace MultiQuest_Management
                     null);
             }
 
-            int port =
-                device.AgentStatusPort > 0
-                    ? device.AgentStatusPort
-                    : 18080;
+            int port = pinned?.Port ?? (device.AgentStatusPort > 0 ? device.AgentStatusPort : 18080);
 
             AgentCommandReply lastReply = null;
             string lastPackageName = null;
@@ -5586,10 +5596,14 @@ namespace MultiQuest_Management
                 lastPackageName =
                     packageName;
 
+                if (pinned!=null && (!ReferenceEquals(device,pinned.Row) ||
+                    !await CurrentTargetAsync(pinned,cancellationToken).ConfigureAwait(false) || !pinned.MatchesRow()))
+                    return (TargetChangedReply(),null);
+
                 AgentCommandReply reply =
                     await AgentApi
                         .SendReliableAppCommandDetailedAsync(
-                            host: device.AgentHost,
+                            host: pinned?.Host ?? device.AgentHost,
                             port: port,
                             packageName: packageName,
                             command: command,
@@ -5602,7 +5616,7 @@ namespace MultiQuest_Management
                             cancellationToken:
                                 cancellationToken,
                             expectedDeviceId:
-                                device.AgentDeviceId)
+                                pinned?.Id ?? device.AgentDeviceId)
                         .ConfigureAwait(false);
 
                 lastReply =
@@ -5888,7 +5902,8 @@ namespace MultiQuest_Management
         private Task<AgentCommandReply>
             SendStopDeviceUnifiedDetailedAsync(
                 Device device,
-                CancellationToken cancellationToken)
+                CancellationToken cancellationToken,
+                ClassroomTarget? pinned = null)
         {
             if (device == null ||
                 string.IsNullOrWhiteSpace(
@@ -5921,14 +5936,13 @@ namespace MultiQuest_Management
                     });
             }
 
-            int port =
-                device.AgentStatusPort > 0
-                    ? device.AgentStatusPort
-                    : 18080;
+            if (pinned!=null && (!ReferenceEquals(device,pinned.Row) || !pinned.MatchesRow()))
+                return Task.FromResult(TargetChangedReply());
+            int port = pinned?.Port ?? (device.AgentStatusPort > 0 ? device.AgentStatusPort : 18080);
 
             Interlocked.Increment(ref device.AppCommandEpoch);
             return AgentApi.StopAllStoryWingFastDetailedAsync(
-                host: device.AgentHost,
+                host: pinned?.Host ?? device.AgentHost,
                 port: port,
                 goHome: false,
                 retryCount: 3,
@@ -5936,7 +5950,7 @@ namespace MultiQuest_Management
                 goHomeDelayMs: 0,
                 cancellationToken: cancellationToken,
                 expectedDeviceId:
-                    device.AgentDeviceId);
+                    pinned?.Id ?? device.AgentDeviceId);
         }
 
         /// <summary>
@@ -5964,6 +5978,8 @@ namespace MultiQuest_Management
             object sender,
             RoutedEventArgs e)
         {
+            var scope = ClassroomTargets();
+            if (scope == null || !ConfirmStop(scope)) return;
             IntegrationTestRuntime.TraceIsolation("source=AllDeviceStopAppBtn_Click action=stopAll");
             PlayClickSound();
             _fleetReport?.Close();
@@ -5989,13 +6005,7 @@ namespace MultiQuest_Management
                     new ConcurrentBag<string>();
                 var failed =
                     new ConcurrentBag<string>();
-                var agentDevices = Devices
-                    .Where(device =>
-                        device != null &&
-                        !device.HasIdentityConflict &&
-                        !string.IsNullOrWhiteSpace(
-                            device.AgentHost))
-                    .ToList();
+                var agentDevices = scope.Select(t=>t.Row).ToList();
 
                 if (agentDevices.Count == 0)
                 {
@@ -6014,12 +6024,24 @@ namespace MultiQuest_Management
                         {
                             try
                             {
+                                var target=scope.First(t=>ReferenceEquals(t.Row,device));
+                                if (!await CurrentTargetAsync(target,CancellationToken.None).ConfigureAwait(false))
+                                {
+                                    failed.Add(device.Name+" (연결 정보 변경)");
+                                    return;
+                                }
                                 AgentCommandReply reply =
                                     await SendStopDeviceUnifiedDetailedAsync(
                                         device,
-                                        CancellationToken.None)
+                                        CancellationToken.None,
+                                        pinned: target)
                                     .ConfigureAwait(false);
 
+                                if (!await CurrentTargetAsync(target,CancellationToken.None).ConfigureAwait(false))
+                                {
+                                    uncertain.Add(target.Name+" (종료 요청 후 기기 정보 변경)");
+                                    return;
+                                }
                                 if (reply?.IsAcceptedSuccess == true)
                                 {
                                     return;
@@ -6061,7 +6083,7 @@ namespace MultiQuest_Management
                         .OrderBy(x => x));
 
                 ShowMsg(
-                    "전체 종료 요청 결과\n" +
+                    "앱 종료 요청 결과\n" +
                     $"접수 {accepted}대 · 확인 필요 {uncertain.Count}대 · 실패 {failed.Count}대\n" +
                     "종료 여부는 기기에서 확인하세요." +
                     (details.Length == 0 ? "" : $"\n\n{details}"));
@@ -6085,6 +6107,9 @@ namespace MultiQuest_Management
         private void ShowSearchOverlay(string statusText = "디바이스 탐색 중...")
         {
             _isScanning = true;
+            SupportPane.Visibility=Visibility.Collapsed;
+            ProfileToggle.IsChecked=false;
+            ClassToolbar.IsEnabled=false;
             SearchStatusText.Text = statusText;
             SearchPercentText.Text = "0%";
 
@@ -6093,6 +6118,8 @@ namespace MultiQuest_Management
             PanelMindStep.Visibility = Visibility.Collapsed;
 
             SearchOverlay.Visibility = Visibility.Visible;
+            ClassroomStop.IsEnabled=false;
+            BtnXrGarden.IsEnabled = false;
             BtnMetaDevice.IsEnabled = false;
             BtnXrExperience.IsEnabled = false;
             BtnXrCoding.IsEnabled = false;
@@ -6120,6 +6147,9 @@ namespace MultiQuest_Management
             // PanelMetaDevice를 다시 표시 (검색 전 상태로 복원)
             PanelMetaDevice.Visibility = Visibility.Visible;
 
+            ClassToolbar.IsEnabled=true;
+            UpdateWall();
+            BtnXrGarden.IsEnabled = true;
             BtnMetaDevice.IsEnabled = true;
             BtnXrExperience.IsEnabled = true;
             BtnXrCoding.IsEnabled = true;
@@ -7667,7 +7697,7 @@ namespace MultiQuest_Management
 
         private void DeleteDeviceBtn_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is Button btn && btn.CommandParameter is Device device)
+            if (CardDevice(sender) is Device device)
             {
                 if (IntegrationTestRuntime.UsesProductTile)
                 {
@@ -7676,7 +7706,10 @@ namespace MultiQuest_Management
                 }
 
                 // 컨렉션에서 제거 (→ UnhookDevice 자동 호출)
-                Devices.Remove(device);
+                if (MessageBox.Show(this, $"{device.Name} 기기를 미러링 목록에서 제거할까요?",
+                    "목록에서 제거", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                int removeIndex=Devices.ToList().FindIndex(item=>ReferenceEquals(item,device));
+                if(removeIndex>=0)Devices.RemoveAt(removeIndex);
             }
         }
 
@@ -7721,6 +7754,8 @@ namespace MultiQuest_Management
 
         private void OnClose(object sender, EventArgs e)
         {
+            foreach(var device in _trackedDevices) device.PropertyChanged-=ClassroomChanged;
+            _classTargets.Clear();
             // 공유 LibVLC를 Dispose하기 전에 소유 중인 DeviceWindow를 먼저 닫습니다.
             // 그렇지 않으면 개인 창의 MediaPlayer가 공유 LibVLC를 사용하는 도중
             // MainWindow가 LibVLC를 먼저 Dispose하는 경쟁이 발생할 수 있습니다.
@@ -9147,6 +9182,7 @@ namespace MultiQuest_Management
             foreach (Device d in _trackedDevices.Where(old =>
                          !Devices.Any(current => ReferenceEquals(current, old))).ToArray())
             {
+                WatchClassroom(d,false);
                 _trackedDevices.Remove(d);
                 UnhookDevice(d);
                 lock (_missLock)
@@ -9156,6 +9192,7 @@ namespace MultiQuest_Management
             {
                 if (!_trackedDevices.Add(d))
                     continue;
+                WatchClassroom(d,true);
                 lock (_missLock)
                     _missCounts[GetDeviceOperationKey(d)] = 0;
             }
@@ -9909,7 +9946,7 @@ namespace MultiQuest_Management
         // =============== 타일 내부 수동 버튼 ===============
         private async void RefreshTile_Click(object sender, RoutedEventArgs e)
         {
-            if ((sender as Button)?.CommandParameter is not Device device)
+            if (CardDevice(sender) is not Device device)
                 return;
 
             await RequestManualReconnectAsync(device);
@@ -10864,18 +10901,27 @@ namespace MultiQuest_Management
         // 오버레이 버튼 클릭(항상 동작)
         private void OpenDeviceBtn_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is Button btn && btn.CommandParameter is Device device)
+            if (CardDevice(sender) is Device device)
                 OpenDeviceWindow(device);
         }
 
         //====================== 상단 영역 ======================
         // 패널 전환
-        private static readonly SolidColorBrush _sideActive = new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#F5A623"));
-        private static readonly SolidColorBrush _sideNormal = new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#555555"));
+        private static readonly SolidColorBrush _sideActive = new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#685AF7"));
+        private static readonly SolidColorBrush _sideNormal = new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#20243E"));
 
         private void SetSideButtonActive(Button active)
         {
-            // 모든 버튼 인라인 템플릿 → Background 직접 변경
+            if (!ReferenceEquals(active,BtnMetaDevice))
+            {
+                ClassToolbar.Visibility=Visibility.Visible;
+                CinemaButton.Content="영상 확대";
+                SupportPane.Visibility=Visibility.Collapsed;
+                ProfileToggle.IsChecked=false;
+            }
+            if (!ReferenceEquals(active,BtnXrGarden)) PanelXrGarden.Visibility=Visibility.Collapsed;
+            PanelXrBrain.Visibility=Visibility.Collapsed;
+            BtnXrGarden.Background=ReferenceEquals(active,BtnXrGarden)?_sideActive:_sideNormal;
             BtnMetaDevice.Background = ReferenceEquals(active, BtnMetaDevice) ? _sideActive : _sideNormal;
             BtnXrExperience.Background = ReferenceEquals(active, BtnXrExperience) ? _sideActive : _sideNormal;
             BtnXrCoding.Background = ReferenceEquals(active, BtnXrCoding) ? _sideActive : _sideNormal;
@@ -10982,13 +11028,9 @@ namespace MultiQuest_Management
         {
             if (scene < 0 || scene > PaintBattleScene) return;
 
-            var targetDevices = Devices
-                .Where(device =>
-                    device != null &&
-                    !device.HasIdentityConflict &&
-                    !string.IsNullOrWhiteSpace(device.AgentHost))
-                .Take(16)
-                .ToList();
+            var scope = ClassroomTargets();
+            if (scope == null) return;
+            var targetDevices = scope.ToList();
 
             if (targetDevices.Count == 0)
             {
@@ -11116,14 +11158,9 @@ namespace MultiQuest_Management
                 return;
             }
 
-            var targetDevices = Devices
-                .Where(device =>
-                    device != null &&
-                    !device.HasIdentityConflict &&
-                    !string.IsNullOrWhiteSpace(
-                        device.AgentHost))
-                .Take(16)
-                .ToList();
+            var scope = ClassroomTargets();
+            if (scope == null) return;
+            var targetDevices = scope.ToList();
 
             if (targetDevices.Count == 0)
             {
@@ -12262,6 +12299,7 @@ namespace MultiQuest_Management
                 if (!ReferenceEquals(_lastAgentStatus, value))
                 {
                     _lastAgentStatus = value;
+                    RefreshWallLabel();
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(ConnectionStatusText));
                     OnPropertyChanged(nameof(HasIdleHint));
@@ -12273,9 +12311,123 @@ namespace MultiQuest_Management
             }
         }
 
-        public int ManagementNumber { get; set; }
+        private int _managementNumber;
+        public int ManagementNumber
+        {
+            get=>_managementNumber;
+            set
+            {
+                if(_managementNumber==value)return;
+                _managementNumber=value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(DisplayNumber));
+                OnPropertyChanged(nameof(ClassroomAccessibleName));
+            }
+        }
 
         public int DisplayNumber => ManagementNumber;
+        public string ClassroomAccessibleName =>
+            "#" + DisplayNumber.ToString("D2") + " " +
+            (string.IsNullOrWhiteSpace(WallLabel) ? "이름 미설정" : WallLabel);
+        private bool _wallFocus;
+        public bool WallFocus
+        {
+            get=>_wallFocus;
+            internal set { if(_wallFocus!=value){ _wallFocus=value; OnPropertyChanged(); } }
+        }
+        private bool _classSelected;
+        public bool ClassSelected
+        {
+            get => _classSelected;
+            internal set { if(value!=_classSelected){ _classSelected=value; OnPropertyChanged(); } }
+        }
+        private string _wallLabel = string.Empty;
+        public string WallLabel => _wallLabel;
+
+        private void RefreshWallLabel()
+        {
+            var next = string.IsNullOrWhiteSpace(Name) || ObservedNameCleared ||
+                string.Equals(Name, Serial, StringComparison.OrdinalIgnoreCase) ||
+                (LastAgentStatus is { } status && AgentIdentity.IsGeneratedName(Name, status.DeviceId, status.Host, status.Model))
+                ? string.Empty : Name.Trim();
+            if(string.Equals(next,_wallLabel,StringComparison.Ordinal))return;
+            _wallLabel=next;
+            OnPropertyChanged(nameof(WallLabel));
+            OnPropertyChanged(nameof(ClassroomAccessibleName));
+        }
+
+        public sealed record WallHealth(bool Connected, bool Video, string Battery,
+            string Label, string Guide, bool Attention, bool BatteryAlert, bool CanRetry);
+
+        public WallHealth Wall { get; private set; } =
+            new(false, false, "—", "확인 중", "", false, false, false);
+
+        // A running encoder alone is not evidence of a picture on this PC.
+        internal void ReadClassroomState()
+        {
+            // A status sample can expire without another Name event.
+            RefreshWallLabel();
+            bool connected=ClassroomTarget.Connected(this);
+            bool video=Rtsp is { IsPlaying:true, IsFrozen:false } player &&
+                AgentRtspRecoveryPolicy.HasRecentVideo(player.HasVideoOutputEvidence,
+                    player.VideoEvidenceAgeMilliseconds);
+            var sample=CurrentScreenSample;
+            string battery=connected && sample!=null && AgentHealthObservationPolicy.IsBatterySampleUsable(sample)
+                && sample.Battery is >=0 and <=100 ? $"{sample.Battery}%{(sample.IsCharging?" ⚡":"")}" : "—";
+            string label, guide;
+            bool attention=true;
+            if(HasIdentityNotice)
+            {
+                label=HasIdentityConflict?"ID 충돌":"기기 ID 확인 중";
+                guide=HasIdentityConflict?"같은 ID로 등록된 기기가 있습니다. 등록 설정에서 기기를 확인하세요.":
+                    "기기 정보를 확인하고 있어요. 계속되면 헤드셋에서 MultiQuest Agent가 켜져 있는지 확인하세요.";
+            }
+            else if(DiagnosticIsRecovering)
+            {
+                label="다시 연결 중";
+                guide="자동으로 다시 연결하고 있어요. 잠시 기다려 주세요.";
+            }
+            else if(HasDiagnostic)
+            {
+                label=DiagnosticTitle;
+                guide=string.IsNullOrWhiteSpace(DiagnosticGuidance)?ScreenGuide:DiagnosticGuidance;
+            }
+            else if(!connected)
+            {
+                label=Status=="Checking"?"연결 확인 중":Status=="Unstable"?"응답 지연":"연결 끊김";
+                guide=Status=="Checking"?"연결 상태를 확인하는 동안 잠시 기다려 주세요.":
+                    "헤드셋을 깨우고 PC와 같은 Wi-Fi에 연결하세요. MultiQuest Agent를 열고 ‘기기 찾기’를 누르세요.";
+            }
+            else if(sample!=null && ConnectionDiagnosticPolicy.IsManualStop(sample))
+            {
+                label="화면 공유 중지";
+                guide="직접 중지한 상태입니다. 다시 보려면 기기에서 화면 공유를 켜세요.";
+            }
+            else if(HasIdleHint || ShowDarkWarning || ShowSourceWarning || !video)
+            {
+                label=HasIdleHint?"절전 확인":ShowDarkWarning?"화면 어두움":
+                    StreamState=="STARTING"?"영상 준비 중":Rtsp?.IsFrozen==true?"영상 멈춤":"영상 미확인";
+                guide=HasIdleHint?"헤드셋을 착용해 깨워 주세요. 화면이 켜지면 연결을 다시 확인합니다.":ScreenGuide;
+            }
+            else if(TryGetBatteryWarning(out string warning))
+            {
+                label="배터리 확인";
+                guide=warning;
+            }
+            else
+            {
+                attention=false;
+                label="영상 수신";
+                guide="이 PC에서 최근 영상 출력을 확인했습니다.";
+            }
+            bool canRetry=CanRequestReconnect && !HasIdentityNotice && !DiagnosticIsRecovering &&
+                HasDiagnostic && DiagnosticCode!="MQ-STREAM-003" &&
+                (sample==null || !ConnectionDiagnosticPolicy.IsManualStop(sample));
+            var next=new WallHealth(connected,video,battery,label,guide,attention,HasBatteryWarning,canRetry);
+            if(next==Wall)return;
+            Wall=next;
+            OnPropertyChanged(nameof(Wall));
+        }
 
         public bool HasDiagnostic =>
             _connectionDiagnostic.IsVisible;
@@ -12417,23 +12569,27 @@ namespace MultiQuest_Management
                 }
 
                 _agentDeviceId = value;
+                Interlocked.Increment(ref _classroomRevision);
                 ResetPowerPoll();
                 OnPropertyChanged();
             }
         }
 
         internal long AppCommandEpoch;
+        private long _classroomRevision;
+        internal long ClassroomRevision => Interlocked.Read(ref _classroomRevision);
+        internal void InvalidateClassroomRegistration() => Interlocked.Increment(ref _classroomRevision);
 
         public string Name
         {
             get => _name;
-            set { if (_name != value) { _name = value; OnPropertyChanged(); } }
+            set { if (_name != value) { _name = value; OnPropertyChanged(); RefreshWallLabel(); } }
         }
 
         public string Serial
         {
             get => _serial;
-            set { if (_serial != value) { _serial = value; OnPropertyChanged(); } }
+            set { if (_serial != value) { _serial = value; OnPropertyChanged(); RefreshWallLabel(); } }
         }
 
         public string Ip
@@ -12450,6 +12606,7 @@ namespace MultiQuest_Management
                 if (_status != value)
                 {
                     _status = value;
+                    Interlocked.Increment(ref _classroomRevision);
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(IsConnected));
                     OnPropertyChanged(nameof(IsAgentOnly));
@@ -12546,6 +12703,7 @@ namespace MultiQuest_Management
                 if (_agentHost != value)
                 {
                     _agentHost = value;
+                    Interlocked.Increment(ref _classroomRevision);
                     ResetPowerPoll();
                     OnPropertyChanged();
                 }
@@ -12560,6 +12718,7 @@ namespace MultiQuest_Management
                 if (_agentStatusPort != value)
                 {
                     _agentStatusPort = value;
+                    Interlocked.Increment(ref _classroomRevision);
                     ResetPowerPoll();
                     OnPropertyChanged();
                 }
@@ -12602,6 +12761,7 @@ namespace MultiQuest_Management
                 if (_identityConflictMessage != value)
                 {
                     _identityConflictMessage = value;
+                    Interlocked.Increment(ref _classroomRevision);
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(HasIdentityConflict));
                     OnPropertyChanged(nameof(HasIdentityNotice));
@@ -12624,6 +12784,7 @@ namespace MultiQuest_Management
                 if (_identityPendingMessage != value)
                 {
                     _identityPendingMessage = value;
+                    Interlocked.Increment(ref _classroomRevision);
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(IsIdentityPending));
                     OnPropertyChanged(nameof(HasIdentityNotice));
@@ -12843,6 +13004,7 @@ namespace MultiQuest_Management
 
         private void NotifyPowerEvidenceChanged()
         {
+            RefreshWallLabel();
             OnPropertyChanged(nameof(ScreenGuide));
             OnPropertyChanged(nameof(ShowSourceWarning));
             OnPropertyChanged(nameof(ShowDarkWarning));

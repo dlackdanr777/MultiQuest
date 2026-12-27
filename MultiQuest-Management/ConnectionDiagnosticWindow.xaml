@@ -21,7 +21,7 @@
                        FontSize="19"
                        FontWeight="SemiBold"/>
             <TextBlock x:Name="GuidanceText"
-                       Foreground="#D8E2F1"
+                       Foreground="#F2F4FF"
                        FontSize="13"
                        TextWrapping="Wrap"
                        Margin="0,8,0,14"/>
@@ -32,21 +32,21 @@
                 Background="#0E1420"
                 CornerRadius="6"
                 Padding="8">
-            <TextBox x:Name="DetailTextBox"
+            <TextBox x:Name="DetailTextBox" AutomationProperties.Name="연결 진단 상세 정보"
                      IsReadOnly="True"
                      TextWrapping="Wrap"
                      AcceptsReturn="True"
                      VerticalScrollBarVisibility="Auto"
                      BorderThickness="0"
                      Background="Transparent"
-                     Foreground="#D8E2F1"
+                     Foreground="#F2F4FF"
                      FontFamily="Consolas"
                      FontSize="12"/>
         </Border>
         <TextBlock Grid.Row="2"
                    Margin="0,8,0,0"
                    Foreground="#93A4BC"
-                   FontSize="11"
+                   FontSize="12" TextWrapping="Wrap"
                    Text="복사 내용의 DeviceId는 기본적으로 일부만 표시됩니다. 인증 정보나 토큰은 저장하지 않습니다."/>
         <StackPanel Grid.Row="3"
                     Orientation="Horizontal"

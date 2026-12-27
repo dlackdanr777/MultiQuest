@@ -7,8 +7,8 @@ xmlns:local="clr-namespace:MultiQuest_Management"
 xmlns:vlc="clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF"
 mc:Ignorable="d"
 d:DesignHeight="750" d:DesignWidth="1280"
-Title="MultiQuest Management" Height="750" Width="1280"
-Background="#1A1A1A"
+Title="MultiQuest Management" Height="750" Width="1280" MinWidth="820" MinHeight="500"
+Background="#0B0D1B"
 UseLayoutRounding="True"
 TextOptions.TextFormattingMode="Display"
 TextOptions.TextRenderingMode="ClearType"
@@ -25,14 +25,16 @@ ResizeMode="CanResize">
     </WindowChrome.WindowChrome>
 
     <Window.Resources>
+        <local:WallWidthVisibility x:Key="WallWidth"/>
+        <BooleanToVisibilityConverter x:Key="VisibleWhenTrue"/>
         <!-- Palette -->
-        <SolidColorBrush x:Key="Ok"       Color="#3CE48C"/>
+        <SolidColorBrush x:Key="Ok"       Color="#4CE4AF"/>
         <SolidColorBrush x:Key="Bad"      Color="#FF5963"/>
-        <SolidColorBrush x:Key="Text"     Color="#D8E2F1"/>
-        <SolidColorBrush x:Key="Stroke"   Color="#223047"/>
-        <SolidColorBrush x:Key="Card2"    Color="#0F1622"/>
-        <SolidColorBrush x:Key="SideBtnNormal" Color="#555555"/>
-        <SolidColorBrush x:Key="SideBtnActive" Color="#F5A623"/>
+        <SolidColorBrush x:Key="Text"     Color="#F2F4FF"/>
+        <SolidColorBrush x:Key="Stroke"   Color="#303652"/>
+        <SolidColorBrush x:Key="Card2"    Color="#171B30"/>
+        <SolidColorBrush x:Key="SideBtnNormal" Color="#20243E"/>
+        <SolidColorBrush x:Key="SideBtnActive" Color="#685AF7"/>
 
         <!-- 사이드바 메뉴 버튼 (이미지 전용) -->
         <Style x:Key="SideMenuBtn" TargetType="Button">
@@ -98,11 +100,12 @@ ResizeMode="CanResize">
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Margin"          Value="4"/>
             <Setter Property="SnapsToDevicePixels" Value="True"/>
-            <Setter Property="Effect">
-                <Setter.Value>
-                    <DropShadowEffect Color="#AAAAAA" Direction="270" ShadowDepth="2" BlurRadius="12" Opacity="0.25"/>
-                </Setter.Value>
-            </Setter>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding ClassSelected}" Value="True">
+                    <Setter Property="BorderBrush" Value="#AC9FFF"/>
+                    <Setter Property="Background" Value="#302957"/>
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
 
         <!-- 미러 표면 -->
@@ -116,11 +119,11 @@ ResizeMode="CanResize">
         <!-- 네온 미니 버튼 (타일 내) -->
         <Style x:Key="NeonMini" TargetType="Button">
             <Setter Property="Foreground"      Value="{StaticResource Text}"/>
-            <Setter Property="FontSize"        Value="11"/>
+            <Setter Property="FontSize"        Value="12"/>
             <Setter Property="FontWeight"      Value="SemiBold"/>
-            <Setter Property="Padding"         Value="8,3"/>
-            <Setter Property="MinWidth"        Value="54"/>
-            <Setter Property="Height"          Value="22"/>
+            <Setter Property="Padding"         Value="6,2"/>
+            <Setter Property="MinWidth"        Value="34"/>
+            <Setter Property="Height"          Value="28"/>
             <Setter Property="Cursor"          Value="Hand"/>
             <Setter Property="Background">
                 <Setter.Value>
@@ -256,6 +259,32 @@ ResizeMode="CanResize">
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <Style TargetType="Button" x:Key="Desk">
+            <Setter Property="Foreground" Value="#F2F4FF"/>
+            <Setter Property="Background" Value="#20243E"/>
+            <Setter Property="Padding" Value="12,7"/>
+            <Setter Property="Margin" Value="2"/>
+            <Setter Property="MinHeight" Value="32"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Shell" Background="{TemplateBinding Background}" CornerRadius="8"
+                                BorderBrush="Transparent" BorderThickness="1" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Shell" Property="BorderBrush" Value="#A79BFF"/></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Shell" Property="BorderBrush" Value="White"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Shell" Property="Opacity" Value="0.7"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Shell" Property="Opacity" Value="0.5"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <!-- ================== 전체 레이아웃 ================== -->
@@ -266,14 +295,15 @@ ResizeMode="CanResize">
         </Grid.RowDefinitions>
 
         <!-- ================== 커스텀 제목 표시줄 ================== -->
-        <Grid Grid.Row="0" Background="#1A1A1A">
-            <TextBlock Text="MultiQuest Management" 
-                       Foreground="White" 
-                       FontSize="14" 
-                       FontWeight="SemiBold"
-                       VerticalAlignment="Center" 
-                       Margin="15,0,0,0"/>
+        <Grid Grid.Row="0" Background="#0B0D1B">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="18,0">
+                <Path Fill="#9889FF" Data="M0,0 H8 V8 H0 Z M11,0 H19 V8 H11 Z M0,11 H8 V19 H0 Z M11,11 H19 V19 H11 Z"/>
+                <TextBlock Text="MultiQuest" Foreground="#F2F4FF" FontWeight="Bold" FontSize="17" Margin="9,0,14,0"/>
+                <TextBlock Text="교실 관리" Foreground="#A0A9C7" VerticalAlignment="Center"/>
+            </StackPanel>
 
+            <TextBlock Text="{Binding Text,ElementName=ScopeText}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                       Foreground="#BFB4FF" FontWeight="SemiBold"/>
             <!-- Window Control Buttons -->
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <!-- Minimize Button -->
@@ -282,7 +312,7 @@ ResizeMode="CanResize">
                         FontSize="16" FontWeight="Bold"
                         Foreground="White" Background="Transparent"
                         BorderThickness="0"
-                        Click="MinimizeWindow_Click"
+                        AutomationProperties.Name="최소화" ToolTip="최소화" Click="MinimizeWindow_Click"
                         WindowChrome.IsHitTestVisibleInChrome="True">
                     <Button.Style>
                         <Style TargetType="Button">
@@ -304,57 +334,13 @@ ResizeMode="CanResize">
                     </Button.Style>
                 </Button>
 
-                    <!-- XR Garden 버튼 -->
-                    <Button x:Name="BtnXrGarden"
-                            Height="80" Margin="8,4"
-                            Click="BtnXrGarden_Click">
-                        <Button.Effect>
-                            <DropShadowEffect Color="#AAAAAA" Direction="270" ShadowDepth="0" BlurRadius="14" Opacity="0.45"/>
-                        </Button.Effect>
-                        <Button.Template>
-                            <ControlTemplate TargetType="Button">
-                                <Border CornerRadius="12" ClipToBounds="True">
-                                    <Border x:Name="bg" CornerRadius="12">
-                                        <Border.RenderTransform><ScaleTransform x:Name="scale" ScaleX="1" ScaleY="1"/></Border.RenderTransform>
-                                        <Border.RenderTransformOrigin>0.5,0.5</Border.RenderTransformOrigin>
-                                        <Border.Background>
-                                            <SolidColorBrush Color="#2A3444"/>
-                                        </Border.Background>
-                                    </Border>
-                                </Border>
-                                <ControlTemplate.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bg" Property="Opacity" Value="0.85"/></Trigger>
-                                    <EventTrigger RoutedEvent="Button.PreviewMouseLeftButtonDown">
-                                        <BeginStoryboard><Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleX" To="0.92" Duration="0:0:0.08"/>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleY" To="0.92" Duration="0:0:0.08"/>
-                                        </Storyboard></BeginStoryboard>
-                                    </EventTrigger>
-                                    <EventTrigger RoutedEvent="Button.PreviewMouseLeftButtonUp">
-                                        <BeginStoryboard><Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.12"/>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.12"/>
-                                        </Storyboard></BeginStoryboard>
-                                    </EventTrigger>
-                                    <EventTrigger RoutedEvent="Button.MouseLeave">
-                                        <BeginStoryboard><Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.12"/>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.12"/>
-                                        </Storyboard></BeginStoryboard>
-                                    </EventTrigger>
-                                </ControlTemplate.Triggers>
-                            </ControlTemplate>
-                        </Button.Template>
-                        <TextBlock Text="딸기" Foreground="White" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Button>
-
                 <!-- Maximize/Restore Button -->
                 <Button x:Name="MaximizeRestoreButton" Content="□" 
                         Width="50" Height="40"
                         FontSize="16" FontWeight="Bold"
                         Foreground="White" Background="Transparent"
                         BorderThickness="0"
-                        Click="MaximizeRestoreWindow_Click"
+                        AutomationProperties.Name="최대화 또는 이전 크기" ToolTip="최대화 또는 이전 크기" Click="MaximizeRestoreWindow_Click"
                         WindowChrome.IsHitTestVisibleInChrome="True">
                     <Button.Style>
                         <Style TargetType="Button">
@@ -382,7 +368,7 @@ ResizeMode="CanResize">
                         FontSize="20" FontWeight="Bold"
                         Foreground="White" Background="Transparent"
                         BorderThickness="0"
-                        Click="CloseWindow_Click"
+                        AutomationProperties.Name="창 닫기" ToolTip="창 닫기" Click="CloseWindow_Click"
                         WindowChrome.IsHitTestVisibleInChrome="True">
                     <Button.Style>
                         <Style TargetType="Button">
@@ -406,34 +392,102 @@ ResizeMode="CanResize">
             </StackPanel>
         </Grid>
 
-    <!-- ================== 본문: 사이드바 + 콘텐츠 ================== -->
-    <Grid Grid.Row="1">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="160"/>
-            <ColumnDefinition Width="*"/>
-        </Grid.ColumnDefinitions>
 
-        <!-- ====== 왼쪽 사이드바 ====== -->
-        <Border Grid.Column="0" Background="#1A1A1A" Margin="0,8,0,8">
-            <Border.Effect>
-                <DropShadowEffect Color="#AAAAAA" Direction="0" ShadowDepth="0" BlurRadius="18" Opacity="0.4"/>
-            </Border.Effect>
-            <DockPanel Margin="0,0,0,10">
-                <!-- 상단 설정 메뉴 -->
+    <Grid Grid.Row="1" Margin="10,0,10,8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <DockPanel Margin="4,0,4,3">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button Style="{StaticResource Desk}" x:Name="CinemaButton" Content="영상 확대" Click="ToggleCinema" Visibility="{Binding Visibility, ElementName=PanelMetaDevice}"/>
+                <Button Style="{StaticResource Desk}" Content="배터리 · 성능" Click="OpenBatteryLedger_Click"/>
+                <Button Style="{StaticResource Desk}" Content="등록 설정" Click="OpenSettings_Click" ToolTip="등록 내보내기 · 가져오기 · 백업 복원"/>
+            </StackPanel>
+            <WrapPanel>
+                <Button Style="{StaticResource Desk}" x:Name="BtnMetaDevice" Content="미러링" Background="#685AF7" ToolTip="미러링 화면으로 돌아가기 · 명령 대상 유지" Click="BtnMetaDevice_Click"/>
+                <Button Style="{StaticResource Desk}" x:Name="BtnXrExperience" Content="XR 체험" Click="BtnXrExperience_Click"/>
+                <Button Style="{StaticResource Desk}" x:Name="BtnXrCoding" Content="코딩" Click="BtnXrCoding_Click"/>
+                <Button Style="{StaticResource Desk}" x:Name="BtnXrEnglish" Content="영어" Click="BtnXrEnglish_Click"/>
+                <Button Style="{StaticResource Desk}" x:Name="BtnXrGarden" Content="스마트팜" Click="BtnXrGarden_Click"/>
+                <Button Style="{StaticResource Desk}" x:Name="BtnMindStep" Content="액티비티" Click="BtnMindStep_Click" Visibility="Collapsed"/>
+
+            </WrapPanel>
+        </DockPanel>
+        <Border x:Name="ClassToolbar" Grid.Row="1" CornerRadius="10" Background="#171B30" Margin="4,1,4,5" Padding="8,4">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Style="{StaticResource Desk}" x:Name="ClearFocus" Click="ClearSpotlight" Content="확대 해제" ToolTip="모든 화면을 같은 크기로 봅니다. 앱 대상은 유지됩니다." Visibility="Collapsed"/>
+                    <Button Style="{StaticResource Desk}" x:Name="SupportButton" IsEnabled="{Binding IsEnabled,ElementName=BtnMetaDevice}" Click="ToggleSupport" Content="기기 도움" ToolTip="기기별 문제와 해결 방법 확인" Foreground="#FFCA66"/>
+                    <ToggleButton x:Name="ProfileToggle" Checked="OpenReceiveOptions" Background="#DED9FF" Foreground="#22213C" BorderThickness="0" Padding="10,5" Margin="3" ToolTip="PC 수신 프로파일">
+                        <StackPanel Orientation="Horizontal"><TextBlock Text="수신  "/><TextBlock Text="{Binding Text, ElementName=TxtProfileName}"/><TextBlock Text="  ▾"/></StackPanel>
+                    </ToggleButton>
+                    <Button Style="{StaticResource Desk}" x:Name="BtnSearchDevice" Click="AgentSearchButton_Click" Content="기기 찾기" Background="#5144C9"/>
+                    <Button Style="{StaticResource Desk}" x:Name="ClassroomStop" Click="AllDeviceStopAppBtn_Click" Content="앱 종료" ToolTip="대상 기기의 수업 앱만 종료합니다. 기기 전원은 유지됩니다." Background="#502639" Foreground="#FFB6C2"/>
+                </StackPanel>
+                <WrapPanel VerticalAlignment="Center">
+                    <TextBlock x:Name="WallSummary" Foreground="#D6DCF2" FontSize="12" Margin="5,9,12,6" ToolTip="연결은 기기 응답, 영상은 이 PC의 최근 영상 출력을 기준으로 셉니다."/>
+                    <Border CornerRadius="9" Background="#342D60" Padding="9,5" Margin="2,4">
+                        <TextBlock x:Name="ScopeText" FontWeight="Bold" Foreground="#E2DBFF" TextWrapping="Wrap"
+                                   AutomationProperties.LiveSetting="Polite"/>
+                    </Border>
+                    <Button Style="{StaticResource Desk}" x:Name="RetryScope" Content="다시 선택" Click="ResetTargets" Padding="7,4" Visibility="Collapsed"/>
+                    <Button Style="{StaticResource Desk}" x:Name="ResetScope" Content="전체로 변경" Click="ChooseAllDevices" Padding="7,4" Visibility="Collapsed"
+                            ToolTip="수업 앱의 실행·종료 대상을 전체 기기로 변경합니다."/>
+                </WrapPanel>
+            </DockPanel>
+        </Border>
+        <DockPanel Grid.Row="2">
+            <Border x:Name="SupportPane" DockPanel.Dock="Right" Width="230" Margin="5,4,4,4" Padding="11"
+                    CornerRadius="12" Background="#171B30" Visibility="Collapsed">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource Desk}" Content="닫기" Click="ToggleSupport"/>
+                        <TextBlock Text="확인이 필요한 기기" Foreground="#FFCA66" FontWeight="Bold" FontSize="15" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <TextBlock x:Name="NoIssues" DockPanel.Dock="Top" Text="현재 안내가 필요한 기기가 없습니다. 기기가 보이지 않으면 PC와 헤드셋의 Wi-Fi를 확인한 뒤 ‘기기 찾기’를 누르세요." Foreground="#B5C2DE" TextWrapping="Wrap"/>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl x:Name="IssueList">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="#222642" CornerRadius="9" Margin="0,0,0,7" Padding="10">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Name}" Foreground="White" FontSize="14" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding Wall.Label}" Foreground="#FFCA66" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,5,0,2"/>
+                                            <TextBlock Text="{Binding Wall.Guide}" Foreground="#F2F4FF" TextWrapping="Wrap" Margin="0,3,0,6" LineHeight="19"/>
+                                            <TextBlock Text="{Binding Wall.Battery, StringFormat='배터리 {0}'}" Foreground="#C8C3F8" Margin="0,0,0,7"/>
+                                            <Button Style="{StaticResource Desk}" Content="다시 연결" Click="RefreshTile_Click" CommandParameter="{Binding}"
+                                                    Visibility="{Binding Wall.CanRetry, Converter={StaticResource VisibleWhenTrue}}"/>
+                                            <Button Style="{StaticResource Desk}" Content="기기 열기" Click="OpenDeviceBtn_Click" CommandParameter="{Binding}"/>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+            <Border DockPanel.Dock="Right" Width="197" Margin="6,4,2,4" Background="#171B30" CornerRadius="10" Padding="9">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Visibility" Value="Collapsed"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsChecked,ElementName=ProfileToggle}" Value="True">
+                                <Setter Property="Visibility" Value="Visible"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
                 <Menu DockPanel.Dock="Top" Background="Transparent" Margin="8,8,8,0" Visibility="Collapsed">
                     <MenuItem Header="&#x2699; 설정" Foreground="White" FontWeight="Bold" FontSize="13">
                         <MenuItem Header="방 설정 전체 초기화" Click="ResetGuardianBtn_Click" Foreground="Black"/>
                     </MenuItem>
                 </Menu>
 
-                <!-- 하단 Search Device + Program Stop -->
-                <StackPanel DockPanel.Dock="Bottom" Margin="8,0,8,10">
-
-                    <Button Click="OpenBatteryLedger_Click" Margin="0,0,0,7" Height="32"
-                            Background="#193848" Foreground="#9DEBDA" FontSize="12"
-                            BorderBrush="#357780" Content="배터리 · 성능" ToolTip="앱별 배터리 기록 및 성능 측정"/>
-                    <!-- ── 프로파일 패널 ── -->
-                    <Border Background="#1E2530" CornerRadius="10" Margin="0,0,0,8" Padding="8,6">
+                    <Border Background="#171B30" CornerRadius="10" Margin="0,0,0,8" Padding="8,6">
                         <StackPanel>
                             <!-- 레이블 + 현재 프로파일 -->
                             <Grid Margin="0,0,0,4">
@@ -442,9 +496,9 @@ ResizeMode="CanResize">
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="수신 프로파일"
-                                           Foreground="#9DB0C9" FontSize="10" VerticalAlignment="Center"/>
+                                           Foreground="#9DB0C9" FontSize="12" VerticalAlignment="Center"/>
                                 <TextBlock x:Name="TxtAutoMode" Grid.Column="1"
-                                           Text="AUTO" Foreground="#3CE48C" FontSize="9" FontWeight="Bold"
+                                           Text="AUTO" Foreground="#4CE4AF" FontSize="12" FontWeight="Bold"
                                            VerticalAlignment="Center"/>
                             </Grid>
                             <!-- 현재 프로파일 이름 -->
@@ -453,7 +507,7 @@ ResizeMode="CanResize">
                                        HorizontalAlignment="Center" Margin="0,0,0,6"/>
                             <!-- 진단 수치 -->
                             <TextBlock x:Name="TxtProfileHint" Text=""
-                                       Foreground="#9DB0C9" FontSize="9" TextWrapping="Wrap"
+                                       Foreground="#9DB0C9" FontSize="12" TextWrapping="Wrap"
                                        HorizontalAlignment="Center" Margin="0,0,0,6"/>
                             <!-- 3개 버튼 -->
                             <Grid>
@@ -463,7 +517,7 @@ ResizeMode="CanResize">
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <Button x:Name="BtnProfileStability" Grid.Column="0"
-                                        Content="안정" FontSize="10" Height="24" Margin="1,0"
+                                        Content="안정" FontSize="12" Height="30" Margin="1,0"
                                         Click="ProfileStability_Click">
                                     <Button.Style>
                                         <Style TargetType="Button">
@@ -492,7 +546,7 @@ ResizeMode="CanResize">
                                     </Button.Style>
                                 </Button>
                                 <Button x:Name="BtnProfileBalanced" Grid.Column="1"
-                                        Content="균형" FontSize="10" Height="24" Margin="1,0"
+                                        Content="균형" FontSize="12" Height="30" Margin="1,0"
                                         Click="ProfileBalanced_Click">
                                     <Button.Style>
                                         <Style TargetType="Button">
@@ -521,7 +575,7 @@ ResizeMode="CanResize">
                                     </Button.Style>
                                 </Button>
                                 <Button x:Name="BtnProfileQuality" Grid.Column="2"
-                                        Content="화질" FontSize="10" Height="24" Margin="1,0"
+                                        Content="화질" FontSize="12" Height="30" Margin="1,0"
                                         Click="ProfileQuality_Click">
                                     <Button.Style>
                                         <Style TargetType="Button">
@@ -552,13 +606,13 @@ ResizeMode="CanResize">
                             </Grid>
                             <!-- AUTO 복귀 버튼 -->
                             <Button x:Name="BtnProfileAuto" Content="자동 감지 켜기"
-                                    FontSize="9" Height="20" Margin="0,4,0,0"
+                                    FontSize="12" Height="30" Margin="0,4,0,0"
                                     Visibility="Collapsed"
                                     Click="ProfileAuto_Click">
                                 <Button.Style>
                                     <Style TargetType="Button">
                                         <Setter Property="Background" Value="#253040"/>
-                                        <Setter Property="Foreground" Value="#3CE48C"/>
+                                        <Setter Property="Foreground" Value="#4CE4AF"/>
                                         <Setter Property="BorderThickness" Value="0"/>
                                         <Setter Property="Cursor" Value="Hand"/>
                                         <Setter Property="Template">
@@ -581,309 +635,15 @@ ResizeMode="CanResize">
                             </Button>
                         </StackPanel>
                     </Border>
-                    <!-- Search Device -->
-                    <Button x:Name="BtnSearchDevice"
-                            Height="80" Margin="0,4"
-                            Click="AgentSearchButton_Click">
-                        <Button.Effect>
-                            <DropShadowEffect Color="#AAAAAA" Direction="270" ShadowDepth="0" BlurRadius="14" Opacity="0.5"/>
-                        </Button.Effect>
-                        <Button.Style>
-                            <Style BasedOn="{StaticResource SideMenuBtn}" TargetType="Button">
-                                <Setter Property="Background" Value="#1E4A8A"/>
-                            </Style>
-                        </Button.Style>
-                        <Button.Template>
-                            <ControlTemplate TargetType="Button">
-                                <Border CornerRadius="12" ClipToBounds="True">
-                                    <Border x:Name="bg" CornerRadius="12">
-                                        <Border.RenderTransform><ScaleTransform x:Name="scale" ScaleX="1" ScaleY="1"/></Border.RenderTransform>
-                                        <Border.RenderTransformOrigin>0.5,0.5</Border.RenderTransformOrigin>
-                                        <Border.Background>
-                                            <ImageBrush ImageSource="Images/SearchIcon.png" Stretch="UniformToFill"
-                                                        RenderOptions.BitmapScalingMode="HighQuality"/>
-                                        </Border.Background>
-                                    </Border>
-                                </Border>
-                                <ControlTemplate.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bg" Property="Opacity" Value="0.85"/></Trigger>
-                                    <EventTrigger RoutedEvent="Button.PreviewMouseLeftButtonDown">
-                                        <BeginStoryboard><Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleX" To="0.92" Duration="0:0:0.08"/>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleY" To="0.92" Duration="0:0:0.08"/>
-                                        </Storyboard></BeginStoryboard>
-                                    </EventTrigger>
-                                    <EventTrigger RoutedEvent="Button.PreviewMouseLeftButtonUp">
-                                        <BeginStoryboard><Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.12"/>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.12"/>
-                                        </Storyboard></BeginStoryboard>
-                                    </EventTrigger>
-                                    <EventTrigger RoutedEvent="Button.MouseLeave">
-                                        <BeginStoryboard><Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.12"/>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.12"/>
-                                        </Storyboard></BeginStoryboard>
-                                    </EventTrigger>
-                                </ControlTemplate.Triggers>
-                            </ControlTemplate>
-                        </Button.Template>
-                    </Button>
 
-                    <!-- Program Stop -->
-                    <Button Height="80" Margin="0,4"
-                            Click="AllDeviceStopAppBtn_Click">
-                        <Button.Effect>
-                            <DropShadowEffect Color="#AAAAAA" Direction="270" ShadowDepth="0" BlurRadius="14" Opacity="0.4"/>
-                        </Button.Effect>
-                        <Button.Template>
-                            <ControlTemplate TargetType="Button">
-                                <Border CornerRadius="12" ClipToBounds="True">
-                                    <Border x:Name="bg" CornerRadius="12">
-                                        <Border.RenderTransform><ScaleTransform x:Name="scale" ScaleX="1" ScaleY="1"/></Border.RenderTransform>
-                                        <Border.RenderTransformOrigin>0.5,0.5</Border.RenderTransformOrigin>
-                                        <Border.Background>
-                                            <ImageBrush ImageSource="Images/StopIcon.png" Stretch="UniformToFill"
-                                                        RenderOptions.BitmapScalingMode="HighQuality"/>
-                                        </Border.Background>
-                                    </Border>
-                                </Border>
-                                <ControlTemplate.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bg" Property="Opacity" Value="0.85"/></Trigger>
-                                    <EventTrigger RoutedEvent="Button.PreviewMouseLeftButtonDown">
-                                        <BeginStoryboard><Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleX" To="0.92" Duration="0:0:0.08"/>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleY" To="0.92" Duration="0:0:0.08"/>
-                                        </Storyboard></BeginStoryboard>
-                                    </EventTrigger>
-                                    <EventTrigger RoutedEvent="Button.PreviewMouseLeftButtonUp">
-                                        <BeginStoryboard><Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.12"/>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.12"/>
-                                        </Storyboard></BeginStoryboard>
-                                    </EventTrigger>
-                                    <EventTrigger RoutedEvent="Button.MouseLeave">
-                                        <BeginStoryboard><Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.12"/>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.12"/>
-                                        </Storyboard></BeginStoryboard>
-                                    </EventTrigger>
-                                </ControlTemplate.Triggers>
-                            </ControlTemplate>
-                        </Button.Template>
-                    </Button>
-                </StackPanel>
-
-                <!-- 사이드 버튼들 (이미지만) -->
-                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                <StackPanel VerticalAlignment="Top" Margin="8,12,8,0">
-                    <!-- Meta Device 버튼 -->
-                    <Button x:Name="BtnMetaDevice"
-                            Height="80" Margin="8,4"
-                            Click="BtnMetaDevice_Click">
-                        <Button.Effect>
-                            <DropShadowEffect Color="#AAAAAA" Direction="270" ShadowDepth="0" BlurRadius="16" Opacity="0.55"/>
-                        </Button.Effect>
-                        <Button.Template>
-                            <ControlTemplate TargetType="Button">
-                                <Border CornerRadius="12" ClipToBounds="True">
-                                    <Border x:Name="bg" CornerRadius="12">
-                                        <Border.RenderTransform><ScaleTransform x:Name="scale" ScaleX="1" ScaleY="1"/></Border.RenderTransform>
-                                        <Border.RenderTransformOrigin>0.5,0.5</Border.RenderTransformOrigin>
-                                        <Border.Background>
-                                            <ImageBrush ImageSource="pack://application:,,,/Images/MultiScreen.png" Stretch="UniformToFill"
-                                                        RenderOptions.BitmapScalingMode="HighQuality"/>
-                                        </Border.Background>
-                                    </Border>
-                                </Border>
-                                <ControlTemplate.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bg" Property="Opacity" Value="0.85"/></Trigger>
-                                    <EventTrigger RoutedEvent="Button.PreviewMouseLeftButtonDown">
-                                        <BeginStoryboard><Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleX" To="0.92" Duration="0:0:0.08"/>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleY" To="0.92" Duration="0:0:0.08"/>
-                                        </Storyboard></BeginStoryboard>
-                                    </EventTrigger>
-                                    <EventTrigger RoutedEvent="Button.PreviewMouseLeftButtonUp">
-                                        <BeginStoryboard><Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.12"/>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.12"/>
-                                        </Storyboard></BeginStoryboard>
-                                    </EventTrigger>
-                                    <EventTrigger RoutedEvent="Button.MouseLeave">
-                                        <BeginStoryboard><Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.12"/>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.12"/>
-                                        </Storyboard></BeginStoryboard>
-                                    </EventTrigger>
-                                </ControlTemplate.Triggers>
-                            </ControlTemplate>
-                        </Button.Template>
-                    </Button>
-
-                    <!-- XR체험 버튼 -->
-                    <Button x:Name="BtnXrExperience"
-                            Height="80" Margin="8,4"
-                            Click="BtnXrExperience_Click">
-                        <Button.Effect>
-                            <DropShadowEffect Color="#AAAAAA" Direction="270" ShadowDepth="0" BlurRadius="14" Opacity="0.45"/>
-                        </Button.Effect>
-                        <Button.Template>
-                            <ControlTemplate TargetType="Button">
-                                <Border CornerRadius="12" ClipToBounds="True">
-                                    <Border x:Name="bg" CornerRadius="12">
-                                        <Border.RenderTransform><ScaleTransform x:Name="scale" ScaleX="1" ScaleY="1"/></Border.RenderTransform>
-                                        <Border.RenderTransformOrigin>0.5,0.5</Border.RenderTransformOrigin>
-                                        <Border.Background>
-                                            <ImageBrush ImageSource="pack://application:,,,/Images/체험.png" Stretch="UniformToFill"
-                                                        RenderOptions.BitmapScalingMode="HighQuality"/>
-                                        </Border.Background>
-                                    </Border>
-                                </Border>
-                                <ControlTemplate.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bg" Property="Opacity" Value="0.85"/></Trigger>
-                                    <EventTrigger RoutedEvent="Button.PreviewMouseLeftButtonDown">
-                                        <BeginStoryboard><Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleX" To="0.92" Duration="0:0:0.08"/>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleY" To="0.92" Duration="0:0:0.08"/>
-                                        </Storyboard></BeginStoryboard>
-                                    </EventTrigger>
-                                    <EventTrigger RoutedEvent="Button.PreviewMouseLeftButtonUp">
-                                        <BeginStoryboard><Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.12"/>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.12"/>
-                                        </Storyboard></BeginStoryboard>
-                                    </EventTrigger>
-                                    <EventTrigger RoutedEvent="Button.MouseLeave">
-                                        <BeginStoryboard><Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.12"/>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.12"/>
-                                        </Storyboard></BeginStoryboard>
-                                    </EventTrigger>
-                                </ControlTemplate.Triggers>
-                            </ControlTemplate>
-                        </Button.Template>
-                    </Button>
-
-                    <!-- XR Coding 버튼 -->
-                    <Button x:Name="BtnXrCoding"
-                            Height="80" Margin="8,4"
-                            Click="BtnXrCoding_Click">
-                        <Button.Effect>
-                            <DropShadowEffect Color="#AAAAAA" Direction="270" ShadowDepth="0" BlurRadius="14" Opacity="0.45"/>
-                        </Button.Effect>
-                        <Button.Template>
-                            <ControlTemplate TargetType="Button">
-                                <Border CornerRadius="12" ClipToBounds="True">
-                                    <Border x:Name="bg" CornerRadius="12">
-                                        <Border.RenderTransform><ScaleTransform x:Name="scale" ScaleX="1" ScaleY="1"/></Border.RenderTransform>
-                                        <Border.RenderTransformOrigin>0.5,0.5</Border.RenderTransformOrigin>
-                                        <Border.Background>
-                                            <ImageBrush ImageSource="pack://application:,,,/Images/코딩.png" Stretch="UniformToFill"
-                                                        RenderOptions.BitmapScalingMode="HighQuality"/>
-                                        </Border.Background>
-                                    </Border>
-                                </Border>
-                                <ControlTemplate.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bg" Property="Opacity" Value="0.85"/></Trigger>
-                                    <EventTrigger RoutedEvent="Button.PreviewMouseLeftButtonDown">
-                                        <BeginStoryboard><Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleX" To="0.92" Duration="0:0:0.08"/>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleY" To="0.92" Duration="0:0:0.08"/>
-                                        </Storyboard></BeginStoryboard>
-                                    </EventTrigger>
-                                    <EventTrigger RoutedEvent="Button.PreviewMouseLeftButtonUp">
-                                        <BeginStoryboard><Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.12"/>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.12"/>
-                                        </Storyboard></BeginStoryboard>
-                                    </EventTrigger>
-                                    <EventTrigger RoutedEvent="Button.MouseLeave">
-                                        <BeginStoryboard><Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.12"/>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.12"/>
-                                        </Storyboard></BeginStoryboard>
-                                    </EventTrigger>
-                                </ControlTemplate.Triggers>
-                            </ControlTemplate>
-                        </Button.Template>
-                    </Button>
-
-                    <!-- XR English 버튼 -->
-                    <Button x:Name="BtnXrEnglish"
-                            Height="80" Margin="8,4"
-                            Click="BtnXrEnglish_Click">
-                        <Button.Effect>
-                            <DropShadowEffect Color="#AAAAAA" Direction="270" ShadowDepth="0" BlurRadius="14" Opacity="0.45"/>
-                        </Button.Effect>
-                        <Button.Template>
-                            <ControlTemplate TargetType="Button">
-                                <Border CornerRadius="12" ClipToBounds="True">
-                                    <Border x:Name="bg" CornerRadius="12">
-                                        <Border.RenderTransform><ScaleTransform x:Name="scale" ScaleX="1" ScaleY="1"/></Border.RenderTransform>
-                                        <Border.RenderTransformOrigin>0.5,0.5</Border.RenderTransformOrigin>
-                                        <Border.Background>
-                                            <ImageBrush ImageSource="pack://application:,,,/Images/alphatong.png" Stretch="UniformToFill"
-                                                        RenderOptions.BitmapScalingMode="HighQuality"/>
-                                        </Border.Background>
-                                    </Border>
-                                </Border>
-                                <ControlTemplate.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bg" Property="Opacity" Value="0.85"/></Trigger>
-                                    <EventTrigger RoutedEvent="Button.PreviewMouseLeftButtonDown">
-                                        <BeginStoryboard><Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleX" To="0.92" Duration="0:0:0.08"/>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleY" To="0.92" Duration="0:0:0.08"/>
-                                        </Storyboard></BeginStoryboard>
-                                    </EventTrigger>
-                                    <EventTrigger RoutedEvent="Button.PreviewMouseLeftButtonUp">
-                                        <BeginStoryboard><Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.12"/>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.12"/>
-                                        </Storyboard></BeginStoryboard>
-                                    </EventTrigger>
-                                    <EventTrigger RoutedEvent="Button.MouseLeave">
-                                        <BeginStoryboard><Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.12"/>
-                                            <DoubleAnimation Storyboard.TargetName="scale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.12"/>
-                                        </Storyboard></BeginStoryboard>
-                                    </EventTrigger>
-                                </ControlTemplate.Triggers>
-                            </ControlTemplate>
-                        </Button.Template>
-                    </Button>
-                    <Button x:Name="BtnMindStep"
-                            Style="{StaticResource SideMenuBtn}"
-                            Visibility="Collapsed"
-                            ToolTip="액티비티"
-                            AutomationProperties.Name="액티비티"
-                            Height="80" Margin="8,4"
-                            Click="BtnMindStep_Click">
-                        <Border CornerRadius="12"
-                                Width="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Button}}"
-                                Height="80">
-                            <Border.Background>
-                                <ImageBrush ImageSource="pack://application:,,,/Images/ActivityIcon.png"
-                                            Stretch="UniformToFill"
-                                            RenderOptions.BitmapScalingMode="HighQuality"/>
-                            </Border.Background>
-                        </Border>
-                    </Button>
-                </StackPanel>
+                        <TextBlock Foreground="#BAC1DD" TextWrapping="Wrap" Text="PC에서 영상을 받는 방식만 바뀝니다. 헤드셋의 송출 해상도와 프레임 수는 유지됩니다."/>
+                    </StackPanel>
                 </ScrollViewer>
-            </DockPanel>
-        </Border>
-
-                <!-- ====== 오른쪽 콘텐츠 영역 ====== -->
-        <Border Grid.Column="1" Background="#E8650A" CornerRadius="16" Margin="0,8,8,8">
-            <Border.Effect>
-                <DropShadowEffect Color="#AAAAAA" Direction="270" ShadowDepth="0" BlurRadius="24" Opacity="0.35"/>
-            </Border.Effect>
+            </Border>
             <Grid>
-
                 <!-- ── 패널 1: XR체험프로그램 (앱 아이콘 2×5) ── -->
                 <Border x:Name="PanelMindStep" Visibility="Collapsed"
-                        Background="#111827" CornerRadius="20" Margin="16" Padding="16">
+                        Background="#0B0D1B" CornerRadius="20" Margin="16" Padding="16">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
@@ -967,66 +727,66 @@ ResizeMode="CanResize">
                 </Border>
 
                 <Border x:Name="PanelXrExperience" Visibility="Collapsed"
-                        Background="#E8650A" CornerRadius="0" Margin="12">
-                    <Border Background="#111827" CornerRadius="20" Margin="4" Padding="16">
+                        Background="#191B33" CornerRadius="0" Margin="12">
+                    <Border Background="#0B0D1B" CornerRadius="20" Margin="4" Padding="16">
                         <UniformGrid Rows="2" Columns="5">
                             <!-- Tag=0: 영어마을 -->
                             <Viewbox Stretch="Uniform" Margin="6">
-                                <Button Style="{StaticResource AppIconBtn}" Click="AllDeviceStartAppBtn_Click" Tag="0" Width="160" Height="160">
+                                <Button AutomationProperties.Name="영어마을 실행" ToolTip="영어마을 실행" Style="{StaticResource AppIconBtn}" Click="AllDeviceStartAppBtn_Click" Tag="0" Width="160" Height="160">
                                     <Button.Background><ImageBrush ImageSource="Images/EnglishTown.png" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background>
                                 </Button>
                             </Viewbox>
                             <!-- Tag=1: 해양탐험 -->
                             <Viewbox Stretch="Uniform" Margin="6">
-                                <Button Style="{StaticResource AppIconBtn}" Click="AllDeviceStartAppBtn_Click" Tag="1" Width="160" Height="160">
+                                <Button AutomationProperties.Name="해양탐험 실행" ToolTip="해양탐험 실행" Style="{StaticResource AppIconBtn}" Click="AllDeviceStartAppBtn_Click" Tag="1" Width="160" Height="160">
                                     <Button.Background><ImageBrush ImageSource="Images/OceanAdventure.png" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background>
                                 </Button>
                             </Viewbox>
                             <!-- Tag=2: 한국사 -->
                             <Viewbox Stretch="Uniform" Margin="6">
-                                <Button Style="{StaticResource AppIconBtn}" Click="AllDeviceStartAppBtn_Click" Tag="2" Width="160" Height="160">
+                                <Button AutomationProperties.Name="한국사 실행" ToolTip="한국사 실행" Style="{StaticResource AppIconBtn}" Click="AllDeviceStartAppBtn_Click" Tag="2" Width="160" Height="160">
                                     <Button.Background><ImageBrush ImageSource="Images/KoreaHistory.png" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background>
                                 </Button>
                             </Viewbox>
                             <!-- Tag=3: 태양계 -->
                             <Viewbox Stretch="Uniform" Margin="6">
-                                <Button Style="{StaticResource AppIconBtn}" Click="AllDeviceStartAppBtn_Click" Tag="3" Width="160" Height="160">
+                                <Button AutomationProperties.Name="태양계 실행" ToolTip="태양계 실행" Style="{StaticResource AppIconBtn}" Click="AllDeviceStartAppBtn_Click" Tag="3" Width="160" Height="160">
                                     <Button.Background><ImageBrush ImageSource="Images/SolarSystem.png" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background>
                                 </Button>
                             </Viewbox>
                             <!-- Tag=4: 소방안전 -->
                             <Viewbox Stretch="Uniform" Margin="6">
-                                <Button Style="{StaticResource AppIconBtn}" Click="AllDeviceStartAppBtn_Click" Tag="4" Width="160" Height="160">
+                                <Button AutomationProperties.Name="소방안전 실행" ToolTip="소방안전 실행" Style="{StaticResource AppIconBtn}" Click="AllDeviceStartAppBtn_Click" Tag="4" Width="160" Height="160">
                                     <Button.Background><ImageBrush ImageSource="Images/FireSafety.png" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background>
                                 </Button>
                             </Viewbox>
                             <!-- Tag=5: 쥬라기공원 -->
                             <Viewbox Stretch="Uniform" Margin="6">
-                                <Button Style="{StaticResource AppIconBtn}" Click="AllDeviceStartAppBtn_Click" Tag="5" Width="160" Height="160">
+                                <Button AutomationProperties.Name="쥬라기공원 실행" ToolTip="쥬라기공원 실행" Style="{StaticResource AppIconBtn}" Click="AllDeviceStartAppBtn_Click" Tag="5" Width="160" Height="160">
                                     <Button.Background><ImageBrush ImageSource="Images/Jurassic.png" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background>
                                 </Button>
                             </Viewbox>
                             <!-- Tag=6: 브레인팝 -->
                             <Viewbox Stretch="Uniform" Margin="6">
-                                <Button Style="{StaticResource AppIconBtn}" Click="AllDeviceStartAppBtn_Click" Tag="6" Width="160" Height="160">
+                                <Button AutomationProperties.Name="브레인팝 실행" ToolTip="브레인팝 실행" Style="{StaticResource AppIconBtn}" Click="AllDeviceStartAppBtn_Click" Tag="6" Width="160" Height="160">
                                     <Button.Background><ImageBrush ImageSource="Images/BrainPop.png" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background>
                                 </Button>
                             </Viewbox>
                             <!-- Tag=7: 스마트팜 -->
                             <Viewbox Stretch="Uniform" Margin="6">
-                                <Button Style="{StaticResource AppIconBtn}" Click="AllDeviceStartAppBtn_Click" Tag="7" Width="160" Height="160">
+                                <Button AutomationProperties.Name="스마트팜 실행" ToolTip="스마트팜 실행" Style="{StaticResource AppIconBtn}" Click="AllDeviceStartAppBtn_Click" Tag="7" Width="160" Height="160">
                                     <Button.Background><ImageBrush ImageSource="Images/SmartFarm.png" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background>
                                 </Button>
                             </Viewbox>
                             <!-- Tag=8: 박물관 -->
                             <Viewbox Stretch="Uniform" Margin="6">
-                                <Button Style="{StaticResource AppIconBtn}" Click="AllDeviceStartAppBtn_Click" Tag="8" Width="160" Height="160">
+                                <Button AutomationProperties.Name="박물관 실행" ToolTip="박물관 실행" Style="{StaticResource AppIconBtn}" Click="AllDeviceStartAppBtn_Click" Tag="8" Width="160" Height="160">
                                     <Button.Background><ImageBrush ImageSource="Images/Musium.png" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background>
                                 </Button>
                             </Viewbox>
                             <!-- Tag=9: 세계여행 -->
                             <Viewbox Stretch="Uniform" Margin="6">
-                                <Button Style="{StaticResource AppIconBtn}" Click="AllDeviceStartAppBtn_Click" Tag="9" Width="160" Height="160">
+                                <Button AutomationProperties.Name="세계여행 실행" ToolTip="세계여행 실행" Style="{StaticResource AppIconBtn}" Click="AllDeviceStartAppBtn_Click" Tag="9" Width="160" Height="160">
                                     <Button.Background><ImageBrush ImageSource="Images/WorldMap.png" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background>
                                 </Button>
                             </Viewbox>
@@ -1037,39 +797,39 @@ ResizeMode="CanResize">
                 <!-- ── 패널 2: XR Coding프로그램 ── -->
                 <!-- 아이콘(Tag=0~27) 클릭 → 레벨(Tag+1) 표시 + Unit 1~4 선택 오버레이 -->
                 <Border x:Name="PanelXrCoding" Visibility="Collapsed"
-                        Background="#E8650A" CornerRadius="0" Margin="12">
+                        Background="#191B33" CornerRadius="0" Margin="12">
                     <Grid>
                         <!-- 배경 아이콘 그리드 (항상 표시) -->
-                        <Border Background="#111827" CornerRadius="20" Margin="4" Padding="16">
+                        <Border Background="#0B0D1B" CornerRadius="20" Margin="4" Padding="16">
                             <UniformGrid Rows="4" Columns="7">
-                                <Viewbox Stretch="Uniform" Margin="6"><Button Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="0"  Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding1.png"  Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
-                                <Viewbox Stretch="Uniform" Margin="6"><Button Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="1"  Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding2.png"  Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
-                                <Viewbox Stretch="Uniform" Margin="6"><Button Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="2"  Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding3.png"  Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
-                                <Viewbox Stretch="Uniform" Margin="6"><Button Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="3"  Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding4.png"  Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
-                                <Viewbox Stretch="Uniform" Margin="6"><Button Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="4"  Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding5.png"  Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
-                                <Viewbox Stretch="Uniform" Margin="6"><Button Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="5"  Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding6.png"  Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
-                                <Viewbox Stretch="Uniform" Margin="6"><Button Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="6"  Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding7.png"  Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
-                                <Viewbox Stretch="Uniform" Margin="6"><Button Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="7"  Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding8.png"  Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
-                                <Viewbox Stretch="Uniform" Margin="6"><Button Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="8"  Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding9.png"  Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
-                                <Viewbox Stretch="Uniform" Margin="6"><Button Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="9"  Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding10.png" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
-                                <Viewbox Stretch="Uniform" Margin="6"><Button Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="10" Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding.png"   Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
-                                <Viewbox Stretch="Uniform" Margin="6"><Button Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="11" Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding.png"   Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
-                                <Viewbox Stretch="Uniform" Margin="6"><Button Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="12" Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding.png"   Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
-                                <Viewbox Stretch="Uniform" Margin="6"><Button Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="13" Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding.png"   Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
-                                <Viewbox Stretch="Uniform" Margin="6"><Button Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="14" Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding.png"   Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
-                                <Viewbox Stretch="Uniform" Margin="6"><Button Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="15" Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding.png"   Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
-                                <Viewbox Stretch="Uniform" Margin="6"><Button Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="16" Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding.png"   Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
-                                <Viewbox Stretch="Uniform" Margin="6"><Button Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="17" Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding.png"   Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
-                                <Viewbox Stretch="Uniform" Margin="6"><Button Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="18" Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding.png"   Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
-                                <Viewbox Stretch="Uniform" Margin="6"><Button Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="19" Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding.png"   Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
-                                <Viewbox Stretch="Uniform" Margin="6"><Button Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="20" Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding.png"   Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
-                                <Viewbox Stretch="Uniform" Margin="6"><Button Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="21" Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding.png"   Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
-                                <Viewbox Stretch="Uniform" Margin="6"><Button Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="22" Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding.png"   Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
-                                <Viewbox Stretch="Uniform" Margin="6"><Button Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="23" Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding.png"   Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
-                                <Viewbox Stretch="Uniform" Margin="6"><Button Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="24" Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding.png"   Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
-                                <Viewbox Stretch="Uniform" Margin="6"><Button Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="25" Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding.png"   Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
-                                <Viewbox Stretch="Uniform" Margin="6"><Button Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="26" Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding.png"   Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
-                                <Viewbox Stretch="Uniform" Margin="6"><Button Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="27" Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding.png"   Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
+                                <Viewbox Stretch="Uniform" Margin="6"><Button AutomationProperties.Name="코딩 1단계 단원 선택" ToolTip="코딩 1단계 단원 선택" Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="0"  Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding1.png"  Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
+                                <Viewbox Stretch="Uniform" Margin="6"><Button AutomationProperties.Name="코딩 2단계 단원 선택" ToolTip="코딩 2단계 단원 선택" Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="1"  Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding2.png"  Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
+                                <Viewbox Stretch="Uniform" Margin="6"><Button AutomationProperties.Name="코딩 3단계 단원 선택" ToolTip="코딩 3단계 단원 선택" Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="2"  Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding3.png"  Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
+                                <Viewbox Stretch="Uniform" Margin="6"><Button AutomationProperties.Name="코딩 4단계 단원 선택" ToolTip="코딩 4단계 단원 선택" Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="3"  Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding4.png"  Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
+                                <Viewbox Stretch="Uniform" Margin="6"><Button AutomationProperties.Name="코딩 5단계 단원 선택" ToolTip="코딩 5단계 단원 선택" Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="4"  Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding5.png"  Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
+                                <Viewbox Stretch="Uniform" Margin="6"><Button AutomationProperties.Name="코딩 6단계 단원 선택" ToolTip="코딩 6단계 단원 선택" Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="5"  Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding6.png"  Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
+                                <Viewbox Stretch="Uniform" Margin="6"><Button AutomationProperties.Name="코딩 7단계 단원 선택" ToolTip="코딩 7단계 단원 선택" Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="6"  Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding7.png"  Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
+                                <Viewbox Stretch="Uniform" Margin="6"><Button AutomationProperties.Name="코딩 8단계 단원 선택" ToolTip="코딩 8단계 단원 선택" Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="7"  Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding8.png"  Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
+                                <Viewbox Stretch="Uniform" Margin="6"><Button AutomationProperties.Name="코딩 9단계 단원 선택" ToolTip="코딩 9단계 단원 선택" Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="8"  Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding9.png"  Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
+                                <Viewbox Stretch="Uniform" Margin="6"><Button AutomationProperties.Name="코딩 10단계 단원 선택" ToolTip="코딩 10단계 단원 선택" Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="9"  Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding10.png" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
+                                <Viewbox Stretch="Uniform" Margin="6"><Button AutomationProperties.Name="코딩 11단계 단원 선택" ToolTip="코딩 11단계 단원 선택" Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="10" Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding.png"   Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
+                                <Viewbox Stretch="Uniform" Margin="6"><Button AutomationProperties.Name="코딩 12단계 단원 선택" ToolTip="코딩 12단계 단원 선택" Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="11" Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding.png"   Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
+                                <Viewbox Stretch="Uniform" Margin="6"><Button AutomationProperties.Name="코딩 13단계 단원 선택" ToolTip="코딩 13단계 단원 선택" Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="12" Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding.png"   Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
+                                <Viewbox Stretch="Uniform" Margin="6"><Button AutomationProperties.Name="코딩 14단계 단원 선택" ToolTip="코딩 14단계 단원 선택" Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="13" Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding.png"   Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
+                                <Viewbox Stretch="Uniform" Margin="6"><Button AutomationProperties.Name="코딩 15단계 단원 선택" ToolTip="코딩 15단계 단원 선택" Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="14" Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding.png"   Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
+                                <Viewbox Stretch="Uniform" Margin="6"><Button AutomationProperties.Name="코딩 16단계 단원 선택" ToolTip="코딩 16단계 단원 선택" Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="15" Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding.png"   Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
+                                <Viewbox Stretch="Uniform" Margin="6"><Button AutomationProperties.Name="코딩 17단계 단원 선택" ToolTip="코딩 17단계 단원 선택" Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="16" Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding.png"   Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
+                                <Viewbox Stretch="Uniform" Margin="6"><Button AutomationProperties.Name="코딩 18단계 단원 선택" ToolTip="코딩 18단계 단원 선택" Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="17" Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding.png"   Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
+                                <Viewbox Stretch="Uniform" Margin="6"><Button AutomationProperties.Name="코딩 19단계 단원 선택" ToolTip="코딩 19단계 단원 선택" Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="18" Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding.png"   Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
+                                <Viewbox Stretch="Uniform" Margin="6"><Button AutomationProperties.Name="코딩 20단계 단원 선택" ToolTip="코딩 20단계 단원 선택" Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="19" Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding.png"   Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
+                                <Viewbox Stretch="Uniform" Margin="6"><Button AutomationProperties.Name="코딩 21단계 단원 선택" ToolTip="코딩 21단계 단원 선택" Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="20" Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding.png"   Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
+                                <Viewbox Stretch="Uniform" Margin="6"><Button AutomationProperties.Name="코딩 22단계 단원 선택" ToolTip="코딩 22단계 단원 선택" Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="21" Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding.png"   Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
+                                <Viewbox Stretch="Uniform" Margin="6"><Button AutomationProperties.Name="코딩 23단계 단원 선택" ToolTip="코딩 23단계 단원 선택" Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="22" Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding.png"   Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
+                                <Viewbox Stretch="Uniform" Margin="6"><Button AutomationProperties.Name="코딩 24단계 단원 선택" ToolTip="코딩 24단계 단원 선택" Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="23" Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding.png"   Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
+                                <Viewbox Stretch="Uniform" Margin="6"><Button AutomationProperties.Name="코딩 25단계 단원 선택" ToolTip="코딩 25단계 단원 선택" Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="24" Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding.png"   Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
+                                <Viewbox Stretch="Uniform" Margin="6"><Button AutomationProperties.Name="코딩 26단계 단원 선택" ToolTip="코딩 26단계 단원 선택" Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="25" Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding.png"   Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
+                                <Viewbox Stretch="Uniform" Margin="6"><Button AutomationProperties.Name="코딩 27단계 단원 선택" ToolTip="코딩 27단계 단원 선택" Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="26" Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding.png"   Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
+                                <Viewbox Stretch="Uniform" Margin="6"><Button AutomationProperties.Name="코딩 28단계 단원 선택" ToolTip="코딩 28단계 단원 선택" Style="{StaticResource AppIconBtn}" Click="CodingAppBtn_Click" Tag="27" Width="160" Height="160"><Button.Background><ImageBrush ImageSource="Images/Coding.png"   Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background></Button></Viewbox>
                             </UniformGrid>
                         </Border>
 
@@ -1138,7 +898,7 @@ ResizeMode="CanResize">
                                 </UniformGrid>
 
                                 <!-- 우측 상단 닫기 버튼 (Grid 전체 기준) -->
-                                <Button Grid.Row="0" Grid.RowSpan="2"
+                                <Button AutomationProperties.Name="코딩 단원 선택 닫기" ToolTip="코딩 단원 선택 닫기" Grid.Row="0" Grid.RowSpan="2"
                                         Content="&#x2715;" Click="CodingOverlayCloseBtn_Click"
                                         HorizontalAlignment="Right" VerticalAlignment="Top"
                                         Width="36" Height="36" Margin="0,8,10,0"
@@ -1167,56 +927,56 @@ ResizeMode="CanResize">
                 <!-- ── 패널 3: XR English(알파통)프로그램 ── -->
                 <!-- Tag=0~9 클릭 시 stage 변수(0~9)를 전달 -->
                 <Border x:Name="PanelXrEnglish" Visibility="Collapsed"
-                        Background="#E8650A" CornerRadius="0" Margin="12">
-                    <Border Background="#111827" CornerRadius="20" Margin="4" Padding="16">
+                        Background="#191B33" CornerRadius="0" Margin="12">
+                    <Border Background="#0B0D1B" CornerRadius="20" Margin="4" Padding="16">
                         <UniformGrid Rows="2" Columns="5">
                             <Viewbox Stretch="Uniform" Margin="6">
-                                <Button Style="{StaticResource AppIconBtn}" Click="EnglishAppBtn_Click" Tag="0" Width="160" Height="160">
+                                <Button AutomationProperties.Name="영어 콘텐츠 1 실행" ToolTip="영어 콘텐츠 1 실행" Style="{StaticResource AppIconBtn}" Click="EnglishAppBtn_Click" Tag="0" Width="160" Height="160">
                                     <Button.Background><ImageBrush ImageSource="/Images/Storywing_Icon1.png" Stretch="UniformToFill"/></Button.Background>
                                 </Button>
                             </Viewbox>
                             <Viewbox Stretch="Uniform" Margin="6">
-                                <Button Style="{StaticResource AppIconBtn}" Click="EnglishAppBtn_Click" Tag="1" Width="160" Height="160">
+                                <Button AutomationProperties.Name="영어 콘텐츠 2 실행" ToolTip="영어 콘텐츠 2 실행" Style="{StaticResource AppIconBtn}" Click="EnglishAppBtn_Click" Tag="1" Width="160" Height="160">
                                     <Button.Background><ImageBrush ImageSource="/Images/Storywing_Icon2.png" Stretch="UniformToFill"/></Button.Background>
                                 </Button>
                             </Viewbox>
                             <Viewbox Stretch="Uniform" Margin="6">
-                                <Button Style="{StaticResource AppIconBtn}" Click="EnglishAppBtn_Click" Tag="2" Width="160" Height="160">
+                                <Button AutomationProperties.Name="영어 콘텐츠 3 실행" ToolTip="영어 콘텐츠 3 실행" Style="{StaticResource AppIconBtn}" Click="EnglishAppBtn_Click" Tag="2" Width="160" Height="160">
                                     <Button.Background><ImageBrush ImageSource="/Images/Storywing_Icon3.png" Stretch="UniformToFill"/></Button.Background>
                                 </Button>
                             </Viewbox>
                             <Viewbox Stretch="Uniform" Margin="6">
-                                <Button Style="{StaticResource AppIconBtn}" Click="EnglishAppBtn_Click" Tag="3" Width="160" Height="160">
+                                <Button AutomationProperties.Name="영어 콘텐츠 4 실행" ToolTip="영어 콘텐츠 4 실행" Style="{StaticResource AppIconBtn}" Click="EnglishAppBtn_Click" Tag="3" Width="160" Height="160">
                                     <Button.Background><ImageBrush ImageSource="/Images/Storywing_Icon4.png" Stretch="UniformToFill"/></Button.Background>
                                 </Button>
                             </Viewbox>
                             <Viewbox Stretch="Uniform" Margin="6">
-                                <Button Style="{StaticResource AppIconBtn}" Click="EnglishAppBtn_Click" Tag="4" Width="160" Height="160">
+                                <Button AutomationProperties.Name="영어 콘텐츠 5 실행" ToolTip="영어 콘텐츠 5 실행" Style="{StaticResource AppIconBtn}" Click="EnglishAppBtn_Click" Tag="4" Width="160" Height="160">
                                     <Button.Background><ImageBrush ImageSource="/Images/Storywing_Icon5.png" Stretch="UniformToFill"/></Button.Background>
                                 </Button>
                             </Viewbox>
                             <Viewbox Stretch="Uniform" Margin="6">
-                                <Button Style="{StaticResource AppIconBtn}" Click="EnglishAppBtn_Click" Tag="5" Width="160" Height="160">
+                                <Button AutomationProperties.Name="영어 콘텐츠 6 실행" ToolTip="영어 콘텐츠 6 실행" Style="{StaticResource AppIconBtn}" Click="EnglishAppBtn_Click" Tag="5" Width="160" Height="160">
                                     <Button.Background><ImageBrush ImageSource="/Images/Storywing_Icon6.png" Stretch="UniformToFill"/></Button.Background>
                                 </Button>
                             </Viewbox>
                             <Viewbox Stretch="Uniform" Margin="6">
-                                <Button Style="{StaticResource AppIconBtn}" Click="EnglishAppBtn_Click" Tag="6" Width="160" Height="160">
+                                <Button AutomationProperties.Name="영어 콘텐츠 7 실행" ToolTip="영어 콘텐츠 7 실행" Style="{StaticResource AppIconBtn}" Click="EnglishAppBtn_Click" Tag="6" Width="160" Height="160">
                                     <Button.Background><ImageBrush ImageSource="/Images/Storywing_Icon7.png" Stretch="UniformToFill"/></Button.Background>
                                 </Button>
                             </Viewbox>
                             <Viewbox Stretch="Uniform" Margin="6">
-                                <Button Style="{StaticResource AppIconBtn}" Click="EnglishAppBtn_Click" Tag="7" Width="160" Height="160">
+                                <Button AutomationProperties.Name="영어 콘텐츠 8 실행" ToolTip="영어 콘텐츠 8 실행" Style="{StaticResource AppIconBtn}" Click="EnglishAppBtn_Click" Tag="7" Width="160" Height="160">
                                     <Button.Background><ImageBrush ImageSource="/Images/Storywing_Icon8.png" Stretch="UniformToFill"/></Button.Background>
                                 </Button>
                             </Viewbox>
                             <Viewbox Stretch="Uniform" Margin="6">
-                                <Button Style="{StaticResource AppIconBtn}" Click="EnglishAppBtn_Click" Tag="8" Width="160" Height="160">
+                                <Button AutomationProperties.Name="영어 콘텐츠 9 실행" ToolTip="영어 콘텐츠 9 실행" Style="{StaticResource AppIconBtn}" Click="EnglishAppBtn_Click" Tag="8" Width="160" Height="160">
                                     <Button.Background><ImageBrush ImageSource="/Images/Storywing_Icon9.png" Stretch="UniformToFill" /></Button.Background>
                                 </Button>
                             </Viewbox>
                             <Viewbox Stretch="Uniform" Margin="6">
-                                <Button Style="{StaticResource AppIconBtn}" Click="EnglishAppBtn_Click" Tag="9" Width="160" Height="160">
+                                <Button AutomationProperties.Name="영어 콘텐츠 10 실행" ToolTip="영어 콘텐츠 10 실행" Style="{StaticResource AppIconBtn}" Click="EnglishAppBtn_Click" Tag="9" Width="160" Height="160">
                                     <Button.Background><ImageBrush ImageSource="/Images/Storywing_Icon10.png" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/></Button.Background>
                                 </Button>
                             </Viewbox>
@@ -1227,8 +987,8 @@ ResizeMode="CanResize">
                 <!-- ── 패널 3.1: XR Garden(가든)프로그램 ── -->
                 <!-- Tag=0~2 클릭 시 stage 변수(0~2) 전달 (0=딸기, 1=당근, 2=블루베리) -->
                 <Border x:Name="PanelXrGarden" Visibility="Collapsed"
-                        Background="#E8650A" CornerRadius="0" Margin="12">
-                    <Border Background="#111827" CornerRadius="20" Margin="4" Padding="16">
+                        Background="#191B33" CornerRadius="0" Margin="12">
+                    <Border Background="#0B0D1B" CornerRadius="20" Margin="4" Padding="16">
                         <UniformGrid Rows="1" Columns="3" HorizontalAlignment="Center" VerticalAlignment="Center">
                             <Viewbox Stretch="Uniform" Margin="10" HorizontalAlignment="Center" VerticalAlignment="Center">
                                 <Button Click="GardenAppBtn_Click" Tag="0" Width="100" Height="100"
@@ -1299,7 +1059,7 @@ ResizeMode="CanResize">
                 <!-- 0=인지 운동, 1=감각 운동, 2=반응 운동, 3=반응 적응 운동 -->
                 <Border x:Name="PanelXrBrain" Visibility="Collapsed"
                         Background="#6D28D9" CornerRadius="0" Margin="12">
-                    <Border Background="#111827" CornerRadius="20" Margin="4" Padding="16">
+                    <Border Background="#0B0D1B" CornerRadius="20" Margin="4" Padding="16">
                         <UniformGrid Rows="1" Columns="4" HorizontalAlignment="Center" VerticalAlignment="Center">
                             <Viewbox Stretch="Uniform" Margin="10" HorizontalAlignment="Center" VerticalAlignment="Center">
                                 <Button Click="BrainAppBtn_Click" Tag="0" Width="110" Height="110"
@@ -1385,9 +1145,9 @@ ResizeMode="CanResize">
                     </Border>
                 </Border>
 
-                <!-- ── 패널 4: Meta Device (미러링 타일 4×4) ── -->
+                <!-- 기존 타일의 위치만 재배치 -->
                 <Border x:Name="PanelMetaDevice" Visibility="Visible"
-                        Background="#111827" CornerRadius="0" Margin="0"
+                        Background="#0B0D1B" CornerRadius="0" Margin="0"
                         Panel.ZIndex="0">
                     <Grid>
                         <Grid.RowDefinitions>
@@ -1395,10 +1155,18 @@ ResizeMode="CanResize">
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
-                        <ItemsControl x:Name="Tiles" ItemsSource="{Binding Devices}" Margin="4">
+                        <ItemsControl x:Name="Tiles" KeyboardNavigation.TabNavigation="Local" ItemsSource="{Binding Devices}" Margin="4">
+                            <ItemsControl.ItemContainerStyle>
+                                <Style TargetType="ContentPresenter">
+                                    <Setter Property="KeyboardNavigation.TabNavigation" Value="Local"/>
+                                    <Setter Property="local:ClassroomWall.Spotlight" Value="{Binding WallFocus,Mode=OneWay}"/>
+                                    <Setter Property="local:ClassroomWall.Label" Value="{Binding WallLabel, Mode=OneWay}"/>
+                                    <Setter Property="local:ClassroomWall.StableId" Value="{Binding AgentDeviceId, Mode=OneWay}"/>
+                                </Style>
+                            </ItemsControl.ItemContainerStyle>
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
-                                    <UniformGrid Rows="4" Columns="4"/>
+                                    <local:ClassroomWall/>
                                 </ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
@@ -1410,175 +1178,107 @@ ResizeMode="CanResize">
                                                 <RowDefinition/>
                                             </Grid.RowDefinitions>
 
-                                            <Grid Grid.Row="0" Margin="6,4,6,2">
+                                            <Grid x:Name="TileHeader" Grid.Row="0" Margin="5,3,5,1">
+                                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                                                 <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition/>
+                                                    <ColumnDefinition Width="*"/>
                                                     <ColumnDefinition Width="Auto"/>
                                                     <ColumnDefinition Width="Auto"/>
                                                 </Grid.ColumnDefinitions>
-
-                                                <!-- 왼쪽: 상태점 + 이름 + 연결 상태 텍스트 -->
-                                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <!-- 상태 표시점: StatusIndicatorColor 바인딩 (초록/노란/주황/빨강) -->
-                                                    <Ellipse Width="8" Height="8" Margin="0,0,5,0"
-                                                             Fill="{Binding StatusIndicatorColor}"/>
-                                                    <StackPanel Orientation="Vertical" VerticalAlignment="Center">
-                                                        <TextBlock Foreground="{StaticResource Text}"
-                                                                   FontWeight="SemiBold" FontSize="11"
-                                                                   TextTrimming="CharacterEllipsis" MaxWidth="90">
-                                                            <Run Text="{Binding DisplayNumber, StringFormat={}{0:D2}번, Mode=OneWay}"/>
-                                                            <Run Text="{Binding Name, Mode=OneWay}"/>
+                                                <CheckBox VerticalAlignment="Center" Height="28" Click="PickDevice" Foreground="White"
+                                                          VerticalContentAlignment="Center" HorizontalContentAlignment="Stretch"
+                                                          AutomationProperties.Name="{Binding ClassroomAccessibleName}" IsChecked="{Binding ClassSelected, Mode=OneWay}">
+                                                    <CheckBox.ToolTip>
+                                                        <StackPanel>
+                                                            <TextBlock FontWeight="Bold" Text="{Binding Name}"/>
+                                                            <TextBlock Text="체크하면 선택한 기기에서만 앱을 실행하거나 종료합니다."/>
+                                                        </StackPanel>
+                                                    </CheckBox.ToolTip>
+                                                    <DockPanel>
+                                                        <TextBlock DockPanel.Dock="Right" Margin="4,0,4,0" Foreground="#A8B0D0" FontSize="12"
+                                                            VerticalAlignment="Center" ToolTip="등록 순번"
+                                                                Visibility="{Binding ActualWidth, ElementName=TileHeader, Converter={StaticResource WallWidth},ConverterParameter=220}">
+                                                            <Run Text="{Binding DisplayNumber, StringFormat={}#{0:D2}, Mode=OneWay}"/>
                                                         </TextBlock>
-                                                        <!-- 연결 불안정/오프라인일 때만 표시 -->
-                                                        <TextBlock Text="{Binding ConnectionStatusText}"
-                                                                   ToolTip="{Binding PowerGuidance}"
-                                                                   Foreground="{Binding StatusIndicatorColor}"
-                                                                   FontSize="9" Margin="0,-1,0,0">
-                                                            <TextBlock.Style>
-                                                                <Style TargetType="TextBlock">
-                                                                    <Setter Property="Visibility" Value="Collapsed"/>
-                                                                    <Style.Triggers>
-                                                                        <DataTrigger Binding="{Binding HasIdleHint}" Value="True">
-                                                                            <Setter Property="Visibility" Value="Visible"/>
-                                                                        </DataTrigger>
-                                                                        <DataTrigger Binding="{Binding ShowDarkWarning}" Value="True">
-                                                                            <Setter Property="Visibility" Value="Visible"/>
-                                                                        </DataTrigger>
-                                                                        <DataTrigger Binding="{Binding ShowSourceWarning}" Value="True">
-                                                                            <Setter Property="Visibility" Value="Visible"/>
-                                                                        </DataTrigger>
-                                                                        <DataTrigger Binding="{Binding Status}" Value="Unstable">
-                                                                            <Setter Property="Visibility" Value="Visible"/>
-                                                                        </DataTrigger>
-                                                                        <DataTrigger Binding="{Binding Status}" Value="Checking">
-                                                                            <Setter Property="Visibility" Value="Visible"/>
-                                                                        </DataTrigger>
-                                                                        <DataTrigger Binding="{Binding Status}" Value="Failed">
-                                                                            <Setter Property="Visibility" Value="Visible"/>
-                                                                        </DataTrigger>
-                                                                        <DataTrigger Binding="{Binding HasIdentityNotice}" Value="True">
-                                                                            <Setter Property="Visibility" Value="Visible"/>
-                                                                        </DataTrigger>
-                                                                        <DataTrigger Binding="{Binding HasDiagnostic}" Value="True">
-                                                                            <Setter Property="Visibility" Value="Visible"/>
-                                                                        </DataTrigger>
-                                                                        <DataTrigger Binding="{Binding HasBatteryWarning}" Value="True">
-                                                                            <Setter Property="Visibility" Value="Visible"/>
-                                                                        </DataTrigger>
-                                                                    </Style.Triggers>
-                                                                </Style>
-                                                            </TextBlock.Style>
-                                                        </TextBlock>
-                                                    </StackPanel>
-                                                </StackPanel>
-
-                                                <!-- 중앙: 송출 상태 표시 (StreamState 기반) -->
-                                                <!-- RUNNING 또는 STARTING 상태일 때만 표시 -->
-                                                <Border Grid.Column="1" 
-                                                        CornerRadius="6" 
-                                                        Padding="8,3"
-                                                        Margin="8,0"
-                                                        VerticalAlignment="Center">
-                                                    <Border.Style>
-                                                        <Style TargetType="Border">
-                                                            <!-- 기본값: 숨김 (STOPPED, null, 빈 문자열 등) -->
-                                                            <Setter Property="Visibility" Value="Collapsed" />
-                                                            <Setter Property="Background" Value="#1A2332" />
+                                                        <TextBlock Text="{Binding Name,Mode=OneWay}" VerticalAlignment="Center" FontWeight="Bold" FontSize="13"
+                                                                   Foreground="#F2F4FF" TextTrimming="CharacterEllipsis"/>
+                                                    </DockPanel>
+                                                </CheckBox>
+                                                <TextBlock Grid.Column="1" Text="{Binding Wall.Battery}" VerticalAlignment="Center" FontSize="12" Margin="3,0,4,0"
+                                                    ToolTip="최근 확인한 배터리 잔량입니다. — 표시는 현재 값을 알 수 없다는 뜻입니다."
+                                                    Visibility="{Binding ActualWidth,ElementName=TileHeader,Converter={StaticResource WallWidth},ConverterParameter=110}">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="#DDE5FF"/>
                                                             <Style.Triggers>
-                                                                <!-- RUNNING 상태: 송출 중 -->
-                                                                <DataTrigger Binding="{Binding StreamState}" Value="RUNNING">
-                                                                    <Setter Property="Visibility" Value="Visible" />
-                                                                    <Setter Property="Background" Value="#1A2332" />
-                                                                </DataTrigger>
-                                                                <!-- STARTING 상태: 준비 중 -->
-                                                                <DataTrigger Binding="{Binding StreamState}" Value="STARTING">
-                                                                    <Setter Property="Visibility" Value="Visible" />
-                                                                    <Setter Property="Background" Value="#2A2316" />
-                                                                </DataTrigger>
-                                                                <!-- FROZEN 상태: 화면 멈춤 -->
-                                                                <DataTrigger Binding="{Binding StreamState}" Value="FROZEN">
-                                                                    <Setter Property="Visibility" Value="Visible" />
-                                                                    <Setter Property="Background" Value="#2A1616" />
-                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding Wall.BatteryAlert}" Value="True"><Setter Property="Foreground" Value="#FFCA66"/></DataTrigger>
                                                             </Style.Triggers>
                                                         </Style>
-                                                    </Border.Style>
-                                                    <TextBlock FontSize="10"
-                                                               FontWeight="Bold"
-                                                               TextAlignment="Center"
-                                                               VerticalAlignment="Center">
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <StackPanel Grid.Column="2" Orientation="Horizontal">
+                                                    <TextBlock Text="영상 수신" FontSize="12" Foreground="#4CE4AF" VerticalAlignment="Center" Margin="4,0,8,0">
                                                         <TextBlock.Style>
                                                             <Style TargetType="TextBlock">
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding StreamState}" Value="RUNNING">
-                                                                        <Setter Property="Text" Value="● 송출중" />
-                                                                        <Setter Property="Foreground" Value="#3CE48C" />
-                                                                    </DataTrigger>
-                                                                    <DataTrigger Binding="{Binding StreamState}" Value="STARTING">
-                                                                        <Setter Property="Text" Value="◐ 준비중" />
-                                                                        <Setter Property="Foreground" Value="#FFA500" />
-                                                                    </DataTrigger>
-                                                                    <DataTrigger Binding="{Binding StreamState}" Value="FROZEN">
-                                                                        <Setter Property="Text" Value="⬛ 화면멈춤" />
-                                                                        <Setter Property="Foreground" Value="#FF6B6B" />
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
+                                                                <Setter Property="Visibility" Value="{Binding ActualWidth,ElementName=TileHeader,Converter={StaticResource WallWidth},ConverterParameter=310}"/>
+                                                                <Style.Triggers><DataTrigger Binding="{Binding Wall.Attention}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
                                                             </Style>
                                                         </TextBlock.Style>
                                                     </TextBlock>
-                                                </Border>
-
-                                                <!-- 오른쪽: 배터리 + 버튼들 -->
-                                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <!-- 배터리 표시: 번개(왼쪽) + 배터리 이미지(퍼센트 내장) -->
-                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,4,0">
-                                                        <!-- 충전 아이콘 (⚡) - 배터리 왼쪽 -->
-                                                        <TextBlock Text="⚡" 
-                                                                   FontSize="12"
-                                                                   Foreground="#FFD700"
-                                                                   VerticalAlignment="Center"
-                                                                   Margin="0,0,1,0">
+                                                    <Button AutomationProperties.Name="크게 보기 또는 해제" Click="FocusCard" CommandParameter="{Binding}" Style="{StaticResource NeonMini}" Padding="2" MinWidth="30" Margin="0,0,2,0"
+                                                            Visibility="{Binding ActualWidth, ElementName=TileHeader,Converter={StaticResource WallWidth},ConverterParameter=237}" ToolTip="화면만 확대합니다. 앱을 보낼 기기는 왼쪽에서 체크하세요.">
+                                                        <TextBlock>
                                                             <TextBlock.Style>
                                                                 <Style TargetType="TextBlock">
-                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                    <Setter Property="Text" Value="확대"/>
                                                                     <Style.Triggers>
-                                                                        <DataTrigger Binding="{Binding IsCharging}" Value="True">
-                                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                                        <DataTrigger Binding="{Binding WallFocus}" Value="True">
+                                                                            <Setter Property="Text" Value="해제"/>
+                                                                            <Setter Property="Foreground" Value="#BFB4FF"/>
                                                                         </DataTrigger>
                                                                     </Style.Triggers>
                                                                 </Style>
                                                             </TextBlock.Style>
                                                         </TextBlock>
-
-                                                        <!-- 배터리 이미지 + 퍼센트 오버레이 -->
-                                                        <Grid Width="28" Height="28" VerticalAlignment="Center">
-                                                            <!-- 배터리 이미지 -->
-                                                            <Image Source="Images/Battery.png" 
-                                                                   Stretch="Fill"/>
-
-                                                            <!-- 배터리 퍼센트 - 중앙 -->
-                                                            <TextBlock Text="{Binding BatteryLevel, StringFormat={}{0}%}"
-                                                                       FontWeight="Bold"
-                                                                       Foreground="{StaticResource Text}"
-                                                                       HorizontalAlignment="Center"
-                                                                       VerticalAlignment="Center"
-                                                                       FontSize="8"
-                                                                       TextAlignment="Center"/>
-                                                        </Grid>
-                                                    </StackPanel>
-
-                                                    <Button Content="Refresh" Style="{StaticResource NeonMini}"
-                                                            Click="RefreshTile_Click" CommandParameter="{Binding}"/>
-                                                    <Button Content="Open" ToolTip="{Binding ScreenGuide, Mode=OneWay}" Style="{StaticResource NeonMini}"
-                                                            Margin="3,0,0,0"
+                                                    </Button>
+                                                    <Button Content="↻" Padding="2,0" FontSize="15" MinWidth="27" ToolTip="미러링 새로고침" AutomationProperties.Name="새로고침"
+                                                            Visibility="{Binding ActualWidth,ElementName=TileHeader,Converter={StaticResource WallWidth},ConverterParameter=200}"
+                                                            Style="{StaticResource NeonMini}" Click="RefreshTile_Click" CommandParameter="{Binding}"/>
+                                                    <Button Content="열기" ToolTip="기기 상세 화면 열기" Style="{StaticResource NeonMini}" Margin="2,0,0,0"
+                                                            Visibility="{Binding ActualWidth, ElementName=TileHeader,Converter={StaticResource WallWidth},ConverterParameter=165}"
                                                             Click="OpenDeviceBtn_Click" CommandParameter="{Binding}"/>
-                                                    <Button Content="&#x2715;" Width="16" Height="16" Margin="4,0,0,0"
-                                                            Padding="0" FontSize="10"
-                                                            Foreground="{StaticResource Bad}"
-                                                            Background="Transparent" BorderBrush="Transparent"
-                                                            Cursor="Hand" ToolTip="디바이스 삭제"
-                                                            Click="DeleteDeviceBtn_Click" CommandParameter="{Binding}"/>
+                                                    <Button Content="⋯" Margin="2,0,0,0" Style="{StaticResource NeonMini}" MinWidth="27" FontSize="15" Padding="2,0"
+                                                            ToolTip="기기 메뉴" AutomationProperties.Name="기기 메뉴" Click="OpenCardMenu">
+                                                        <Button.ContextMenu>
+                                                            <ContextMenu DataContext="{Binding PlacementTarget.DataContext,RelativeSource={RelativeSource Self}}">
+                                                                <MenuItem Header="{Binding Name}" IsEnabled="False" FontWeight="Bold"/>
+                                                                <MenuItem IsEnabled="False" AutomationProperties.Name="배터리 정보"><MenuItem.Header><TextBlock Text="{Binding Wall.Battery, StringFormat='배터리 {0}'}"/></MenuItem.Header></MenuItem>
+                                                                <MenuItem Header="기기 열기" Click="OpenDeviceBtn_Click" CommandParameter="{Binding}"/>
+                                                                <MenuItem Header="화면만 확대 / 해제" Click="FocusCard" CommandParameter="{Binding}"/>
+                                                                <MenuItem Header="미러링 새로고침" Click="RefreshTile_Click" CommandParameter="{Binding}"/>
+                                                                <Separator/>
+                                                                <MenuItem Header="목록에서 제거" Click="DeleteDeviceBtn_Click" CommandParameter="{Binding}"/>
+                                                            </ContextMenu>
+                                                        </Button.ContextMenu>
+                                                    </Button>
                                                 </StackPanel>
+                                                <Button Grid.Row="1" Grid.ColumnSpan="3" Click="ShowCardHelp" CommandParameter="{Binding}" Cursor="Hand"
+                                                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"
+                                                        ToolTip="{Binding Wall.Guide}" AutomationProperties.Name="{Binding Wall.Label}"
+                                                        Background="#403349" Foreground="#FFDB91" BorderThickness="0" Margin="0,1,0,0" Height="26" Padding="5,1"
+                                                        Visibility="{Binding Wall.Attention,Converter={StaticResource VisibleWhenTrue}}">
+                                                    <Button.Template>
+                                                        <ControlTemplate TargetType="Button">
+                                                            <Border CornerRadius="5" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                                                                <ContentPresenter VerticalAlignment="Center"/>
+                                                            </Border>
+                                                        </ControlTemplate>
+                                                    </Button.Template>
+                                                    <DockPanel>
+                                                        <TextBlock DockPanel.Dock="Right" Text="도움 ›" Margin="3,0,0,0" FontSize="12" FontWeight="Bold"/>
+                                                        <TextBlock Text="{Binding Wall.Label}" TextTrimming="CharacterEllipsis" FontSize="12"/>
+                                                    </DockPanel>
+                                                </Button>
                                             </Grid>
                                             <Grid Grid.Row="1" Margin="4,2,4,4">
                                                 <Border x:Name="PART_MirrorHost"
@@ -1632,24 +1332,24 @@ ResizeMode="CanResize">
                                                                                TextTrimming="CharacterEllipsis"/>
                                                                 </Grid>
                                                                 <TextBlock Text="{Binding DiagnosticGuidance}"
-                                                                           Foreground="#D8E2F1"
-                                                                           FontSize="10"
+                                                                           Foreground="#F2F4FF"
+                                                                           FontSize="12"
                                                                            TextWrapping="Wrap"
                                                                            TextAlignment="Center"
-                                                                           MaxHeight="42"/>
+                                                                           MaxHeight="48"/>
                                                                 <StackPanel Orientation="Horizontal"
                                                                             HorizontalAlignment="Center"
                                                                             Margin="0,6,0,0">
                                                                     <Button Content="다시 연결"
                                                                             Style="{StaticResource NeonMini}"
-                                                                            Height="22"
+                                                                            Height="30"
                                                                             MinWidth="66"
                                                                             IsEnabled="{Binding CanRequestReconnect}"
                                                                             Click="RefreshTile_Click"
                                                                             CommandParameter="{Binding}"/>
                                                                     <Button Content="상세 정보"
                                                                             Style="{StaticResource NeonMini}"
-                                                                            Height="22"
+                                                                            Height="30"
                                                                             MinWidth="66"
                                                                             Margin="5,0,0,0"
                                                                             Click="OpenDiagnosticDetails_Click"
@@ -1666,6 +1366,10 @@ ResizeMode="CanResize">
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
 
+                        <StackPanel x:Name="NoDevices" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+                            <TextBlock Text="연결된 기기를 기다리고 있어요" FontSize="22" Foreground="#F2F4FF" FontWeight="Bold" HorizontalAlignment="Center"/>
+                            <TextBlock Text="PC와 헤드셋의 Wi-Fi가 같은지, MultiQuest Agent가 켜져 있는지 확인하세요." Margin="0,12,0,18" Foreground="#BBC1DE"/>
+                        </StackPanel>
                         <Border x:Name="FleetDiagnosticBanner"
                                 Grid.Row="1"
                                 Margin="8,2,8,6"
@@ -1682,7 +1386,7 @@ ResizeMode="CanResize">
                                            Margin="0,0,8,0"/>
                                 <TextBlock x:Name="FleetDiagnosticText"
                                            Foreground="#FFFFFF"
-                                           FontSize="11"
+                                           FontSize="12"
                                            TextWrapping="Wrap"/>
                             </StackPanel>
                         </Border>
@@ -1693,7 +1397,7 @@ ResizeMode="CanResize">
                 <Grid x:Name="SearchOverlay"
                       Panel.ZIndex="10000"
                       Visibility="Collapsed"
-                      Background="#E8650A">
+                      Background="#191B33">
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Width="200">
                 <Grid Width="120" Height="120" Margin="0,0,0,20">
                     <Ellipse Width="120" Height="120" Stroke="#C45500" StrokeThickness="10"/>
@@ -1725,7 +1429,7 @@ ResizeMode="CanResize">
                     HorizontalAlignment="Center" VerticalAlignment="Bottom"
                     Margin="0,0,0,30" Width="100" Height="36"
                     FontSize="13" FontWeight="Bold"
-                    Foreground="#E8650A" Background="White" BorderBrush="Transparent" BorderThickness="0">
+                    Foreground="#191B33" Background="White" BorderBrush="Transparent" BorderThickness="0">
                 <Button.Template>
                     <ControlTemplate TargetType="Button">
                         <Border CornerRadius="10" Background="{TemplateBinding Background}" Padding="10,6">
@@ -1759,8 +1463,7 @@ ResizeMode="CanResize">
         </Grid>
 
             </Grid>
-        </Border>
-
+        </DockPanel>
     </Grid>
     </Grid>
 </Window>

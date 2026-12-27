@@ -1,0 +1,19 @@
+evidenceId,testId,runId,platform,target,expected,actual,result,durationMs,causeStatus,cause,fix
+T01,mq08.patch,9c3e04c3-patch,WPF,R3 15 paths,verified hashes and one applicable candidate,full R3 only; reverse check clean,PASS,,,,,
+T02,mq08.preflight,r3-preflight,WPF,Preflight.py,source guards and UI/XR plans,SOURCE PASS 5; UI 7; XR perf/xr,PASS,,,,,
+T03,mq08.wall,wall-750060,DotNetConsole,WallChecks,504/21/10,WALL 504; TARGET 21; SCOPE 10,PASS,,,,,
+T04,mq08.build.debug,mq08-debug,DotNet,WPF Debug,0 errors,0 errors; 708 warnings,PASS,,,,,
+T05,mq08.build.release,mq08-release-final2,DotNet,WPF Release,0 errors,0 errors; 708 warnings,PASS,,,,,
+T06,mq07.unit,unittest-30,Python,FieldTools/MQ07,30 tests,30/30,PASS,1132,,,,
+T07,mq07.ui,91b72f5c52b145828b1ed9a0c7cdb7fb,WPF,UI fresh,7 steps complete,7 PASS; dark13 13/13; 4 builds,PASS,605422,,,,
+T08,mq07.xr,00609bfa493a43159cb3f475be2166de,DotNetConsole,XR fresh,Perf 59+ and XR 18+,Perf 59; XR 18; 2 builds,PASS,32750,,,,
+T09,mq08.ui.1,ui-1-final,WPF,1 loopback device,actual decode and no leftovers,1/1 registered connected video; PASS,PASS,67150.764,,,,
+T10,mq08.ui.13,ui-13-final,WPF,13 loopback devices,actual decode and no leftovers,13/13; PASS; lifetime 13/0,PASS,72791.547,,,,
+T11,mq08.ui.16,ui-16-final,WPF,16 loopback devices,actual decode and all labels,16/16; #01-#16; lifetime 16/0,PASS,126616.081,,,,
+T12,mq08.ui.keyboard,ui-13-keyboard,WPF,Space select/focus/release,selection 1 to 2 and no recreation,scope 1; focus exclude; scope 2; lifetime 13/0,PASS,102714.608,,,,
+T13,mq08.ui.dispatch,ui-13-dispatch,WPF,selected #01 app and stop,one target only,Quest-Sim-11 only; stop accepted 1,PASS,116166.680,,,,
+T14,mq08.ui.audit,ui-audit-8be7,Static,12 XAML files,label review 0,205 ok; 0 review; 4 inherited unknown,PASS,,,,,
+T15,mq08.uilab.py,uilab-python,Python,UILab tests,15 pass,15 passed; 2 skipped,PASS,,,,,
+T16,mq08.uilab.node,test_visual.cjs,Node,visual audit,run,Node absent,NOT_RUN,,,,Missing executable,install prohibited and not required for final .NET/WPF evidence
+T17,mq08.dpi,manual-dpi,Manual,DPI 100/125/150,readable layout,no runtime measurement,NOT_RUN,,,,Interactive visual matrix unavailable
+T18,mq08.physical,physical,Device,Quest/ADB/Unity,excluded by request,no connection attempted,NOT_RUN,,,,Scope restriction

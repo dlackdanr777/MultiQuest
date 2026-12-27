@@ -1,0 +1,9 @@
+sequence,startedUtc,finishedUtc,phase,result,evidence
+1,,2026-12-27T02:50:56.835917Z,patch and product integration,baseline confirmed; R3 applied; source guard PASS,final reports and command outputs
+2,2026-12-27T02:57:35.284562Z,2026-12-27T02:59:42.019941Z,16-device loopback,PASS; 16/16 and lifetime 16/0,ui-16-final
+3,2026-12-27T02:59:56.715981Z,2026-12-27T03:01:03.985094Z,1-device loopback,PASS; 1/1,ui-1-final
+4,2026-12-27T03:01:10.239774Z,2026-12-27T03:02:23.172021Z,13-device loopback,PASS; 13/13,ui-13-final
+5,2026-12-27T03:04:40.636359Z,2026-12-27T03:06:23.472548Z,13-device keyboard selection/focus,PASS; select 1; focus; select 2,ui-13-keyboard
+6,,2026-12-27T03:20:00Z,final build/audit/mq07 regression,Release 0 errors; UI and XR complete; audit labels 0 review,local reports
+7,2026-12-27T03:20:56.681636Z,2026-12-27T03:22:52.972383Z,13-device selected dispatch,PASS; launch one target; stop one target,ui-13-dispatch
+8,2026-12-27T03:22:52.972383Z,2026-12-27T03:26:24.026784Z,publish and tracker finalization,complete,publish

@@ -1,0 +1,30 @@
+MQ-08ABCDE R3 source scope (15 paths)
+
+Added
+FieldTools/MQ08/Program.cs
+FieldTools/MQ08/WallChecks.csproj
+MultiQuest-Management/ClassroomWall.cs
+MultiQuest-Management/MainWindow.Classroom.cs
+
+Modified
+MultiQuest-Management/AddDeviceWindow.xaml
+MultiQuest-Management/AddDeviceWindow.xaml.cs
+MultiQuest-Management/ConnectionDiagnosticWindow.xaml
+MultiQuest-Management/DeviceIdHistoryWindow.xaml
+MultiQuest-Management/DeviceWindow.xaml
+MultiQuest-Management/LessonWindow.xaml
+MultiQuest-Management/MainWindow.xaml
+MultiQuest-Management/MainWindow.xaml.cs
+MultiQuest-Management/Performance/PerfPanel.xaml
+MultiQuest-Management/SettingWindow.xaml
+MultiQuest-Management/UpdateWindow.xaml
+
+Post-patch local corrections
+- MainWindow.xaml: 16-device registration number threshold 350 to 220.
+- MainWindow.xaml: checkbox accessible name changed from display name to #number + display name.
+- MainWindow.xaml.cs: ClassroomAccessibleName compile-safe string concatenation.
+- UpdateWindow.xaml: Skip/Action AutomationProperties.Name.
+
+Preserved
+Agent, Unity, ADB, MQ07, MQ06Z, PerfNight, operational database and settings were not changed.
+No commit, stage, Push, PR, merge, deployment, reset, clean or stash.

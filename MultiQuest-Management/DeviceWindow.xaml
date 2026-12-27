@@ -3,9 +3,9 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:MultiQuest_Management"
         xmlns:vlc="clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF"
-        Title="Single Mirror - MultiQuest Management"
+        Title="기기 상세 · MultiQuest"
         Height="700" Width="1200"
-        Background="#0E1116"
+        Background="#0B0D1B"
         UseLayoutRounding="True"
         TextOptions.TextFormattingMode="Display"
         TextOptions.TextRenderingMode="ClearType">
@@ -13,17 +13,17 @@
     <!-- ================== 글로벌 리소스(팔레트/스타일) ================== -->
     <Window.Resources>
         <!-- Palette -->
-        <SolidColorBrush x:Key="Bg0" Color="#0E1116"/>
+        <SolidColorBrush x:Key="Bg0" Color="#0B0D1B"/>
         <SolidColorBrush x:Key="Bg1" Color="#121722"/>
-        <SolidColorBrush x:Key="Card" Color="#141A24"/>
-        <SolidColorBrush x:Key="Card2" Color="#0F1622"/>
-        <SolidColorBrush x:Key="Stroke" Color="#223047"/>
+        <SolidColorBrush x:Key="Card" Color="#171B30"/>
+        <SolidColorBrush x:Key="Card2" Color="#171B30"/>
+        <SolidColorBrush x:Key="Stroke" Color="#303652"/>
         <SolidColorBrush x:Key="Accent" Color="#5BD5FF"/>
         <SolidColorBrush x:Key="Accent2" Color="#7C5BFF"/>
         <SolidColorBrush x:Key="Ok" Color="#3CE48C"/>
         <SolidColorBrush x:Key="Bad" Color="#FF5963"/>
-        <SolidColorBrush x:Key="Text" Color="#D8E2F1"/>
-        <SolidColorBrush x:Key="TextDim" Color="#9DB0C9"/>
+        <SolidColorBrush x:Key="Text" Color="#F2F4FF"/>
+        <SolidColorBrush x:Key="TextDim" Color="#A0A9C7"/>
 
         <!-- 아이콘 카드 -->
         <Style x:Key="IconCard" TargetType="Border">
@@ -131,7 +131,7 @@
             <Setter Property="Padding" Value="10,4"/>
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="MinWidth" Value="60"/>
-            <Setter Property="Height" Value="24"/>
+            <Setter Property="MinHeight" Value="30"/>
         </Style>
 
         <!-- 헤더 텍스트 -->
@@ -211,21 +211,21 @@
                         </StackPanel.Style>
 
                         <Border Background="#1A2332" CornerRadius="6" Padding="8,4" Margin="0,0,8,0">
-                            <TextBlock Foreground="#5BD5FF" FontSize="11" FontWeight="SemiBold">
+                            <TextBlock Foreground="#5BD5FF" FontSize="12" FontWeight="SemiBold">
                                 <Run Text="품질: "/>
                                 <Run Text="{Binding Rtsp.QualityLevel, Mode=OneWay}" Foreground="#FFFFFF"/>
                             </TextBlock>
                         </Border>
 
                         <Border Background="#1A2332" CornerRadius="6" Padding="8,4" Margin="0,0,8,0">
-                            <TextBlock Foreground="#FFD700" FontSize="11" FontWeight="SemiBold">
+                            <TextBlock Foreground="#FFD700" FontSize="12" FontWeight="SemiBold">
                                 <Run Text="버퍼링: "/>
                                 <Run Text="{Binding Rtsp.BufferingRate, StringFormat={}{0:F1}%, Mode=OneWay}" Foreground="#FFFFFF"/>
                             </TextBlock>
                         </Border>
 
                         <Border Background="#1A2332" CornerRadius="6" Padding="8,4">
-                            <TextBlock Foreground="#3CE48C" FontSize="11" FontWeight="SemiBold">
+                            <TextBlock Foreground="#3CE48C" FontSize="12" FontWeight="SemiBold">
                                 <Run Text="캐싱: "/>
                                 <Run Text="{Binding Rtsp.NetworkCaching, StringFormat={}{0}ms, Mode=OneWay}" Foreground="#FFFFFF"/>
                             </TextBlock>
@@ -234,44 +234,11 @@
 
                     <!-- 오른쪽: 배터리 + Refresh (두 행에 걸쳐서) -->
                     <StackPanel Grid.Row="0" Grid.RowSpan="2" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <!-- 배터리 표시: 번개(왼쪽) + 배터리 이미지(퍼센트 내장) -->
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
-                            <!-- 충전 아이콘 (⚡) - 배터리 왼쪽 -->
-                            <TextBlock Text="⚡" 
-                                       FontSize="14"
-                                       Foreground="#FFD700"
-                                       VerticalAlignment="Center"
-                                       Margin="0,0,2,0">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="Visibility" Value="Collapsed"/>
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsCharging}" Value="True">
-                                                <Setter Property="Visibility" Value="Visible"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
+                        <TextBlock Text="{Binding Wall.Battery, StringFormat='배터리 {0}', FallbackValue=—}"
+                                   Margin="0,0,10,0" VerticalAlignment="Center" FontWeight="SemiBold"
+                                   FontSize="13" Foreground="{StaticResource Text}"/>
 
-                            <!-- 배터리 이미지 + 퍼센트 오버레이 -->
-                            <Grid Width="36" Height="36" VerticalAlignment="Center">
-                                <!-- 배터리 이미지 -->
-                                <Image Source="Images/Battery.png" 
-                                       Stretch="Fill"/>
-
-                                <!-- 배터리 퍼센트 - 중앙 -->
-                                <TextBlock Text="{Binding BatteryLevel, StringFormat={}{0}%}"
-                                           FontWeight="Bold"
-                                           Foreground="{StaticResource Text}"
-                                           HorizontalAlignment="Center"
-                                           VerticalAlignment="Center"
-                                           FontSize="10"
-                                           TextAlignment="Center"/>
-                            </Grid>
-                        </StackPanel>
-
-                        <Button Content="Refresh"
+                        <Button Content="새로고침"
                                 Style="{StaticResource NeonMini}"
                                 VerticalAlignment="Center"
                                 Click="RefreshTile_Click"
@@ -331,7 +298,7 @@
                                            HorizontalAlignment="Center"
                                            TextAlignment="Center"/>
                                 <TextBlock Text="{Binding DiagnosticGuidance}"
-                                           Foreground="#D8E2F1"
+                                           Foreground="#F2F4FF"
                                            FontSize="14"
                                            Margin="0,10,0,0"
                                            TextWrapping="Wrap"
@@ -514,7 +481,7 @@
                                     <ColumnDefinition/>
                                 </Grid.ColumnDefinitions>
 
-                                <Button Grid.Row="0" Grid.Column="0"
+                                <Button AutomationProperties.Name="영어마을 실행" ToolTip="영어마을 실행" Grid.Row="0" Grid.Column="0"
                                         Margin="1"
                                         Click="StartAppBtn_Click"
                                         Tag="0"
@@ -524,7 +491,7 @@
                                            Stretch="UniformToFill"/>
                                 </Button>
 
-                                <Button Grid.Row="0" Grid.Column="1"
+                                <Button AutomationProperties.Name="해양탐험 실행" ToolTip="해양탐험 실행" Grid.Row="0" Grid.Column="1"
                                         Margin="1"
                                         Click="StartAppBtn_Click"
                                         Tag="1"
@@ -534,7 +501,7 @@
                                            Stretch="UniformToFill"/>
                                 </Button>
 
-                                <Button Grid.Row="1" Grid.Column="0"
+                                <Button AutomationProperties.Name="한국사 실행" ToolTip="한국사 실행" Grid.Row="1" Grid.Column="0"
                                         Margin="1"
                                         Click="StartAppBtn_Click"
                                         Tag="2"
@@ -544,7 +511,7 @@
                                            Stretch="UniformToFill"/>
                                 </Button>
 
-                                <Button Grid.Row="1" Grid.Column="1"
+                                <Button AutomationProperties.Name="태양계 실행" ToolTip="태양계 실행" Grid.Row="1" Grid.Column="1"
                                         Margin="1"
                                         Click="StartAppBtn_Click"
                                         Tag="3"
@@ -554,7 +521,7 @@
                                            Stretch="UniformToFill"/>
                                 </Button>
 
-                                <Button Grid.Row="2" Grid.Column="0"
+                                <Button AutomationProperties.Name="소방안전 실행" ToolTip="소방안전 실행" Grid.Row="2" Grid.Column="0"
                                         Margin="1"
                                         Click="StartAppBtn_Click"
                                         Tag="4"
@@ -564,7 +531,7 @@
                                            Stretch="UniformToFill"/>
                                 </Button>
 
-                                <Button Grid.Row="2" Grid.Column="1"
+                                <Button AutomationProperties.Name="쥬라기공원 실행" ToolTip="쥬라기공원 실행" Grid.Row="2" Grid.Column="1"
                                         Margin="1"
                                         Click="StartAppBtn_Click"
                                         Tag="5"
@@ -574,7 +541,7 @@
                                            Stretch="UniformToFill"/>
                                 </Button>
 
-                                <Button Grid.Row="3" Grid.Column="0"
+                                <Button AutomationProperties.Name="브레인팝 실행" ToolTip="브레인팝 실행" Grid.Row="3" Grid.Column="0"
                                         Margin="1"
                                         Click="StartAppBtn_Click"
                                         Tag="6"
@@ -584,7 +551,7 @@
                                            Stretch="UniformToFill"/>
                                 </Button>
 
-                                <Button Grid.Row="3" Grid.Column="1"
+                                <Button AutomationProperties.Name="스마트팜 실행" ToolTip="스마트팜 실행" Grid.Row="3" Grid.Column="1"
                                         Margin="1"
                                         Click="StartAppBtn_Click"
                                         Tag="7"
@@ -594,7 +561,7 @@
                                            Stretch="UniformToFill"/>
                                 </Button>
 
-                                <Button Grid.Row="4" Grid.Column="0"
+                                <Button AutomationProperties.Name="박물관 실행" ToolTip="박물관 실행" Grid.Row="4" Grid.Column="0"
                                         Margin="1"
                                         Click="StartAppBtn_Click"
                                         Tag="8"
@@ -604,7 +571,7 @@
                                            Stretch="UniformToFill"/>
                                 </Button>
 
-                                <Button Grid.Row="4" Grid.Column="1"
+                                <Button AutomationProperties.Name="세계여행 실행" ToolTip="세계여행 실행" Grid.Row="4" Grid.Column="1"
                                         Margin="1"
                                         Click="StartAppBtn_Click"
                                         Tag="9"

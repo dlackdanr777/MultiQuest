@@ -4,11 +4,11 @@
         Title="사용자 지정 ID 변경 이력"
         Height="430" Width="760"
         WindowStartupLocation="CenterOwner"
-        Background="#0E1116">
+        Background="#0B0D1B">
     <Window.Resources>
-        <SolidColorBrush x:Key="Text" Color="#D8E2F1"/>
-        <SolidColorBrush x:Key="Card" Color="#141A24"/>
-        <SolidColorBrush x:Key="Stroke" Color="#223047"/>
+        <SolidColorBrush x:Key="Text" Color="#F2F4FF"/>
+        <SolidColorBrush x:Key="Card" Color="#171B30"/>
+        <SolidColorBrush x:Key="Stroke" Color="#303652"/>
         <Style TargetType="Button">
             <Setter Property="Foreground" Value="{StaticResource Text}"/>
             <Setter Property="Background" Value="#1A2230"/>
@@ -30,14 +30,14 @@
                 <Run Text="현재 ID: "/>
                 <Run x:Name="CurrentUserIdText" FontWeight="SemiBold"/>
             </TextBlock>
-            <TextBlock Foreground="#9DB0C9" Margin="24,0,0,0">
+            <TextBlock Foreground="#A0A9C7" Margin="24,0,0,0">
                 <Run Text="마지막 정상 ID: "/>
                 <Run x:Name="LastGoodUserIdText" FontWeight="SemiBold"/>
             </TextBlock>
         </StackPanel>
 
         <DockPanel Grid.Row="1" Margin="0,0,0,8">
-            <TextBox x:Name="NewUserIdBox"
+            <TextBox x:Name="NewUserIdBox" AutomationProperties.Name="새 관리 ID"
                      Width="240"
                      Height="30"
                      Margin="0,0,8,0"

@@ -23,7 +23,7 @@ namespace MultiQuest_Management
             DeviceIp = IpBox.Text.Trim();
             if (string.IsNullOrWhiteSpace(DeviceName) || string.IsNullOrWhiteSpace(DeviceIp))
             {
-                MessageBox.Show("Name°ú IP¸¦ ¸ğµÎ ÀÔ·ÂÇÏ¼¼¿ä.");
+                MessageBox.Show("ê¸°ê¸° ì´ë¦„ê³¼ IP ì£¼ì†Œë¥¼ ëª¨ë‘ ì…ë ¥í•˜ì„¸ìš”.");
                 return;
             }
 
