@@ -1,0 +1,26 @@
+managerStartHead=2fe7627927cb056ca2a474a7afb016426ef365a3
+agentStartHead=43c164d7796374f8739d10970efc814192bc76f5
+zipSha256=375483b59127b6c8a270e5c9f09e988dc6068db346e168f4054c670239b3f5e5
+managerPatchSha256=a1a0ad7cdaa97f34de47da14cf30525413cde01303ba4e209b02936d3325f6ac
+agentPatchSha256=6b840ac5bbb32939d9d3fc2381de26587b854fdb87ddda5cd09a6e28fc0d7077
+packageManagerFiles=2
+packageAgentFiles=2
+localProductFiles=2
+localTestFiles=4
+commit=false
+push=false
+
+Package postimage:
+MultiQuest-Management/AutoMirrorGate.cs = 7c80a426ad632598358a0b75714206ba6c0b0558
+MultiQuestAgent/AgentService.kt = b737276deacd79d435c78477aca11dfe6b4bb24f
+MultiQuestAgent/AgentStatus.kt = 8fd0662a5dd8e4a19097d37846456a2bb88e6440
+
+Local Manager corrections:
+MainWindow.xaml.cs = initial generation-0 retry and picture observation decoupling.
+AgentDiscoverySupport.cs = explicit initialStart policy with safe default false.
+
+Test-only additions:
+MultiQuest-AgentSimulator/SimulationModels.cs
+MultiQuest-AgentSimulator/SimulatedAgent.cs
+MultiQuest-Management.IdentityTests/Program.cs
+MultiQuest-Management.IntegrationTests/LocalVideoIntegrationScenario.cs

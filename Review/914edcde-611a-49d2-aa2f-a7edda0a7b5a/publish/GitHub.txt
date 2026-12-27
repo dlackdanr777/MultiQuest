@@ -1,0 +1,6 @@
+[Fix] 절전 중 자동 미러링 복구 차단 및 초기 수신 보장
+
+- R4.3.1 SleepGuard를 적용해 화면 OFF·절전·Doze·알 수 없는 기본 디스플레이 상태에서 자동 복구 예약을 차단했습니다.
+- 최초 RTSP 수신 경합과 PictureWatch 관찰 범위를 분리해 generation 0 수신과 검은 장면 복귀를 유지했습니다.
+- WPF Gate/Identity, Agent JVM, 13대 sleep/dark, 180초 10회 전체보기, 16대 동일 세션 영상을 검증했습니다.
+- 실물 Quest 센서, 권한 화면, 125/150% DPI와 고대비는 미검증입니다.

@@ -38,6 +38,19 @@ internal static partial class Program
         string profile =
             Option(args, "--profile") ??
             "640x360-12";
+        bool sleepGuard =
+            Array.Exists(
+                args,
+                value =>
+                    value ==
+                    "--mq-test-sleep-guard");
+        if (sleepGuard &&
+            requestedCount != 13)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(requestedCount),
+                "SleepGuard 실제 검증은 13대를 사용해야 합니다.");
+        }
         int sourceOutageSeconds =
             IntOption(
                 args,
@@ -146,7 +159,7 @@ internal static partial class Program
                 manager,
                 TimeSpan.FromSeconds(45));
             long[] baselinePlayRequests =
-                sharedMirror
+                sharedMirror || sleepGuard
                     ? fleet.Agents
                         .OrderBy(agent => agent.Index)
                         .Select(
@@ -155,7 +168,7 @@ internal static partial class Program
                         .ToArray()
                     : [];
             long[] baselineCaptureCommands =
-                sharedMirror
+                sharedMirror || sleepGuard
                     ? fleet.Agents
                         .OrderBy(agent => agent.Index)
                         .Select(
@@ -193,6 +206,12 @@ internal static partial class Program
                 ReadBaselinePlayerGenerations(
                     managerRoot,
                     requestedCount);
+            JsonElement sleepBaseline =
+                sleepGuard
+                    ? ReadManagerSnapshot(managerRoot)
+                    : default;
+            var sleepObservations =
+                new List<object>();
             Stopwatch clock =
                 Stopwatch.StartNew();
             var fired = new HashSet<int>();
@@ -235,7 +254,22 @@ internal static partial class Program
                             lastEncoderCpu));
                     nextResourceSample += 5;
                 }
-                if (
+                if (sleepGuard)
+                {
+                    ApplySleepGuardTimeline(
+                        elapsed,
+                        fleet,
+                        fired);
+                    CaptureSleepGuardObservation(
+                        elapsed,
+                        managerRoot,
+                        fleet,
+                        fired,
+                        sleepObservations,
+                        sleepBaseline,
+                        baselinePlayerGenerations);
+                }
+                else if (
                     requestedCount == 2 &&
                     !longIsolation)
                 {
@@ -378,6 +412,94 @@ internal static partial class Program
                                 finalCaptureCommands,
                             NewCaptureCommands =
                                 newCaptureCommands
+                        }));
+            }
+            if (sleepGuard)
+            {
+                int baselinePlayers =
+                    sleepBaseline
+                        .GetProperty("RtspLifetime")
+                        .GetProperty("CreatedPlayers")
+                        .GetInt32();
+                int baselineMedia =
+                    sleepBaseline
+                        .GetProperty("RtspLifetime")
+                        .GetProperty("CreatedMedia")
+                        .GetInt32();
+                int finalPlayers =
+                    finalSnapshot
+                        .GetProperty("RtspLifetime")
+                        .GetProperty("CreatedPlayers")
+                        .GetInt32();
+                int finalMedia =
+                    finalSnapshot
+                        .GetProperty("RtspLifetime")
+                        .GetProperty("CreatedMedia")
+                        .GetInt32();
+                long[] finalPlayRequests =
+                    fleet.Agents
+                        .OrderBy(agent => agent.Index)
+                        .Select(
+                            agent =>
+                                agent.RtspPlayRequestCount)
+                        .ToArray();
+                long[] finalCaptureCommands =
+                    fleet.Agents
+                        .OrderBy(agent => agent.Index)
+                        .Select(
+                            agent =>
+                                agent.CaptureCommandCount)
+                        .ToArray();
+                long[] newPlayRequests =
+                    finalPlayRequests
+                        .Zip(
+                            baselinePlayRequests,
+                            (final, baseline) =>
+                                final - baseline)
+                        .ToArray();
+                long[] newCaptureCommands =
+                    finalCaptureCommands
+                        .Zip(
+                            baselineCaptureCommands,
+                            (final, baseline) =>
+                                final - baseline)
+                        .ToArray();
+                Require(
+                    finalPlayers == baselinePlayers &&
+                    finalMedia == baselineMedia,
+                    "절전 복귀 중 player/media가 재생성됐습니다.");
+                Require(
+                    newPlayRequests.All(
+                        count => count == 0),
+                    "절전 복귀 중 추가 RTSP PLAY가 발생했습니다.");
+                Require(
+                    newCaptureCommands.All(
+                        count => count == 0),
+                    "절전 복귀 중 Agent 재캡처 명령이 발생했습니다.");
+                Require(
+                    sleepObservations.Count == 3,
+                    "SleepGuard 표본 3개가 수집되지 않았습니다.");
+                await File.WriteAllTextAsync(
+                    Path.Combine(
+                        scenarioRoot,
+                        "sleep-guard.json"),
+                    JsonSerializer.Serialize(
+                        new
+                        {
+                            BaselinePlayers =
+                                baselinePlayers,
+                            BaselineMedia =
+                                baselineMedia,
+                            FinalPlayers =
+                                finalPlayers,
+                            FinalMedia =
+                                finalMedia,
+                            NewPlayRequests =
+                                newPlayRequests,
+                            NewCaptureCommands =
+                                newCaptureCommands,
+                            Observations =
+                                sleepObservations
                         }));
             }
             _report.Metrics.ManagerWorkingSetMb =
@@ -556,6 +678,136 @@ internal static partial class Program
             await ResumeLocalVideoCaptureAsync(
                 source);
         }
+    }
+
+    private static void ApplySleepGuardTimeline(
+        int elapsedSeconds,
+        AgentSimulatorFleet fleet,
+        HashSet<int> fired)
+    {
+        SimulatedAgent source =
+            fleet.Agents[fleet.Agents.Count - 1];
+        if (elapsedSeconds >= 5 &&
+            fired.Add(105))
+            source.SetDisplayState(false, 5_000);
+        if (elapsedSeconds >= 9 &&
+            fired.Add(109))
+            source.SetDisplayState(false, 5_000);
+        if (elapsedSeconds >= 20 &&
+            fired.Add(120))
+            source.SetDisplayState(true, 20_000);
+        if (elapsedSeconds >= 24 &&
+            fired.Add(124))
+            source.SetDisplayState(true, 24_000);
+    }
+
+    private static void CaptureSleepGuardObservation(
+        int elapsedSeconds,
+        string managerRoot,
+        AgentSimulatorFleet fleet,
+        HashSet<int> fired,
+        List<object> observations,
+        JsonElement baseline,
+        IReadOnlyDictionary<string, int>
+            baselineGenerations)
+    {
+        string? label = null;
+        int trigger = 0;
+        if (elapsedSeconds >= 10 &&
+            fired.Add(1010))
+        {
+            label = "screen-off";
+            trigger = 1;
+        }
+        else if (elapsedSeconds >= 18 &&
+                 fired.Add(1018))
+        {
+            label = "sleep-sustained";
+            trigger = 1;
+        }
+        else if (elapsedSeconds >= 27 &&
+                 fired.Add(1027))
+        {
+            label = "wake-paired";
+            trigger = 2;
+        }
+        if (trigger == 0)
+            return;
+
+        JsonElement snapshot =
+            ReadManagerSnapshot(managerRoot);
+        JsonElement[] devices =
+            ReadDeviceSnapshots(snapshot);
+        SimulatedAgent source =
+            fleet.Agents[fleet.Agents.Count - 1];
+        JsonElement target =
+            devices.First(
+                device =>
+                    string.Equals(
+                        device
+                            .GetProperty("DeviceId")
+                            .GetString(),
+                        source.State.DeviceId,
+                        StringComparison
+                            .OrdinalIgnoreCase));
+        int expectedDisplayState = trigger;
+        Require(
+            target
+                .GetProperty("MirrorDisplayState")
+                .GetInt32() ==
+                expectedDisplayState,
+            $"{label}: Manager display state mismatch");
+        Require(
+            target
+                .GetProperty("Interactive")
+                .GetBoolean() ==
+                (trigger == 2) &&
+            target
+                .GetProperty("DeviceIdle")
+                .GetBoolean() ==
+                (trigger == 1),
+            $"{label}: Manager power state mismatch");
+        Require(
+            snapshot
+                .GetProperty("PendingRecoveries")
+                .GetInt32() == 0,
+            $"{label}: automatic recovery is pending");
+        Require(
+            snapshot
+                .GetProperty("RtspLifetime")
+                .GetProperty("CreatedPlayers")
+                .GetInt32() ==
+            baseline
+                .GetProperty("RtspLifetime")
+                .GetProperty("CreatedPlayers")
+                .GetInt32(),
+            $"{label}: player recreated");
+        Require(
+            target
+                .GetProperty("PlayerSessionGeneration")
+                .GetInt32() ==
+            baselineGenerations[
+                source.State.DeviceId],
+            $"{label}: player session changed");
+        observations.Add(
+            new
+            {
+                Label = label,
+                ElapsedSeconds =
+                    elapsedSeconds,
+                MirrorDisplayState =
+                    expectedDisplayState,
+                PendingRecoveries = 0,
+                CreatedPlayers =
+                    snapshot
+                        .GetProperty("RtspLifetime")
+                        .GetProperty("CreatedPlayers")
+                        .GetInt32(),
+                PlayerSessionGeneration =
+                    target
+                        .GetProperty("PlayerSessionGeneration")
+                        .GetInt32()
+            });
     }
 
     private static async Task ResumeLocalVideoCaptureAsync(

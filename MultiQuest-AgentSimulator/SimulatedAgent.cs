@@ -64,6 +64,21 @@ public sealed class SimulatedAgent : IAsyncDisposable
         Interlocked.Read(ref _executedCommandSequence);
     public long CaptureCommandCount =>
         Interlocked.Read(ref _captureCommandSequence);
+    public void SetDisplayState(bool on, long sampledAtElapsedMs)
+    {
+        lock (_lock)
+        {
+            State.MirrorDisplayState = on ? 2 : 1;
+            State.Interactive = on;
+            State.DeviceIdle = !on;
+            State.PowerSampleValid = true;
+            State.PowerSampleAtElapsedMs = sampledAtElapsedMs;
+            State.PowerSampleAgeMs = 0;
+            State.LastScreenEvent = on ? "SCREEN_ON" : "SCREEN_OFF";
+            State.LastScreenEventAtElapsedMs = sampledAtElapsedMs;
+            State.LastScreenEventAgeMs = 0;
+        }
+    }
     public string LastCaptureCommandBody =>
         Volatile.Read(ref _lastCaptureCommandBody);
     public string DeviceIdAfterNextStatus { get; set; } = string.Empty;

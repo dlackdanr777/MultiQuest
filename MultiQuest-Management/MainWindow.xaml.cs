@@ -274,6 +274,7 @@ namespace MultiQuest_Management
             public required RtspRecoveryOperation Operation { get; init; }
             public required string Reason { get; init; }
             public required bool RequireRunning { get; init; }
+            public required long MirrorEpoch { get; init; }
             public required bool AllowDuringManualRecovery { get; init; }
             public required long RecoveryEpoch { get; init; }
             public CancellationToken CancellationToken { get; init; }
@@ -780,6 +781,9 @@ namespace MultiQuest_Management
                             // 전원 표본과 신규 인코딩을 PC 표시 카운터와 분리해 기록한다.
                             PowerSampleValid = device.LastAgentStatus?.PowerSampleValid,
                             PowerSampleAgeMs = device.LastAgentStatus?.PowerSampleAgeMs,
+                            MirrorDisplayState =
+                                device.LastAgentStatus?
+                                    .MirrorDisplayState,
                             Interactive = device.LastAgentStatus?.Interactive,
                             DeviceIdle = device.LastAgentStatus?.DeviceIdle,
                             LastScreenEvent = device.LastAgentStatus?.LastScreenEvent,
@@ -1848,7 +1852,7 @@ namespace MultiQuest_Management
                                         }
                                     }
                                 }
-                                else if (rtspFrozen && httpSaysRunning && !d.DeferIdleStall)
+                                else if (rtspFrozen && httpSaysRunning && d.CanAutoRetry && !d.DeferIdleStall)
                                 {
                                     // Android Agent는 RUNNING입니다.
                                     // WPF RTSP 타일만 멈춘 상태이므로 StreamState는 Agent 값을 유지합니다.
@@ -1987,7 +1991,7 @@ namespace MultiQuest_Management
                             {
                                 bool eligible = !_isShuttingDown && !rtspAddressUnavailable &&
                                     !rtspAddressMismatch && !d.HasIdentityNotice &&
-                                    !d.HasIdleHint && status.StreamGeneration is >= 0 &&
+                                    !d.MirrorGuard.Waiting() && !d.HasIdleHint && status.StreamGeneration is >= 0 &&
                                     status.StreamState == "RUNNING" && status.RtspClientCount > 0 &&
                                     status.Interactive && !status.DeviceIdle &&
                                     status.PowerSampleValid == true && status.PowerSampleAgeMs is >= 0 and <= 30000 &&
@@ -2007,7 +2011,7 @@ namespace MultiQuest_Management
                             bool agentRunning = string.Equals(
                                 d.StreamState, "RUNNING", StringComparison.OrdinalIgnoreCase);
 
-                            if (agentRunning && d.Rtsp != null && !d.DeferIdleStall)
+                            if (agentRunning && d.Rtsp != null && d.CanAutoRetry && !d.DeferIdleStall)
                             {
                                 bool hasTelemetry =
                                     status.EncodedFrameCount.HasValue ||
@@ -3091,7 +3095,7 @@ namespace MultiQuest_Management
                 case RtspMirroringControlAction.StartProbe:
                     if (!IsAdaptiveMirroringProbeCurrent(
                             device,
-                            probeSnapshot))
+                            probeSnapshot) || !device.MirrorGuard.Reserve(Environment.TickCount64))
                     {
                         DeferAdaptiveMirroringProbe(
                             device,
@@ -6658,7 +6662,8 @@ namespace MultiQuest_Management
                                     device)
                         });
                 }
-                else if (urlChanged)
+                else if (urlChanged ||
+                         device.Rtsp?.PlayerSessionGeneration == 0)
                 {
                     device.Rtsp!
                         .UpdateAgent(agent);
@@ -6925,6 +6930,17 @@ namespace MultiQuest_Management
                                                         0,
                                                     status?
                                                         .ManagementNetworkRevision);
+                                            bool statusEvidenceCurrent =
+                                                RtspQualityProductionFeedPolicy
+                                                    .IsStatusEvidenceCurrent(
+                                                        status,
+                                                        device
+                                                            .ConnectionDiagnostic
+                                                            .Snapshot,
+                                                        DateTimeOffset
+                                                            .UtcNow);
+                                            bool initialStart =
+                                                player.PlayerSessionGeneration == 0;
                                             return IsAgentStatusResultRequestCurrent(
                                                        statusRequest) &&
                                                 Devices.Any(
@@ -6962,22 +6978,23 @@ namespace MultiQuest_Management
                                                         status?
                                                             .ManagementIpv4,
                                                         statusCurrent:
-                                                            RtspQualityProductionFeedPolicy
-                                                                .IsStatusEvidenceCurrent(
-                                                                    status,
-                                                                    device
-                                                                        .ConnectionDiagnostic
-                                                                        .Snapshot,
-                                                                    DateTimeOffset
-                                                                        .UtcNow),
+                                                            statusEvidenceCurrent,
                                                         manualStop:
                                                             status != null &&
                                                             ConnectionDiagnosticPolicy
                                                                 .IsManualStop(
-                                                                    status));
+                                                                    status),
+                                                        initialStart:
+                                                            initialStart);
                                         },
                                         () =>
                                         {
+                                            bool waiting =
+                                                device.MirrorGuard.Waiting();
+                                            bool blockedResume =
+                                                device.MirrorGuard.NeedsResume() &&
+                                                !device.CanAutoRetry;
+                                            if (waiting || blockedResume) return;
                                             EnsureRtspVideoViewAttachment(device);
                                             device.Rtsp?
                                                 .Start(
@@ -8126,6 +8143,7 @@ namespace MultiQuest_Management
                     "manual refresh:",
                     StringComparison.OrdinalIgnoreCase) ==
                 true;
+            if (!manualRecovery && !device.CanAutoRetry) return null;
             if (!manualRecovery &&
                 _rtspMirroringControl
                     .IsReceivingSuppressed(
@@ -8166,6 +8184,7 @@ namespace MultiQuest_Management
             }
             return new RtspRecoveryRequest
             {
+                MirrorEpoch = device.MirrorGuard.Epoch(),
                 Device = device,
                 OperationKey =
                     GetDeviceOperationKey(device),
@@ -8503,8 +8522,10 @@ namespace MultiQuest_Management
 
         private bool TryReserveRestart(RtspRecoveryRequest request)
         {
-            if (request.AllowDuringManualRecovery || request.Reason == "url-changed")
-                return true;
+            if (request.AllowDuringManualRecovery) return true;
+            if (!request.Device.CanAutoRetry || request.MirrorEpoch != request.Device.MirrorGuard.Epoch()) return false;
+            if (request.Reason == "url-changed")
+                return request.Device.MirrorGuard.Reserve(Environment.TickCount64);
 
             // Preserve reconnect and stream-up requests. Only stale-frame retries wait for wake.
             if (request.Player != null && request.Device.DeferIdleStall &&
@@ -8522,7 +8543,7 @@ namespace MultiQuest_Management
             if (!_restartWindows.TryGetValue(request.OperationKey, out var window))
                 _restartWindows[request.OperationKey] = window = new RtspRestartWindow();
             if (window.TryReserve(Environment.TickCount64))
-                return true;
+                return request.Device.MirrorGuard.Reserve(Environment.TickCount64);
 
             TraceRecovery(request, "blocked:restart-window");
             return false;
@@ -8541,7 +8562,8 @@ namespace MultiQuest_Management
             long currentEpoch =
                 _rtspRecoveryEpochs.Capture(
                     request.Device);
-            return !_receiveGuard.IsBlocked(request.Device.AgentDeviceId) &&
+            return (request.AllowDuringManualRecovery || request.Device.MirrorGuard.Current(request.MirrorEpoch, Environment.TickCount64)) &&
+                !_receiveGuard.IsBlocked(request.Device.AgentDeviceId) &&
                 AgentRtspRecoveryPolicy.IsEpochCurrent(
                        request.RecoveryEpoch,
                        currentEpoch) &&
@@ -8718,7 +8740,7 @@ namespace MultiQuest_Management
                 status != null &&
                 ConnectionDiagnosticPolicy
                     .IsManualStop(status);
-            if (!statusCurrent || manualStop || device.DeferIdleStall || _receiveGuard.IsBlocked(device.AgentDeviceId))
+            if (!device.CanAutoRetry || !statusCurrent || manualStop || device.DeferIdleStall || _receiveGuard.IsBlocked(device.AgentDeviceId))
                 return;
             bool receivingSuppressed =
                 _rtspMirroringControl
@@ -8956,7 +8978,12 @@ namespace MultiQuest_Management
                     _rtspWasDown.Contains(key);
             }
 
-            if (!shouldRestart)
+            // A power transition alone is not a failure. Let the existing renderer recover.
+            if (!shouldRestart && device.MirrorGuard.NeedsResume() &&
+                device.Rtsp is {IsPlaying:true,IsFrozen:false} running &&
+                AgentRtspRecoveryPolicy.HasRecentVideo(running.HasVideoOutputEvidence,running.VideoEvidenceAgeMilliseconds))
+                return;
+            if (!device.CanAutoRetry || (!shouldRestart && !device.MirrorGuard.NeedsResume()))
                 return;
 
             if (!CanHardRestartRtsp(key, cooldownMs: 12000))
@@ -11433,6 +11460,7 @@ namespace MultiQuest_Management
         // 새로운 Agent API 속성 (선택적)
         public int ApiVersion { get; set; }
         public bool Interactive { get; set; }
+        public int? MirrorDisplayState { get; set; }
         public bool DeviceIdle { get; set; }
         public bool? PowerSampleValid { get; set; }
         public long? PowerSampleAtElapsedMs { get; set; }
@@ -12394,6 +12422,7 @@ namespace MultiQuest_Management
                 if (!ReferenceEquals(_lastAgentStatus, value))
                 {
                     _lastAgentStatus = value;
+                    ObserveAutoMirror(value);
                     RefreshWallLabel();
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(ConnectionStatusText));
@@ -12504,6 +12533,21 @@ namespace MultiQuest_Management
                 guide=HasIdentityConflict?"같은 ID로 등록된 기기가 있습니다. 등록 설정에서 기기를 확인하세요.":
                     "기기 정보를 확인하고 있어요. 계속되면 헤드셋에서 MultiQuest Agent가 켜져 있는지 확인하세요.";
             }
+            else if(connected && sameSource && sample!=null && ConnectionDiagnosticPolicy.IsManualStop(sample))
+            {
+                label="화면 공유 중지";
+                guide="직접 중지한 상태입니다. 다시 보려면 기기에서 화면 공유를 켜세요.";
+            }
+            else if(MirrorGuard.Waiting() && connected && sameSource)
+            {
+                label=sample?.MirrorDisplayState == 0 ? "화면 상태 확인 중" : "화면 꺼짐 · 복귀 대기";
+                guide="기기를 착용하고 화면이 켜지면 다시 확인합니다. 새로고침할 필요가 없습니다.";
+            }
+            else if(MirrorGuard.Exhausted() && !video && connected && sameSource && !HasDiagnostic && !DiagnosticIsRecovering)
+            {
+                label="자동 복구 대기";
+                guide="자동 복구 한도에 도달했습니다. 헤드셋 화면과 Wi-Fi를 확인하고 필요하면 ↻를 눌러 주세요.";
+            }
             else if(DiagnosticIsRecovering)
             {
                 label="다시 연결 중";
@@ -12519,11 +12563,6 @@ namespace MultiQuest_Management
                 label=Status=="Checking"?"연결 확인 중":Status=="Unstable"?"응답 지연":"연결 끊김";
                 guide=Status=="Checking"?"연결 상태를 확인하는 동안 잠시 기다려 주세요.":
                     "헤드셋을 깨우고 PC와 같은 Wi-Fi에 연결하세요. MultiQuest Agent를 열고 ‘기기 찾기’를 누르세요.";
-            }
-            else if(sample!=null && ConnectionDiagnosticPolicy.IsManualStop(sample))
-            {
-                label="화면 공유 중지";
-                guide="직접 중지한 상태입니다. 다시 보려면 기기에서 화면 공유를 켜세요.";
             }
             else if(HasIdleHint || ShowDarkWarning || ShowSourceWarning || !video)
             {
@@ -13006,7 +13045,48 @@ namespace MultiQuest_Management
             !AgentIdentity.IsGeneratedName(s.DeviceName, s.DeviceId, s.Host, s.Model)
                 ? s.DeviceName.Trim() : null;
 
+        internal readonly AutoMirrorGate MirrorGuard = new();
+        private bool _expectDisplayState;
+        private RtspTileViewModel? _observedPlayer;
+        private long _observedTime, _observedPictures;
+        private int _observedSession;
+        internal bool AutoMirrorReady => MirrorGuard.Ready(Environment.TickCount64);
+        internal bool CanAutoRetry => MirrorGuard.MayRetry(Environment.TickCount64);
+
+        private void ObserveAutoMirror(QuestAgentInfo? status)
+        {
+            long now = Environment.TickCount64;
+            if (status == null)
+            {
+                MirrorGuard.Observe(now,false,false,0,false);
+                _observedPlayer = null;
+                return;
+            }
+            var tile = Rtsp;
+            bool hasInteractive=status.ReportedFields.Contains("interactive");
+            bool hasIdle=status.ReportedFields.Contains("deviceIdle");
+            bool screenOff=string.Equals(status.LastScreenEvent,"SCREEN_OFF",StringComparison.OrdinalIgnoreCase);
+            _expectDisplayState |= status.MirrorDisplayState.HasValue;
+            bool off=MirrorGuard.ShouldHold(hasInteractive,status.Interactive,status.DeviceIdle,
+                status.MirrorDisplayState.HasValue,status.MirrorDisplayState ?? 0,screenOff);
+            bool valid=(!_expectDisplayState || status.MirrorDisplayState == 2) &&
+                hasInteractive && hasIdle && status.Interactive && !status.DeviceIdle &&
+                status.PowerSampleValid==true && status.PowerSampleAgeMs.HasValue &&
+                !ConnectionDiagnosticPolicy.IsManualStop(status);
+            bool progressing=tile!=null && ReferenceEquals(tile,_observedPlayer) &&
+                _observedSession==tile.PlayerSessionGeneration && tile.IsPlaying && !tile.IsFrozen &&
+                tile.HasVideoOutputEvidence && (tile.TimeChangedCount>_observedTime ||
+                tile.DisplayedPictures>_observedPictures);
+            _observedPlayer=tile;
+            _observedTime=tile?.TimeChangedCount ?? 0;
+            _observedPictures=tile?.DisplayedPictures ?? 0;
+            _observedSession=tile?.PlayerSessionGeneration ?? 0;
+            MirrorGuard.Observe(now,off,valid,status.PowerSampleAgeMs ?? -1,progressing,
+                status.PowerSampleAtElapsedMs ?? -1);
+        }
+
         internal bool DeferIdleStall =>
+            !AutoMirrorReady ||
             CurrentScreenSample is { } s &&
             ScreenObservation.DeferStall(HasRecentIdleEvidence(false), HasFreshSource,
                 HasSourceWarningEvidence, ConnectionDiagnosticPolicy.IsManualStop(s));
@@ -13049,7 +13129,7 @@ namespace MultiQuest_Management
         public void ObservePowerPoll(
             QuestAgentInfo? status)
         {
-            if (status == null) Rtsp?.ResetPicture();
+            if (status == null) { ObserveAutoMirror(null); Rtsp?.ResetPicture(); }
             bool validRunningSample =
                 status?.StreamState == "RUNNING" &&
                 status.StreamGeneration is > 0 &&
@@ -13263,7 +13343,7 @@ namespace MultiQuest_Management
                     return "화면 어두움 · 착용 확인";
 
                 if (ShowSourceWarning)
-                    return DeferIdleStall ? "절전 추정 · 착용 확인" : "신규 영상 미확인";
+                    return MirrorGuard.Waiting() ? "절전 추정 · 착용 확인" : "신규 영상 미확인";
 
                 if (TryGetBatteryWarning(out string warning))
                 {

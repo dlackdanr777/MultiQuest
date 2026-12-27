@@ -1,0 +1,127 @@
+{
+  "run": "5dc5bd61dd854661ae9bbcc49850db74",
+  "plan": [
+    "virtual",
+    "picture",
+    "dark13"
+  ],
+  "selection": [
+    "case-05"
+  ],
+  "state": "COMPLETE",
+  "steps": [
+    {
+      "task": "virtual",
+      "state": "PASS",
+      "origin": "5dc5bd61dd854661ae9bbcc49850db74",
+      "operation": "complete",
+      "key": "ff8b5fef6554fd7d81f928650afe6a985461dcedd6b083956a31b1a90dc00487",
+      "end": 1798355430.7228258,
+      "elapsed": 0.1667503999779001,
+      "data": {
+        "passed": 10
+      },
+      "proof": "8497a85938b2bc173ab3f6e1f254219395850bcb1e18b073ed5e1dfde5265885"
+    },
+    {
+      "task": "picture",
+      "state": "PASS",
+      "origin": "5dc5bd61dd854661ae9bbcc49850db74",
+      "operation": "complete",
+      "key": "cc6c37b3108633649128709a888231751cd3e50ede8608e429acc4eb4885f582",
+      "end": 1798355432.4790642,
+      "elapsed": 0.224297100037802,
+      "data": {
+        "passed": 32
+      },
+      "proof": "1e983e3fea218266bbd25c40449dc05608d9b6b99c3d18c57afe8aba040fd9e5"
+    },
+    {
+      "task": "dark13",
+      "state": "PASS",
+      "origin": "5dc5bd61dd854661ae9bbcc49850db74",
+      "operation": "complete",
+      "key": "1c43acfe28099c57ccfc8008da06ddd41aa8d64099346973cacbd41ed3e156cd",
+      "end": 1798355763.6529794,
+      "elapsed": 316.9406184999971,
+      "data": {
+        "checkpoints": 10,
+        "samples": 59,
+        "darkRecovery": true,
+        "maxPrivate": 838266880,
+        "cpu": {
+          "Average": 3.1595069961473397,
+          "P50": 3.0723216196298493,
+          "P95": 4.8615047714599795,
+          "Maximum": 5.599454355479332
+        },
+        "probe": {
+          "target": {
+            "callback": 10,
+            "take": 10,
+            "young": 2,
+            "suspect": 5,
+            "accepted": 10,
+            "waiting": 5,
+            "dark": 7,
+            "reset": 1,
+            "bright": 3,
+            "unmatched": 104,
+            "epochChange": 1,
+            "reserved": 10,
+            "poll": 101
+          },
+          "brightTiles": 13,
+          "darkWrites": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1129
+          ],
+          "postDarkWrites": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            922
+          ]
+        }
+      },
+      "proof": "f05f7138296c51d274b2ddd5bfdb92763d76b8de84f4df8f914a8895013fb0ec"
+    }
+  ],
+  "builds": 3,
+  "prior": null,
+  "pid": 16904,
+  "static": [
+    "07-binding-static",
+    "08-export-static"
+  ],
+  "fingerprint": "730fdc1950457d4cfa8e5afc722178a1b13e30bf91745691b835d008d040520c",
+  "planHash": "8c09e17976f34cd181d49724fedbabdc3ce7a32926fbdd2a27ad7fe5b9a319e2",
+  "head": "2fe7627927cb056ca2a474a7afb016426ef365a3",
+  "reused": [],
+  "executed": [
+    "virtual",
+    "picture",
+    "dark13"
+  ],
+  "seconds": 343.4
+}

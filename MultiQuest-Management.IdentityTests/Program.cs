@@ -2065,6 +2065,48 @@ internal static class Program
                     managementNetworkAvailable: true,
                     managementIpv4: device.AgentHost),
             "현재 지연 RTSP 시작 조건이 유효하지 않다고 판정됐습니다.");
+        Require(
+            !AgentRtspRecoveryPolicy
+                .IsStaggeredStartCurrent(
+                    expected,
+                    statusSequence,
+                    epochs.Capture(device),
+                    device.RegisteredAtUtc,
+                    recoveryTarget,
+                    device.StreamState,
+                    managementNetworkAvailable: true,
+                    managementIpv4: device.AgentHost,
+                    statusCurrent: false),
+            "기존 플레이어의 만료된 상태를 지연 시작 가능으로 판정했습니다.");
+        Require(
+            AgentRtspRecoveryPolicy
+                .IsStaggeredStartCurrent(
+                    expected,
+                    statusSequence,
+                    epochs.Capture(device),
+                    device.RegisteredAtUtc,
+                    recoveryTarget,
+                    device.StreamState,
+                    managementNetworkAvailable: true,
+                    managementIpv4: device.AgentHost,
+                    statusCurrent: false,
+                    initialStart: true),
+            "최초 RTSP 수신을 상태 유효성 경합으로 차단했습니다.");
+        Require(
+            !AgentRtspRecoveryPolicy
+                .IsStaggeredStartCurrent(
+                    expected,
+                    statusSequence,
+                    epochs.Capture(device),
+                    device.RegisteredAtUtc,
+                    recoveryTarget,
+                    device.StreamState,
+                    managementNetworkAvailable: true,
+                    managementIpv4: device.AgentHost,
+                    statusCurrent: false,
+                    manualStop: true,
+                    initialStart: true),
+            "직접 중지 상태의 최초 수신을 허용했습니다.");
 
         using var releaseDelay =
             new SemaphoreSlim(0, 1);

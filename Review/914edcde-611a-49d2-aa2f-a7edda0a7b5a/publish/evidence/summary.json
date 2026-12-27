@@ -1,0 +1,64 @@
+{
+  "source": "ACTUAL",
+  "platform": "WPF and Android build",
+  "managerHead": "2fe7627927cb056ca2a474a7afb016426ef365a3",
+  "agentHead": "43c164d7796374f8739d10970efc814192bc76f5",
+  "build": {
+    "managerDebugErrors": 0,
+    "managerReleaseErrors": 0,
+    "managerWarnings": 642,
+    "agentJvmTests": 157,
+    "agentJvmFailures": 0,
+    "agentDebugBuild": "PASS"
+  },
+  "gates": {
+    "csharp": 28,
+    "identity": 114,
+    "picture": 32,
+    "virtual": 10
+  },
+  "dark13": {
+    "seconds": 300,
+    "checkpoints": 10,
+    "samples": 59,
+    "darkRecovery": true,
+    "playerRecreation": 0
+  },
+  "sharedMirror": {
+    "seconds": 180,
+    "records": 40,
+    "roundtrips": 10,
+    "newPlayRequests": 0,
+    "newCaptureCommands": 0
+  },
+  "scale16": {
+    "seconds": 60,
+    "devices": 16,
+    "playing": 16,
+    "sessionMismatch": 0,
+    "lostPicturesDeltaSum": 0,
+    "lostPicturesDeltaMax": 0
+  },
+  "sleepGuard13": {
+    "seconds": 60,
+    "devices": 13,
+    "targetIndex": 13,
+    "offObservations": 2,
+    "pairedWakeObservations": 1,
+    "pendingRecoveries": 0,
+    "playersBefore": 13,
+    "playersAfter": 13,
+    "mediaBefore": 13,
+    "mediaAfter": 13,
+    "newPlayRequests": 0,
+    "newCaptureCommands": 0
+  },
+  "unverified": [
+    "Quest display and power sensors",
+    "ADB install and permission UI",
+    "DPI 125% and 150%",
+    "high contrast",
+    "physical input matrix",
+    "matched CPU/GPU before-after savings"
+  ]
+}

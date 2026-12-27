@@ -763,7 +763,8 @@ public static class AgentRtspRecoveryPolicy
         bool? managementNetworkAvailable,
         string? managementIpv4,
         bool statusCurrent = true,
-        bool manualStop = false)
+        bool manualStop = false,
+        bool initialStart = false)
     {
         ArgumentNullException.ThrowIfNull(expected);
         ArgumentNullException.ThrowIfNull(
@@ -779,7 +780,7 @@ public static class AgentRtspRecoveryPolicy
             IsTargetCurrent(
                 expected.RecoveryTarget,
                 currentRecoveryTarget) &&
-            statusCurrent &&
+            (statusCurrent || initialStart) &&
             IsStartAllowed(
                 currentStreamState,
                 managementNetworkAvailable,
