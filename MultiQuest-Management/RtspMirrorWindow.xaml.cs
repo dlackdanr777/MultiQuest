@@ -35,6 +35,9 @@ namespace MultiQuest_Management
             Core.Initialize();
 
             _libVlc = new LibVLC(
+                "--no-osd",
+                "--no-snapshot-preview",
+                "--no-video-title-show",
                 "--no-audio",
                 "--rtsp-tcp",
                 "--network-caching=1000",

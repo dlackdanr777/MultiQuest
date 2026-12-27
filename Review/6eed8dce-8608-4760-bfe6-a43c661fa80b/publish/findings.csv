@@ -1,0 +1,5 @@
+id,severity,area,finding,action,status,evidence
+MQ437-F01,high,Parked recovery,"ReserveParked could run without a Ready power sample and stale requests could survive off/re-sleep.","Require MirrorGuard.Current/Ready, split existing-subscriber settle and zero-subscriber grace, preserve 30s budget.","FIXED","Identity R4.3.7 sequence and 1-device parked join pass."
+MQ437-F02,info,LibVLC UI,"OSD/title/snapshot preview could be exposed during runtime.","Added three disable options at both LibVLC initialization sites.","FIXED","Both loopbacks run with no option errors."
+MQ437-F03,info,Tooling,Node is unavailable on PATH.,"Did not install or alter system policy.","NOT_RUN","Check437.cjs not executed."
+MQ437-F04,info,Hardware,Physical Quest/FieldLab validation was outside local non-interference scope.,"Preserved all live processes and permissions.","NOT_RUN","No ADB/install/firewall/process-control operations."

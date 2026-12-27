@@ -2095,12 +2095,25 @@ internal static class Program
             !Device.CanJoinParkedStream(parkedStatus),
             "화면 OFF 상태를 parked join 후보로 인정했습니다.");
         var parkedGate = new AutoMirrorGate();
-        Require(
-            parkedGate.ReserveParked(0) &&
-            !parkedGate.ReserveParked(1) &&
-            parkedGate.ReserveParked(30_000) &&
-            !parkedGate.ReserveParked(30_001),
-            "parked join 30초·2회 예산이 지켜지지 않았습니다.");
+        Require(!parkedGate.ReserveParked(0), "전원 미확인 재연결");
+        parkedGate.Observe(0,true,false,0,false,1);
+        parkedGate.Observe(1000,false,true,0,false,2);
+        parkedGate.Observe(3000,false,true,0,false,2);
+        Require(!parkedGate.ReserveParked(3000), "중복 전원 표본");
+        parkedGate.Observe(3100,false,true,0,false,3);
+        Require(!parkedGate.MayRetry(3100) && parkedGate.ReserveParked(3100),
+            "수신자 없음 확인 후 PC 연결 대기");
+        long parkedEpoch437 = parkedGate.Epoch();
+        parkedGate.Observe(3200,true,false,0,false,4);
+        Require(!parkedGate.Current(parkedEpoch437,3200), "절전 전 요청 재사용");
+        parkedGate.Observe(4000,false,true,0,false,5);
+        parkedGate.Observe(6100,false,true,0,false,6);
+        Require(!parkedGate.ReserveParked(6100), "복귀 시 기존 재시도 제한 손실");
+        for (int t437=11000;t437<=31000;t437+=5000)
+            parkedGate.Observe(t437,false,true,0,false,t437);
+        Require(!parkedGate.ReserveParked(33099) && parkedGate.ReserveParked(33100) &&
+            parkedGate.Exhausted(), "parked join 30초·2회 예산");
+        Require(!parkedGate.ReserveParked(63100), "전원 만료 후 재시도");
         // Exercise the actual discovery DTO with Android-shaped JSON before typed recovery tests.
         var discoveryJsonOptions = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
         foreach (var profileCase in new (string Json, bool Expected)[]

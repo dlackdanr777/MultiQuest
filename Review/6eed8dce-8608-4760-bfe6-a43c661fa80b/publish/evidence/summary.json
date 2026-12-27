@@ -1,0 +1,47 @@
+{
+  "correlationId": "6eed8dce-8608-4760-bfe6-a43c661fa80b",
+  "featureRunId": "40de92e4-6542-43d8-a4d5-d6069c7153bc",
+  "managerHeadAtStart": "ae8d13f6e340ed30c087865b2348863670d272e9",
+  "requestedBaselineAncestor": "52cf7ade5df82e5668e060f23072b7be269aea31",
+  "agentHead": "df2204054778271ace3eb98f6fd8e03e43378ba2",
+  "patch": {
+    "sha256": "e093358e052954a6607926ec427b67ccfa907a76a4aa46bc6ed278559eafb5a3",
+    "preimages": "PASS",
+    "postimages": "PASS",
+    "reverseCheck": "PASS",
+    "changedFiles": 4
+  },
+  "parkedJoin": {
+    "playRequests": 1,
+    "captureCommands": 0,
+    "playerSessionGeneration": 1,
+    "result": "PASS"
+  },
+  "sleepGuard13": {
+    "players": "13->13",
+    "media": "13->13",
+    "pendingRecoveries": 0,
+    "newPlayRequests": 0,
+    "newCaptureCommands": 0,
+    "result": "PASS"
+  },
+  "loopback": {
+    "one": "PASS",
+    "parkedOne": "PASS",
+    "sixteen": "PASS"
+  },
+  "diagnostics": {
+    "normalPngBytes": 7462,
+    "parkedPngBytes": 7278,
+    "pngOccurrences": 2,
+    "temporaryFilesRemaining": 0,
+    "libVlcOptionErrors": 0
+  },
+  "notRun": [
+    "Node Check437",
+    "Quest FieldLab 3/10/4",
+    "physical full-view PIP and dark-scene transition",
+    "firewall/permission/ADB/install/process control",
+    "long soak"
+  ]
+}

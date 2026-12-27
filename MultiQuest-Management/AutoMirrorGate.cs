@@ -8,6 +8,7 @@ internal sealed class AutoMirrorGate
     private long firstWake = -1;
     private long validThrough = -1;
     private long nextTry;
+    private long settleUntil;
     private long stableSince = -1;
     private long previous = -1;
     private int attempts;
@@ -23,11 +24,12 @@ internal sealed class AutoMirrorGate
     internal bool ShouldHold(bool reported, bool interactive, bool idle, bool hasDisplay, int displayState, bool screenOff) => screenOff || idle || (reported && !interactive) || (hasDisplay && displayState != 2);
     internal bool NeedsResume() => resumePending;
     internal bool Ready(long now) => !asleep && confirmed && now < validThrough;
-    internal bool MayRetry(long now) => Ready(now) && now >= nextTry && attempts < 2;
+    internal bool MayRetry(long now) => Ready(now) && now >= settleUntil && now >= nextTry && attempts < 2;
     internal bool Exhausted() => attempts >= 2;
+    internal long ParkedDelay437(long now) => now < nextTry ? nextTry - now : 0;
     internal bool ReserveParked(long now)
     {
-        if (now < nextTry || attempts >= 2) return false;
+        if (!Ready(now) || now < nextTry || attempts >= 2) return false;
         attempts++;
         nextTry = now + 30000;
         stableSince = -1;
@@ -84,7 +86,9 @@ internal sealed class AutoMirrorGate
             asleep = false;
             needFreshPair = false;
             // Let a healthy player continue before even considering recovery.
-            if (nextTry < now + 5000) nextTry = now + 5000;
+            // Only an existing player needs this extra wait. ReserveParked still shares
+            // the two attempts and the 30 s cooldown with every automatic restart.
+            settleUntil = now + 5000;
         }
         confirmed = true;
         validThrough = now + 10000 - age;

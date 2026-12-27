@@ -1,0 +1,7 @@
+[Fix] 절전 복귀 재구독 epoch와 LibVLC 표시 정리
+
+- 전원 확인 전 ReserveParked를 금지하고 0명 재구독을 기존 세션·30초 2회 예산 안에서 제한했습니다.
+- 기존 수신자 settling과 수신자 0 PC-only 재연결을 분리해 수면/화면 OFF 중 stale 요청을 차단했습니다.
+- OSD, video title, snapshot preview를 두 LibVLC 초기화 경로에서 비활성화했습니다.
+- Identity 114건, Picture 32건, Wall 535건, Integration 17건과 1/13/16대 loopback을 통과했습니다.
+- Quest FieldLab과 Node Check437은 미실행 상태입니다.

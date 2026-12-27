@@ -1,0 +1,13 @@
+id,target,suite,result,passed,total,evidence,notes
+T01,Manager,Debug/Release build,PASS,2,2,isolated MQ437 artifacts,0 errors 642 existing warnings
+T02,Manager,IdentityTests,PASS,114,114,isolated console,new off/duplicate/epoch/30s budget sequence
+T03,Manager,PictureChecks,PASS,32,32,isolated console,dark and no-restart regressions
+T04,Manager,WallChecks,PASS,535,535,isolated console,TARGET 21 SCOPE 10 WALL 504
+T05,Manager,Integration,PASS,17,17,TestResults/20261227-131936/integration,contract and 16-device checks
+T06,WPF,1-device normal 60s,PASS,1,1,local-video video-1,player/media 1/0
+T07,WPF,parked join 1-device 60s,PASS,1,1,parked-join evidence,PLAY 1 CAPTURE 0 session 1
+T08,WPF,13-device SleepGuard 60s,PASS,1,1,sleep-guard evidence,PLAY/CAPTURE delta 0 for all 13
+T09,WPF,16-device 30s,PASS,1,1,local-video video-16,player/media 16/0
+T10,WPF,diagnostic PNG,PASS,2,2,normal and parked 1-device evidence,800x448 7462/7278 bytes tmp 0
+T11,Node,Check437.cjs,NOT_RUN,0,0,N/A,node unavailable
+T12,Hardware,Quest/FieldLab 3-10-4,NOT_RUN,0,0,N/A,user physical validation only

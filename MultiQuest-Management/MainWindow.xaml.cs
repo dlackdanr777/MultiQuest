@@ -1412,6 +1412,9 @@ namespace MultiQuest_Management
                     var libVlcOptions =
                         new List<string>
                         {
+                            "--no-osd",
+                            "--no-snapshot-preview",
+                            "--no-video-title-show",
                             "--no-audio",
                             "--rtsp-tcp",
                             "--network-caching=1000",
@@ -6143,7 +6146,7 @@ namespace MultiQuest_Management
             int disconnected = Devices.Count - connected;
             int unverified = connected - eligible;
             string summary = $"이번 검색에서 {found}대 발견\n" +
-                $"현재 등록 {Devices.Count}대 · 연결 {connected}대 · 영상 수신 {receiving}대\n" +
+                $"현재 등록 {Devices.Count}대 · 연결 {connected}대 · 표시 확인 {receiving}대\n" +
                 $"앱 명령 가능 {eligible}대";
             if (disconnected + unverified > 0)
                 summary += $"\n명령 제외 {disconnected + unverified}대  " +
@@ -8475,7 +8478,8 @@ namespace MultiQuest_Management
             if (request.AllowDuringManualRecovery) return true;
             if (request.Reason == ParkedJoin)
             {
-                if (!request.Device.ParkedConfirmed || request.Device.HasIdentityNotice ||
+                if (!request.Device.MirrorGuard.Current(request.MirrorEpoch, Environment.TickCount64) ||
+                    !request.Device.ParkedConfirmed || request.Device.HasIdentityNotice ||
                     request.Device.Rtsp?.PlayerAgeMilliseconds is >= 0 and < 5000 ||
                     !Device.CanJoinParkedStream(request.Device.LastAgentStatus) ||
                     _rtspMirroringControl.IsControlActive(request.OperationKey) ||
@@ -8523,7 +8527,6 @@ namespace MultiQuest_Management
                 _rtspRecoveryEpochs.Capture(
                     request.Device);
             return (request.AllowDuringManualRecovery ||
-                    request.Reason == ParkedJoin ||
                     request.Device.MirrorGuard.Current(request.MirrorEpoch, Environment.TickCount64)) &&
                 !_receiveGuard.IsBlocked(request.Device.AgentDeviceId) &&
                 AgentRtspRecoveryPolicy.IsEpochCurrent(
@@ -8668,7 +8671,14 @@ namespace MultiQuest_Management
 
         private void CheckParkedStream(Device d, QuestAgentInfo status)
         {
-            if (!d.ParkedConfirmed || d.JoinGraceActive(Environment.TickCount64) || _isShuttingDown ||
+            if (status.RtspClientCount == 0 && status.Interactive && !status.DeviceIdle)
+            {
+                Debug.WriteLine($"[MQ437] t={Environment.TickCount64} epoch={d.MirrorGuard.Epoch()} " +
+                    $"parked={d.ParkedConfirmed} power={d.AutoMirrorReady} grace={d.JoinGraceActive(Environment.TickCount64)} " +
+                    $"budget={d.MirrorGuard.ParkedDelay437(Environment.TickCount64)} exhausted={d.MirrorGuard.Exhausted()} " +
+                    $"rx={d.Rtsp?.Receiving436} playerAge={d.Rtsp?.PlayerAgeMilliseconds}");
+            }
+            if (!d.ParkedConfirmed || !d.AutoMirrorReady || d.JoinGraceActive(Environment.TickCount64) || _isShuttingDown ||
                 !ReferenceEquals(d.LastAgentStatus, status) || !Device.CanJoinParkedStream(status) ||
                 d.HasIdentityNotice || !AgentIdentity.IsValidDeviceId(d.AgentDeviceId) ||
                 !string.Equals(status.DeviceId, d.AgentDeviceId, StringComparison.OrdinalIgnoreCase) ||
@@ -12804,7 +12814,11 @@ namespace MultiQuest_Management
                 PresentationSource436 = permit;
                 OnPropertyChanged(nameof(PresentationSource436));
             }
-            var next=new WallHealth(connected,video,battery,label,guide,attention,HasBatteryWarning,canRetry);
+            // Advisory only. A dark scene must never restart playback or hide its surface.
+            bool verified = video && connected && sameSource && !HasIdentityNotice &&
+                !MirrorGuard.Waiting() && !HasIdleHint && !ShowDarkWarning && !ShowSourceWarning &&
+                sample != null && !ConnectionDiagnosticPolicy.IsManualStop(sample);
+            var next=new WallHealth(connected,verified,battery,label,guide,attention,HasBatteryWarning,canRetry);
             if(next==Wall)return;
             Wall=next;
             OnPropertyChanged(nameof(Wall));
@@ -13276,7 +13290,7 @@ namespace MultiQuest_Management
         // The first status after wake/PLAY may still carry the pre-sleep frame age.
         // One short grace per transition. A repeated stale sample cannot renew it.
         private bool _waitingSubscription = true;
-        private long _joinUntil, _joinLimit;
+        private long _joinUntil;
         internal bool JoinGraceActive(long now) => now < _joinUntil;
         private void TrackJoin(long now, QuestAgentInfo s, bool valid, bool off)
         {
@@ -13289,13 +13303,15 @@ namespace MultiQuest_Management
             if (!valid || s.PowerSampleAgeMs is not (>= 0 and < 10000) ||
                 s.RtspClientCount is < 0 or > 1 ||
                 s.StreamState != "RUNNING") return;
-            if (_waitingSubscription && now >= _joinLimit)
+            if (_waitingSubscription)
             {
-                _joinUntil = now + 8500;
-                _joinLimit = now + 15000;
-            }
-            if (s.RtspClientCount == 1)
+                // A detached source cannot advance until a receiver issues PLAY.
+                // Keep the full settling period only for an existing subscriber.
                 _waitingSubscription = false;
+                _joinUntil = now + (s.RtspClientCount == 0 ? 2000 : 8500);
+            }
+            if (s.RtspClientCount == 0 && ParkedConfirmed && AutoMirrorReady)
+                _joinUntil = 0;
             if (s.RtspClientCount == 1 &&
                 s.FrameAgeMs is >= 0 and < 1000 &&
                 (s.EncoderCadence?.WakeGuard != 435 || s.EncoderCadence.LiveWriteAgeMs is >= 0 and < 1000))
@@ -13376,8 +13392,8 @@ namespace MultiQuest_Management
             _observedSession=tile?.PlayerSessionGeneration ?? 0;
             MirrorGuard.Observe(now,off,valid,status.PowerSampleAgeMs ?? -1,progressing,
                 status.PowerSampleAtElapsedMs ?? -1);
-            TrackJoin(now, status, valid, off);
             TrackParkedStream(now, status);
+            TrackJoin(now, status, valid, off);
         }
 
         internal bool DeferIdleStall =>
