@@ -939,9 +939,10 @@ namespace MultiQuest_Management
 
         internal static Task<AgentCommandReply> OfferQuality441Async(
             string host, int port, long generation, string expectedDeviceId, long observed,
-            int limit, bool viewer, CancellationToken token)
+            int limit, bool viewer, CancellationToken token, int width412 = 0)
             => SendCommandAsync(host, port, "/command/quality441",
-                new { generation, expectedDeviceId, observed, limit, viewer },
+                width412 == 0 ? (object)new { generation, expectedDeviceId, observed, limit, viewer }
+                    : new { generation, expectedDeviceId, observed, limit, viewer, width412 },
                 TimeSpan.FromSeconds(2), token, expectedDeviceId);
 
         internal static Task<AgentCommandReply> RequestLiveSyncAsync(

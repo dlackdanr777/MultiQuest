@@ -16,6 +16,8 @@ public partial class MainWindow
 
     private sealed class Sample441
     {
+        internal readonly Resolution412 Size = new();
+        internal int LastWidth;
         internal long At, Stamp, Sent, Lost, Slow, Errors;
         internal int Buffer, Votes, Limit;
         internal bool Viewer, Busy;
@@ -53,6 +55,7 @@ public partial class MainWindow
         long now = Environment.TickCount64;
         long cpuAt = Interlocked.Read(ref _cpuAt441);
         double cpu = cpuAt > 0 && now - cpuAt is >= 0 and < 5000 ? _lastCpuSample : double.NaN;
+        int resizeSlots=2;
         foreach (var d in rows)
         {
             if (d.LastAgentStatus is not { } s || !Ready441(d,s) ||
@@ -83,17 +86,35 @@ public partial class MainWindow
                 slow >= 0 && slow == x.Slow && errors >= 0 && errors == x.Errors &&
                 c.LastPushMs is >= 0 and < 80 && c.PushBusyMs is >= 0 and < 100 &&
                 c.LiveWriteAgeMs is >= 0 and < 1200;
+            int width412=0;
+            if (Resolution412.Read(c.Adaptive441,out int active))
+            {
+                var host=surface.Host;
+                var dpi=System.Windows.Media.VisualTreeHelper.GetDpi(host);
+                bool valid=x.At>0 && now-x.At is >=2000 and <=8500 && info.Uptime>=10 &&
+                    tile.IsPlaying && !tile.IsFrozen && tile.Receiving436 && tile.DisplayRecent436 &&
+                    lost>=x.Lost && slow>=x.Slow && errors>=x.Errors && x.Lost>=0 && x.Slow>=0 && x.Errors>=0 &&
+                    info.BufferingCount>=x.Buffer && c.LastPushMs is >=0 && c.LiveWriteAgeMs is >=0 and <1200 &&
+                    c.PushBusyMs is >=0 && width>0 && host.IsVisible && host.IsLoaded &&
+                    (!viewer || surface.Viewer is { IdentityUnchanged:true } win && ReferenceEquals(win.CurrentDevice,d));
+                width412=x.Size.Next(now,active,count,viewer,host.ActualWidth*dpi.DpiScaleX,
+                    host.ActualHeight*dpi.DpiScaleY,cpu,valid,!good);
+                if (width412!=0 && width412!=active && width412!=x.LastWidth && resizeSlots--<=0)
+                    width412=0;
+            }
             x.At=now; x.Stamp=stamp; x.Lost=lost; x.Buffer=info.BufferingCount; x.Slow=slow; x.Errors=errors;
             x.Votes=good ? Math.Min(2,x.Votes+1) : 0;
             int limit=QualityBudget441.Limit(count,cpu,x.Votes==2,viewer,width);
-            if (x.Busy || (x.Limit==limit && x.Viewer==viewer && now-x.Sent<9000) ||
-                (limit==QualityBudget441.Base && x.Limit<=QualityBudget441.Base)) continue;
+            bool needSize=width412!=0 && (width412!=960 || active!=960 || x.LastWidth is 800 or 1280);
+            if (!needSize) width412=0;
+            if (x.Busy || (x.Limit==limit && x.Viewer==viewer && now-x.Sent<9000 && x.LastWidth==width412) ||
+                (!needSize && limit==QualityBudget441.Base && x.Limit<=QualityBudget441.Base)) continue;
             x.Busy=true;
-            _ = Send441(d,x,stamp,limit,viewer,_recoveryLifetimeCts.Token);
+            _ = Send441(d,x,stamp,limit,viewer,width412,_recoveryLifetimeCts.Token);
         }
     }
 
-    private async Task Send441(Device d, Sample441 x, long stamp, int limit, bool viewer, CancellationToken token)
+    private async Task Send441(Device d, Sample441 x, long stamp, int limit, bool viewer, int width412, CancellationToken token)
     {
         try
         {
@@ -104,12 +125,12 @@ public partial class MainWindow
                     !Devices.Contains(d) || d.AgentHost != x.Host || d.AgentStatusPort != x.Port ||
                     d.AgentDeviceId != x.Id || d.Rtsp != x.Tile || x.Tile.PlayerSessionGeneration != x.Session ||
                     d.LastAgentStatus is not { } s || s.StreamGeneration != x.Generation || !Ready441(d,s) ||
-                    (limit > QualityBudget441.Base && (d.InViewer != viewer || !x.Tile.DisplayRecent436))) return;
+                    ((width412!=0 || limit > QualityBudget441.Base) && (d.InViewer != viewer || !x.Tile.DisplayRecent436))) return;
                 var reply=await AgentApi.OfferQuality441Async(x.Host,x.Port>0 ? x.Port : 18080,
-                    x.Generation,x.Id,stamp,limit,viewer,token);
+                    x.Generation,x.Id,stamp,limit,viewer,token,width412);
                 if (reply.IsAcceptedSuccess)
                 {
-                    x.Limit=limit; x.Viewer=viewer; x.Sent=Environment.TickCount64;
+                    x.LastWidth=width412; x.Limit=limit; x.Viewer=viewer; x.Sent=Environment.TickCount64;
                 }
                 else Debug.WriteLine("[Quality441] offer declined");
             }

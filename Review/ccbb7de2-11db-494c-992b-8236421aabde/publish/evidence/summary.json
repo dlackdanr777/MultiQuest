@@ -1,0 +1,46 @@
+{
+  "correlationId": "ccbb7de2-11db-494c-992b-8236421aabde",
+  "featureRunId": "34b7efd2-eec0-4689-8c8b-b4b25672c4e2",
+  "managerHeadAtStart": "bdacc3705ef66332ffb00e871cf0477889ea69d6",
+  "agentHeadAtStart": "35b2bc644943b1230d33e7fe94a82a981a50ce30",
+  "preflight": "Agent 7 OK; Manager 3 OK",
+  "patch": {
+    "preimages": "PASS",
+    "postimages": "PASS",
+    "reverse": "PASS"
+  },
+  "shortGates": {
+    "fieldCheck": "9 + 11 replay + 8 boundary",
+    "nightSelfTest": "8 gate cases",
+    "h264": "BLOCKED: ffprobe.exe unavailable",
+    "policyFast": "5760 ticks / 92160 rows / PASS",
+    "verifyAst": "PASS",
+    "agentJvm": "172/172",
+    "managerChecks": "671",
+    "managerIdentity": "114/114",
+    "picture": "32/32",
+    "wall": "535/535",
+    "integration": "17/17",
+    "loopback1": "PASS",
+    "sleep13": "PASS",
+    "loopback16": "PASS"
+  },
+  "longRun": {
+    "state": "BLOCKED_BEFORE_8H",
+    "pid": null,
+    "runId": null,
+    "startedAtUtc": null,
+    "completedSeconds": 0,
+    "reason": "ffprobe missing and H264Check failed before Night412 launch"
+  },
+  "artifacts": {
+    "aReleaseSha256": "c4777a3ebd0be602e6253a99f4bdeb07fb43d9faf946a94571bb83bffd3c3a64",
+    "bReleaseSha256": "bbfee3e2ad81bbbef52c27b216283dddca8b2c75850a8fae264e8dde6dd1d375",
+    "bDebugSha256": "062aab53d16a2ded75347ea1425671a40b5d0fdae08a21bbaa530a2e55e90bf9",
+    "package": "tdg.MultiquestAgent",
+    "version": "0.1.50",
+    "certificateSha256": "b25294f0154145e7f1df9c0997864c1b18940439f4d9bcb23d84a25ab7b37cb4",
+    "nativeCode": "arm64-v8a",
+    "arm64LibadbCount": 1
+  }
+}
