@@ -1,0 +1,33 @@
+metric,unit,value,source,classification
+source_paths,count,15,MQ08 R3 baseline,ACTUAL_STATIC
+xaml_files,count,12,Manager root,ACTUAL_STATIC
+build_errors,count,0,current-head review build,ACTUAL
+build_warnings,count,708,current-head review build,ACTUAL
+display_width,px,1920,Windows current display,ACTUAL
+display_height,px,1080,Windows current display,ACTUAL
+work_width,px,1920,Windows current display,ACTUAL
+work_height,px,1032,Windows current display,ACTUAL
+display_dpi,dpi,96,Windows Graphics,ACTUAL
+display_scale,percent,100,Windows Graphics,ACTUAL
+loopback13_duration_ms,ms,180906.942,actual-13 result.json,ACTUAL
+loopback13_active_tiles,count,13,manager-video.json,ACTUAL
+loopback13_created_tiles,count,13,manager-video.json,ACTUAL
+loopback13_disposed_tiles,count,0,manager-video.json,ACTUAL
+loopback13_created_players,count,13,manager-video.json,ACTUAL
+loopback13_disposed_players,count,0,manager-video.json,ACTUAL
+loopback13_pending_recoveries,count,0,manager-video.json,ACTUAL
+loopback13_manager_cpu_p95,percent,4.705857916,performance-summary.json,ACTUAL
+loopback13_private_peak,byte,851353600,performance-summary.json,ACTUAL
+normal13_top_row_cell,width_dip,378,CUA actual row bounds at 100%,ACTUAL
+normal13_top_row_cell,height_dip,296,CUA actual row bounds at 100%,ACTUAL
+normal13_four_column_cell,width_dip,473,CUA actual row bounds at 100%,ACTUAL
+focused13_large_cell,width_dip,795,CUA focus actual,ACTUAL
+focused13_large_cell,height_dip,887,CUA focus actual,ACTUAL
+focused13_small_cell,width_dip,366,CUA focus actual,ACTUAL
+focused13_small_cell,height_dip,222,CUA focus actual,ACTUAL
+uia_toggle_scope,device_count,13,CUA UIA click; one visual check,ACTUAL
+space_scope_after_one,device_count,1,CUA Space,ACTUAL
+space_scope_after_two,device_count,2,CUA Space,ACTUAL
+html_16_focus_help_min_width,dip,146.9,MQ08-R3-UI-Review.html,SIMULATED
+html_16_focus_help_min_height,dip,151.3,MQ08-R3-UI-Review.html,SIMULATED
+prompt_manager_path_key,key,7ACA6D7944DE,new review build,ACTUAL_FIREWALL_SEPARATE

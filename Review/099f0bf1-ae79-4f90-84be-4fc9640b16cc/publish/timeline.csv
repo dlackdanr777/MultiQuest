@@ -1,0 +1,8 @@
+sequence,startedUtc,finishedUtc,activity,result,evidence
+1,2026-12-27T03:46:32.706000Z,,baseline and provided HTML review,HEAD exact; 12 XAML; HTML SHA exact,source/git/html
+2,,2026-12-27T03:53:01.593178Z,single isolated Debug build,0 errors; 708 warnings,review-build
+3,2026-12-27T03:53:47.895464Z,2026-12-27T03:56:48.923569Z,current-head 13-device loopback,13/13 PASS; lifetime 13/0; remaining processes 0,actual-13/result.json
+4,2026-12-27T03:53:54.100869Z,,Windows security prompt appears,path role MQ08ReviewBuild; no allow/cancel,firewall separate
+5,2026-12-27T03:53:47.895464Z,2026-12-27T03:56:48.923569Z,CUA UIA Space focus,UIA mismatch reproduced; Space 1→2; focus excluded; 28 coding labels,CUA session observation
+6,2026-12-27T03:56:48.928466Z,,post-run cleanup and source review,no active test processes; static P1/P2/P3 classified,result + git status
+7,,,publish evidence,partial review because normal confirmation/search/16/DPI matrix remains NOT_RUN,publish

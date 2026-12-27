@@ -1,0 +1,18 @@
+testId,runId,platform,target,method,expected,actual,result,durationMs,limitation
+mq08.review.package,html-sha,Static,MQ08-R3-UI-Review.html,SHA-256,85cec4589e72eac4a4278175e9cc54c2d32b920b33c005785e8e37ea01c78830,exact match,PASS,,shared review input
+mq08.review.scope,scope-65867d9,Static,HEAD and 12 XAML,git/source inventory,65867d9 and 15 source paths,HEAD exact; 12 XAML; baseline-to-head total diff 28 including prior review files,PASS,,product review baseline
+mq08.review.build,current-head-build,DotNet,IntegrationTests,one Debug build in review local,0 errors,0 errors; 708 warnings,PASS,15680,output selection was ambiguous after successful build
+mq08.actual.13,current-head-13,WPF,13 loopback devices,local-video 150s with in-process AgentSimulator,13 active and no disposal,13 active; 13 tile/player; 0 disposed; remaining processes 0,PASS,180906.942,exact manager SHA 65867d9
+mq08.actual.uia-click,uia-click-13,WPF,#01 CheckBox,UIA Toggle,scope and visual checked agree,Value:on; scope remained all 13,FAIL,,confirmed F02
+mq08.actual.space,space-13,WPF,#01 and #03,keyboard Space,scope 1 then 2,scope 1 then 2; stop count 1 then 2,PASS,,
+mq08.actual.focus,focus-13,WPF,#03 layout focus,UIA click,scope stays 1 and focus excluded,scope 1 · focus excludes #03; #03 795x887; others 366x222,PASS,,
+mq08.actual.coding,coding-ui-13,WPF,coding panel,UIA tree,28 distinguishable labels,stages 1-28 visible,PASS,,same-icon visual and overlay focus still static risk
+mq08.actual.mouse,mouse-13,WPF,#03 pointer click,CUA coordinate click,scope/target updated,not verified,NOT_RUN,,Windows security prompt interrupted coordinate delivery
+mq08.actual.16,review-16,WPF,16 devices with focus/help,same isolated loopback,full 16 actual at 1280/820,not rerun,NOT_RUN,,natural security prompt prevented another Manager start
+mq08.confirmstop.normal,confirmstop-static,Static,Main and DeviceWindow confirm,source path comparison,main and individual both confirm,main confirms; DeviceWindow does not,FIX_REQUIRED,,actual normal dialog NOT_RUN
+mq08.search.cancel,search-static,Static,search cancellation panel state,source path comparison,previous panel/focus restored,Meta shown while active/overlay state may remain Coding,FIX_REQUIRED,,real discovery excluded
+mq08.identity.clear,name-clear-static,Static,explicit Agent name clear,source state analysis,one display rule,Name retained; WallLabel only temporarily blank,FIX_REQUIRED,,runtime name injection unavailable
+mq08.agentonly.transition,agentonly-static,Static,AgentOnly to Connected,revision analysis,selection remains for same endpoint,Status increments revision and invalidates selection,FIX_REQUIRED,,runtime transition NOT_RUN
+mq08.refresh.manualstop,refresh-static,Static,manual stop then refresh,request-body analysis,no resume without explicit action,allowManualStopResume:true,FIX_REQUIRED,,fake request replay NOT_RUN
+mq08.layout.16,layout-model,Simulated,16 focus/help geometry,HTML model calculation,report only,146.9x151.3 DIP minimum; not actual,NOT_RUN,,SIMULATED not WPF pass
+mq08.dpi,dpi-current,Environment,current display,Windows read,100% available,96 DPI; 1920x1080; work 1920x1032,PASS,,125/150/high contrast NOT_RUN
