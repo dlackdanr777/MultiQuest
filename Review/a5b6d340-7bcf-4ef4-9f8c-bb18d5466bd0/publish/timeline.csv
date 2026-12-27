@@ -1,0 +1,31 @@
+capturedUtc,platform,testId,runId,relativeSeconds,state,expected,observed,result,evidenceId
+2026-12-26T12:41:23Z,WPF,mq07.baseline,,0,PREP,exact roots and clean HEAD,"Manager 71c3f878; Agent 43c164d; clean",PASS,T01
+2026-12-26T12:44:00Z,WPF,mq07.patch,,180,STATIC,13-file patch and hashes,"full/old7/old13 hashes; forward/reverse clean",PASS,T02
+2026-12-26T12:46:00Z,DotNetConsole,mq07.unit,unittest-29,300,TEST,29 unit tests,29/29 PASS,PASS,T03
+2026-12-26T12:47:00,WPF,mq07.handoff,ui-b7314a026b8f40eea797d99d001819cb,360,STATIC,12 XAML files,12 XAML inventory with 15 fixture counts,PASS,T04
+2026-12-26T12:48:00,WPF,mq07.plans,plans-14,420,PLAN,14 distinct case plans,14/14 EXIT 0 and distinct,PASS,T05
+2026-12-26T12:49:00,WPF,mq07.quick,7f720c9563bb4a3cadcd85316b99cfb7,480,COMPLETE,virtual 10 and picture 32,virtual 10; picture 32; 2 builds; reused 0,PASS,T06
+2026-12-26T12:50:00,DotNetConsole,mq07.codec,codec-final,540,FAIL,40 RGB frames with libx264,lavfi unavailable and 36-frame decode,FAIL,T07
+2026-12-26T12:52:00,DotNetConsole,mq07.codec,codec-final,660,COMPLETE,40 RGB frames with libx264,40 frames; dark 24; bright 16,PASS,T07
+2026-12-26T12:49:56Z,WPF,mq07.overnight,8bab96d0187b48bb89161e85ca012239,0,RUNNING,10 stages 720 minutes,stage01 build then execute; single build,RUNNING,T08
+2026-12-26T12:56:13.102Z,WPF,mq07.overnight,8bab96d0187b48bb89161e85ca012239,317.047,STAGE_PASS,stage01 5 minutes and 13th dark recovery,10 checkpoints; 13 playing; 0 pending; target dark+bright recovered,PASS,T08
+2026-12-26T13:00:27.094Z,WPF,mq07.overnight,8bab96d0187b48bb89161e85ca012239,246.562,STAGE_PASS,stage02 4 minutes,8 checkpoints; PASS,PASS,T08
+2026-12-26T13:04:41.338Z,WPF,mq07.overnight,8bab96d0187b48bb89161e85ca012239,246.860,STAGE_PASS,stage03 4 minutes,8 checkpoints; PASS,PASS,T08
+2026-12-26T13:09:55.335Z,WPF,mq07.overnight,8bab96d0187b48bb89161e85ca012239,306.625,STAGE_PASS,stage04 5 minutes,10 checkpoints; PASS,PASS,T08
+2026-12-26T13:26:30.498Z,WPF,mq07.overnight,8bab96d0187b48bb89161e85ca012239,986.567,STAGE05_ISOLATION,only second device ReceiveBlocked,first playing; second blocked; pending 0; lost pictures 0,BOUNDARY_PASS,T08
+2026-12-26T13:52:24.924Z,WPF,mq07.overnight,8bab96d0187b48bb89161e85ca012239,2540.993,STAGE05_RECOVERY,both devices live after first isolation,2 playing; blocked 0; pending 0; second live; first lost 0; second recovered,RECOVERY_PASS,T08
+2026-12-26T14:01:58.350Z,WPF,mq07.overnight,8bab96d0187b48bb89161e85ca012239,3114.419,STAGE05_STOP,only second device manual stop,first playing; second STOPPED; blocked 0; pending 0,BOUNDARY_PASS,T08
+2026-12-26T14:31:50.301Z,WPF,mq07.overnight,8bab96d0187b48bb89161e85ca012239,4906.370,STAGE05_STOP_RECOVERY,both devices live after manual STOP,2 playing; blocked 0; second generation 2; pending 0; lost 0,RECOVERY_PASS,T08
+2026-12-26T14:41:10.355Z,WPF,mq07.overnight,8bab96d0187b48bb89161e85ca012239,5466.424,STAGE05_ISOLATION_2,only second device ReceiveBlocked,first playing; second blocked; pending 0; lost 0,BOUNDARY_PASS,T08
+2026-12-26T15:42:25.401Z,WPF,mq07.overnight,8bab96d0187b48bb89161e85ca012239,9141.470,STAGE05_RECOVERY_2,both devices live after second isolation,2 playing; blocked 0; pending 0; lost 0,RECOVERY_PASS,T08
+2026-12-26T17:10:09.135Z,WPF,mq07.overnight,8bab96d0187b48bb89161e85ca012239,14406.500,STAGE_PASS,stage05 240 minutes,48 checkpoints; 2879 samples; phase PLAYING=22 isolation=19 STOP=7; C# PASS,PASS,T08
+2026-12-26T21:11:06.058Z,WPF,mq07.overnight,8bab96d0187b48bb89161e85ca012239,14407.157,STAGE_PASS,stage06 240 minutes / 4 devices,48 checkpoints; 2879 samples; 4 playing at final; C# PASS,PASS,T08
+2026-12-26T23:31:27.158Z,WPF,mq07.overnight,8bab96d0187b48bb89161e85ca012239,8407.625,STAGE_PASS,stage07 140 minutes / 8 devices,28 checkpoints; 1679 samples; 8 playing at final; C# PASS,PASS,T08
+2026-12-27T00:11:53.086Z,WPF,mq07.overnight,8bab96d0187b48bb89161e85ca012239,2413.687,STAGE_PASS,stage08 40 minutes / 13 devices,8 checkpoints; 479 samples; 13 playing at final; C# PASS,PASS,T08
+2026-12-27T00:39:24.552Z,WPF,mq07.overnight,8bab96d0187b48bb89161e85ca012239,1639.406,STAGE_PASS,stage09 27 minutes / 16 devices,54 checkpoints; 323 samples; 16 playing at final; C# PASS,PASS,T08
+2026-12-27T00:54:58.710Z,WPF,mq07.overnight,8bab96d0187b48bb89161e85ca012239,922.328,STAGE_PASS,stage10 15 minutes / 16 devices,30 checkpoints; 179 samples; 16 playing at final; C# PASS,PASS,T08
+2026-12-27T00:54:58.710Z,WPF,mq07.overnight,8bab96d0187b48bb89161e85ca012239,43313.797,AGGREGATE_INVALIDATED,all stages and source-fingerprint gate,10/10 stage PASS; one build; aggregate FAILED source drift,FAIL,T08
+2026-12-27T00:58:00Z,WPF,mq07.quick,482644cb63d541b6955131204033a093,177.468,COMPLETE,virtual 10 and picture 32,2 executed; 2 builds; 0 reused,PASS,T13
+2026-12-27T00:58:38.765Z,WPF,mq07.quick,454afd26a1d044e1b99503d8fc1dd020,38.765,COMPLETE,identical quick evidence,0 executed; 0 builds; 2 reused,PASS,T14
+2026-12-27T01:03:45.874Z,DotNetConsole,mq07.xr,4f67f47cb93d4dc29c360ba5de0cf604,46.797,COMPLETE,PerfChecks 59 and XR03 18,Perf 59; XR 18; 2 builds,PASS,T10
+2026-12-26T17:26:16.099Z,WPF,mq07.overnight,8bab96d0187b48bb89161e85ca012239,959.367,STAGE06_BOUNDARY,4-device steady state,4 playing; blocked 0; pending 0; lost 0,BOUNDARY_PASS,T08

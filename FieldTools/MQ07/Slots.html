@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MultiQuest · 슬롯 배치 점검</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#eef4ff;background:#09101b;font:15px 'Malgun Gothic',sans-serif}main{max-width:1650px;margin:auto;padding:24px 3vw}header,section,footer{display:flex;align-items:center;gap:14px;flex-wrap:wrap}header{border-bottom:1px solid #253347;padding-bottom:18px}header b{font-size:20px;letter-spacing:-.7px}header i{display:inline-block;width:23px;height:23px;background:conic-gradient(#62e4cd,#6980ff,#8ebcfb,#62e4cd);border-radius:7px;transform:rotate(13deg)}small,footer,p{color:#a3b4cd}header span{margin-left:auto;color:#7ae4d1;font-size:13px}h1{margin:22px 0 7px;font-size:24px}p{margin:0 0 16px;line-height:1.6}
+section{padding:14px;background:#111e31;border:1px solid #233651;border-radius:14px;gap:9px}select,input,button{font:inherit;color:inherit;background:#1c2e47;border:1px solid #354d6a;padding:9px 15px;border-radius:8px}button{cursor:pointer}button:hover{border-color:#78e1cc}form{margin-left:auto;display:flex;gap:8px;align-items:center}input{width:110px}#apply{color:#062b2a;background:#6de2cf;font-weight:bold}#grid{margin:14px 0;display:flex;height:clamp(360px,57vh,900px);flex-direction:column;gap:7px}article{display:flex;gap:7px;flex:1;min-height:0}article button{position:relative;flex:1;min-width:0;padding:0;border-radius:11px;overflow:hidden;background:radial-gradient(ellipse at bottom,hsl(var(--h) 45% 22%),#101b2a 78%);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:5px}article strong{font-size:clamp(15px,2.4vh,32px);max-width:95%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}article button[aria-pressed=true]{border:2px solid #68dfcb;background:#103333;color:#88fbe4}article button[aria-pressed=true]:before{content:'✓';position:absolute;right:8px;top:3px}footer{font-size:13px}output{color:#7be7d3;font-weight:bold}#hint{margin-left:auto;color:#fac981}@media(max-width:750px){form{margin:0;width:100%}article small{font-size:10px}input{width:75px}main{padding:12px}article button[aria-pressed=true]:before{display:none}form label{font-size:12px}}
+</style>
+<main>
+<header><i></i><b>MultiQuest</b><small>MQ-07 · UI 사전 점검</small><span>가상 기기 전용</span></header>
+<h1>미러링 슬롯 배치</h1>
+<p>타일을 선택하고 관리 ID를 바꿔 보세요. 순서가 바뀌어도 같은 기기가 선택됩니다.</p>
+<section><label for="num">기기 수</label><select id="num"></select><button id="reset">초기화</button>
+<form><label for="rename">관리 ID</label><input id="rename" maxlength="18" autocomplete="off"><button id="apply">ID 변경</button></form></section>
+<div id="grid"></div><footer><output aria-live="polite"></output><span>영상과 기기 연결을 사용하지 않는 배치 예시</span><span id="hint"></span></footer>
+</main>
+<script>
+const $=q=>document.querySelector(q), num=$('#num'),grid=$('#grid'),edit=$('#rename');
+let items=[],selected=1;
+for(let n=1;n<=32;n++)num.add(new Option(n+"대",n,false,n===13));
+function reset(){items=Array.from({length:+num.value},(_,i)=>({id:i+1,name:String(i+1).padStart(2,'0')}));selected=1;draw()}
+function compare(a,b){
+ const parts=s=>s.toLowerCase().match(/[0-9]+|[^0-9]+/g)||[];
+ if(!a.name||!b.name)return Number(!a.name)-Number(!b.name)||a.id-b.id;
+ let x=parts(a.name),y=parts(b.name);
+ for(let i=0;i<Math.min(x.length,y.length);i++){
+ let d=/^[0-9]/.test(x[i]),e=/^[0-9]/.test(y[i]);
+ if(d!==e)return d?-1:1;
+ if(d){let diff=BigInt(x[i])-BigInt(y[i]);if(diff)return diff<0?-1:1}
+ else if(x[i]!==y[i])return x[i]<y[i]?-1:1;
+ }
+ return x.length-y.length||a.id-b.id
+}
+function draw(){
+ const n=items.length, w=grid.clientWidth,h=grid.clientHeight;
+ let best=-1,rows=[];
+ for(let col=1;col<=n;col++){
+ const r=Math.ceil(n/col), plan=Array.from({length:r},(_,i)=>Math.floor(n/r)+(i<n%r?1:0));
+ const area=plan.reduce((s,c)=>s+c*Math.min(w/c,h/r*16/9)**2*9/16,0);
+ if(area>best){best=area;rows=plan}
+ }
+ grid.replaceChildren();let index=0;items.sort(compare);
+ for(let c of rows){
+ let row=document.createElement('article');grid.append(row);
+ for(let j=0;j<c;j++){
+ let d=items[index++],b=document.createElement('button'),name=document.createElement('strong'),id=document.createElement('small');
+ b.dataset.device=d.id;b.style.setProperty('--h',204+d.id%6*5);
+ b.setAttribute('aria-pressed',selected===d.id);name.textContent=d.name||'미지정';id.textContent='SIM '+String(d.id).padStart(2,'0');
+ b.append(name,id);row.append(b);b.onclick=()=>{selected=d.id;draw()};
+ if(d.id===selected){edit.value=d.name;$('output').textContent=id.textContent+' 선택 · '+index+'번째 슬롯'}
+ }}
+ $('#hint').textContent=(n>16?'확장 배치만 확인 · ':'')+rows.join(' + ')+'대';
+}
+num.onchange=reset;$('#reset').onclick=reset;$('form').onsubmit=e=>{e.preventDefault();items.find(d=>d.id===selected).name=edit.value.trim();draw()};
+window.addEventListener('resize',draw);reset()
+</script></html>

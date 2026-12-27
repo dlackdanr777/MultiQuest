@@ -1,0 +1,20 @@
+evidenceId,metric,value,unit,environment,status,notes
+M01,Applied MQ07 files,13,count,Manager source,PASS,only FieldTools/MQ07
+M02,Unit tests,30,count,Python 3.11.7,PASS,
+M03,Real XAML inventory,12,count,static WPF,PASS,
+M04,Distinct case plans,14,count,Python plan,PASS,
+M05,Quick virtual checks,10,count,isolated C# Debug,PASS,
+M06,Quick picture checks,32,count,isolated C# Debug,PASS,
+M07,Quick builds,2,count,isolated C# Debug,PASS,two projects
+M08,Codec output frames,40,count,GOM FFmpeg/PictureWatch,PASS,24 dark and 16 bright
+M09,Overnight planned stages,10,count,isolated WPF video,PASS,
+M10,Overnight stage elapsed sum,43313.797,seconds,isolated WPF video,INVALIDATED,10/10 stages PASS but aggregate source drift
+M11,Overnight builds,1,count,isolated IntegrationTests,PASS,shared single build
+M19,Overnight aggregate,1,count,isolated runner,FAIL,source drift invalidated
+M20,Quick fresh executed,2,count,final original tool,PASS,virtual and picture
+M21,Quick cache reused,2,count,final original tool,PASS,0 builds and 0 executed
+M22,PerfChecks final,59,count,final MQ07 XR mode,PASS,
+M23,XR03 final,18,count,final MQ07 XR mode,PASS,
+M12,Disk free,1372042174464,bytes,F: local,KNOWN,measured before run
+M13,Active existing Manager processes,9,count,Windows session,KNOWN,not terminated
+M14,Codec fix attempts,2,count,tool code,KNOWN,lavfi and default decode timing resolved with raw input/8fps

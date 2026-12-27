@@ -1,0 +1,15 @@
+evidenceId,testId,runId,platform,target,expected,actual,result,durationMs,causeStatus,cause,fix
+T01,mq07.baseline,,WPF,Manager 71c3f878 and Agent 43c164d,clean matching remotes,clean matching remotes,PASS,,,,
+T02,mq07.patch,a5b6d340-patch,Static,MQ07 13 files,all three hashes and reverse clean,all hashes match; 13 files; reverse clean,PASS,,,,
+T03,mq07.unit,unittest-30,DotNetConsole,Python 3.11.7,30 tests,30/30 PASS final,PASS,1132,,,
+T04,mq07.handoff,ui-b7314a026b8f40eea797d99d001819cb,WPF,12 real XAML files,static inventory,12 XAML; names/events/bindings/SHA; UI handoff written,PASS,,,,
+T05,mq07.plans,plans-14,WPF,auto overnight and 14 cases,real distinct plans,auto 18 min; overnight 720 min; cases 01-14 distinct,PASS,,,,
+T06,mq07.quick,7f720c9563bb4a3cadcd85316b99cfb7,WPF,isolated quick fresh,virtual and picture,virtual 10; picture 32; 2 builds; reused 0,PASS,136875,,,
+T07,mq07.codec,codec-final,DotNetConsole,GOM libx264 FFmpeg,40 frames; dark 24; bright 16,PASS after two failures,PASS,,Confirmed,"lavfi unavailable; raw H264 default decode dropped 4 frames","raw RGB input and explicit 8fps decode"
+T08,mq07.overnight,8bab96d0187b48bb89161e85ca012239,WPF,isolated 10-stage 720 minute run,10 fresh stages and one build,10/10 stage PASS; 43313.797s; one build; aggregate FAILED source drift,FAIL,,Tool,"root overnight-console.log changed during run and invalidated source fingerprint","preserve evidence; place future console log under ignored Review/local; no automatic retry"
+T09,mq07.stage05-proof,stage05-false-pass,DotNetConsole,observation/validation,real B isolation and STOP required,time-only false PASS reproduced and tightened,PASS,,Confirmed,"observe and validator accepted time windows without B state","require ReceiveBlocked and STOPPED/STOPPING/IDLE; unit 30/30"
+T12,mq07.resume-proof,resume-process-gate,DotNetConsole,resume safety,dead PID and non-overnight only,live PID overnight and fresh mix rejected,PASS,,Confirmed,"resume lacked PID and overnight guards","PID evidence; overnight block; fresh+resume rejection"
+T13,mq07.quick,482644cb63d541b6955131204033a093,WPF,final quick fresh,virtual 10 and picture 32,virtual 10; picture 32; 2 builds; reused 0,PASS,177468,,,
+T14,mq07.quick,454afd26a1d044e1b99503d8fc1dd020,WPF,final quick cache,cache reuse with identical evidence,2 reused; 0 executed; 0 builds,PASS,38765,,,
+T10,mq07.xr,4f67f47cb93d4dc29c360ba5de0cf604,DotNetConsole,PerfChecks and XR03 latest floors,Perf 59+; XR03 18+,Perf 59; XR03 18; two builds,PASS,,,,
+T11,wpf.actual,,WPF,actual Manager current 03 state,existing WPF evidence,previous 03 evidence only; new UI not started,NOT_RUN,,,,
