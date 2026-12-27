@@ -29,11 +29,13 @@ internal static class LessonObservation
             s.FrameAgeMs is not (>=0 and <=3000)) return null;
         // Legacy T/VW lacks the final dimensions. Never combine settings across generations.
         int width=s.StreamWidth, height=s.StreamHeight, fps=s.StreamFps, bitrate=s.StreamBitrate;
+        if (s.EncoderCadence is { ClassroomMode: "unknown" }) return null;
         if (s.EncoderCadence is { Classroom: true } c)
         {
             if (c.Generation != s.StreamGeneration.Value ||
-                c.Width is not (>= 480 and <= 960) || c.Width.Value % 2 != 0 ||
-                c.Height is not (>= 270 and <= 540) || c.Height.Value % 2 != 0 ||
+                !((c.Width is >= 480 and <= 960 && c.Width.Value % 2 == 0 &&
+                   c.Height is >= 270 and <= 540 && c.Height.Value % 2 == 0) ||
+                  (c.Width == 1280 && c.Height == 720 && c.TargetFps == 12 && c.Bitrate == 2_500_000)) ||
                 c.TargetFps is not (>= 5 and <= 15) ||
                 c.Bitrate is not (>= 300000 and <= 2500000)) return null;
             width = c.Width.Value;

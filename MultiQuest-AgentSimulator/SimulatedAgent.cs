@@ -9,7 +9,7 @@ using MultiQuest.TestTools;
 
 namespace MultiQuest.AgentSimulator;
 
-public sealed class SimulatedAgent : IAsyncDisposable
+public sealed partial class SimulatedAgent : IAsyncDisposable
 {
     private readonly object _lock = new();
     private readonly ConcurrentDictionary<string, SimulatedOperation> _operations =
@@ -45,6 +45,19 @@ public sealed class SimulatedAgent : IAsyncDisposable
             throw new ArgumentNullException(
                 nameof(options));
         State = CreateInitialState(index);
+        var profile = LocalVideoProfile.Parse(options.VideoProfile);
+        State.StreamWidth = profile.Width;
+        State.StreamHeight = profile.Height;
+        State.StreamFps = profile.FramesPerSecond;
+        State.StreamBitrate = checked(profile.BitrateKbps * 1000);
+        State.ExternalPower = State.IsCharging;
+        State.EncodedFrameCount = 0;
+        State.LastFrameAtMs = 0;
+        State.FrameAgeMs = -1;
+        State.BatterySampleAtElapsedMs = State.DeviceUptimeMs = Tick;
+        State.PowerSampleAtElapsedMs = Tick;
+        _generationSeen = State.StreamGeneration;
+        if (!_options.LocalVideo) PublishSyntheticFrame(true);
     }
 
     public int Index { get; }
@@ -68,13 +81,27 @@ public sealed class SimulatedAgent : IAsyncDisposable
         Interlocked.Read(ref _captureCommandSequence);
     public long LiveSyncCommandCount =>
         Interlocked.Read(ref _liveSyncCommandSequence);
-    public void SetDisplayState(bool on, long sampledAtElapsedMs)
+    public void SetDisplayState(bool on, long sampledAtElapsedMs, bool idle = false)
     {
         lock (_lock)
         {
             State.MirrorDisplayState = on ? 2 : 1;
             State.Interactive = on;
-            State.DeviceIdle = !on;
+            State.DeviceIdle = idle;
+            State.ClassroomDisplay = new { profile = "auto", state = on ? "idle" : "screen_off",
+                held = false, remainingMs = 0L, proximityControl = "not_controlled" };
+            if (!on || idle)
+            {
+                _screenSuppressed = true;
+                _localVideoSource?.SetPublishing(false);
+                _sampleStart = _sampleEnd = -1;
+                _measured = null;
+            }
+            else if (_screenSuppressed)
+            {
+                _screenSuppressed = false;
+                _localVideoSource?.SetPublishing(CanProduce);
+            }
             State.PowerSampleValid = true;
             State.PowerSampleAtElapsedMs = sampledAtElapsedMs;
             State.PowerSampleAgeMs = 0;
@@ -109,6 +136,9 @@ public sealed class SimulatedAgent : IAsyncDisposable
         _listener = listener;
         _lifetime = CancellationTokenSource.CreateLinkedTokenSource(
             cancellationToken);
+        State.ManagementNetworkRevision++;
+        State.LastManagerRequestAtElapsedMs = 0;
+        if (!_options.LocalVideo) _clock = ProduceAsync(_lifetime.Token);
         _acceptTask = AcceptLoopAsync(listener, _lifetime.Token);
         ApplyEndpoint();
         if (_options.LocalVideo &&
@@ -151,6 +181,8 @@ public sealed class SimulatedAgent : IAsyncDisposable
             {
             }
         }
+        if (_clock != null) await _clock.ConfigureAwait(false);
+        _clock = null;
         lifetime?.Dispose();
         _acceptTask = null;
     }
@@ -184,17 +216,14 @@ public sealed class SimulatedAgent : IAsyncDisposable
                 State.AutoCapturePause.RemainingMs =
                     long.MaxValue;
             }
-            if (advanceFrames && state == "RUNNING")
-                State.EncodedFrameCount++;
+            if (advanceFrames && state == "RUNNING" && !ManualFrames)
+                PublishSyntheticFrame(true);
         }
         if (_options.LocalVideo &&
             _localVideoSource != null)
         {
             _localVideoSource
-                .SetPublishing(
-                    state.Equals(
-                        "RUNNING",
-                        StringComparison.OrdinalIgnoreCase));
+                .SetPublishing(CanProduce);
             _localVideoSource.SetGeneration(
                 (int)State.StreamGeneration);
         }
@@ -253,28 +282,33 @@ public sealed class SimulatedAgent : IAsyncDisposable
             State.CaptureServiceAlive = true;
             State.CaptureCleanupInProgress = false;
             State.UserManuallyStopped = false;
-            State.EncodedFrameCount = 1;
             State.ScreenShareApproved = true;
-            State.FrameAgeMs = 0;
+            ResetEvidence();
             ApplyEndpoint();
         }
         _localVideoSource?.SetGeneration(
             (int)State.StreamGeneration);
-        _localVideoSource?.SetPublishing(true);
+        _localVideoSource?.SetPublishing(CanProduce);
         await Task.CompletedTask;
     }
 
     public Task PauseVideoPublishingAsync()
     {
-        _localVideoSource?.SetPublishing(false);
+        lock (_lock)
+        {
+            _paused = true;
+            _localVideoSource?.SetPublishing(false);
+        }
         return Task.CompletedTask;
     }
 
     public Task ResumeVideoPublishingAsync()
     {
-        _localVideoSource?.SetPublishing(
-            State.StreamState == "RUNNING" &&
-            !State.UserManuallyStopped);
+        lock (_lock)
+        {
+            _paused = false;
+            _localVideoSource?.SetPublishing(CanProduce);
+        }
         return Task.CompletedTask;
     }
 
@@ -295,9 +329,7 @@ public sealed class SimulatedAgent : IAsyncDisposable
         lock (_lock)
         {
             State.StreamGeneration++;
-            State.EncodedFrameCount =
-                1;
-            State.FrameAgeMs = 0;
+            ResetEvidence();
             ApplyEndpoint();
             _localVideoSource?.SetGeneration(
                 (int)State.StreamGeneration);
@@ -405,8 +437,8 @@ public sealed class SimulatedAgent : IAsyncDisposable
             IsCharging = index % 3 == 0,
             ChargingStatus = index % 3 == 0 ? "Charging" : "Discharging",
             StreamGeneration = 1 + index,
-            EncodedFrameCount = index * 100 + 1,
-            LastFrameAtMs = now,
+            EncodedFrameCount = 0,
+            LastFrameAtMs = 0,
             StateDurationMs = 10_000,
             ActiveCaptureOperationId = $"op-capture-{index + 1}",
             LatestOperation = new SimulatedOperation
@@ -433,7 +465,7 @@ public sealed class SimulatedAgent : IAsyncDisposable
         State.RtspPort = Port + 10_000 <= 65535
             ? Port + 10_000
             : Port - 10_000;
-        State.RtspUrl =
+        State.RtspUrl = Host is "" or "0.0.0.0" ? "" :
             $"rtsp://{Host}:{State.RtspPort}/live/{State.StreamGeneration}";
     }
 
@@ -500,12 +532,14 @@ public sealed class SimulatedAgent : IAsyncDisposable
                 return;
 
             long sequence = Interlocked.Increment(ref _requestSequence);
-            if (request.Method == "GET" &&
-                request.Path == "/status" &&
+            long revision = State.ManagementNetworkRevision;
+            bool evidence = request.Method == "GET" &&
+                (request.Path is "/" or "/status") &&
                 request.Headers.TryGetValue(
                     "X-MultiQuest-Manager",
                     out string? managerValue) &&
-                managerValue == "MultiQuest-1")
+                managerValue == "MultiQuest-1";
+            if (evidence)
             {
                 Interlocked.Increment(
                     ref _managerEvidenceRequestSequence);
@@ -571,6 +605,9 @@ public sealed class SimulatedAgent : IAsyncDisposable
             if (request.Method != "HEAD")
                 await stream.WriteAsync(payload, serverCancellation);
             await stream.FlushAsync(serverCancellation);
+            if (evidence && status == 200)
+                lock (_lock)
+                    if (State.ManagementNetworkRevision == revision) State.LastManagerRequestAtElapsedMs = Tick;
         }
     }
 
@@ -607,7 +644,11 @@ public sealed class SimulatedAgent : IAsyncDisposable
         if (request.Method == "OPTIONS")
             return (204, "text/plain", string.Empty);
 
-        if (request.Method is "GET" or "HEAD" &&
+        if (request.Method == "HEAD" && (request.Path is "/" or "/status"))
+            return (200, "application/json", "");
+        if (request.Method == "GET" && request.Path == "/logs")
+            return (200, "application/json", "{\"ok\":true,\"count\":0,\"simulated\":true,\"logs\":[]}");
+        if (request.Method == "GET" &&
             request.Path is "/" or "/status")
         {
             string json;
@@ -620,62 +661,7 @@ public sealed class SimulatedAgent : IAsyncDisposable
                         Environment.TickCount64;
                     State.PowerSampleAgeMs = 0;
                 }
-                LoopbackRtspSource? video =
-                    _localVideoSource;
-                if (
-                    video != null &&
-                    State.StreamState == "RUNNING")
-                {
-                    State.RtspClientCount =
-                        video.ActiveClientCount;
-                    if (!Fault.FreezeEncodedFrames)
-                    {
-                        State.EncodedFrameCount =
-                            video.PublishedFrameCount;
-                        State.LastFrameAtMs =
-                            video.LastFrameAtUtcMilliseconds;
-                    }
-                    State.FrameAgeMs =
-                        State.LastFrameAtMs > 0
-                            ? Math.Max(
-                                0,
-                                DateTimeOffset.UtcNow
-                                    .ToUnixTimeMilliseconds() -
-                                State.LastFrameAtMs)
-                            : long.MaxValue;
-                }
-                if (_localVideoSource == null &&
-                    State.StreamState == "RUNNING" &&
-                    !State.UserManuallyStopped &&
-                    !Fault.FreezeEncodedFrames)
-                {
-                    State.EncodedFrameCount++;
-                    State.FrameAgeMs = 16;
-                }
-                State.EncoderCadence =
-                    new
-                    {
-                        generation =
-                            State.StreamGeneration,
-                        classroom = "lesson",
-                        width =
-                            State.StreamWidth,
-                        height =
-                            State.StreamHeight,
-                        targetFps =
-                            State.StreamFps,
-                        bitrate =
-                            State.StreamBitrate,
-                        outputFps =
-                            (double)State.StreamFps,
-                        syncFrames =
-                            Interlocked.Read(
-                                ref _liveSyncFrameSequence),
-                        outputBuffers =
-                            State.EncodedFrameCount
-                    };
-                State.DeviceUptimeMs =
-                    (long)DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                Snapshot();
                 json = State.ToJson();
                 if (!string.IsNullOrWhiteSpace(
                         DeviceIdAfterNextStatus))
@@ -824,6 +810,8 @@ public sealed class SimulatedAgent : IAsyncDisposable
 
         using (body)
         {
+            if (body != null && body.RootElement.ValueKind != JsonValueKind.Object)
+                return (400, "application/json", "{\"ok\":false,\"error\":\"invalid_json\"}");
             long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             string operationId =
                 $"sim-op-{Index + 1}-{Interlocked.Increment(ref _nextOperation)}";
@@ -840,181 +828,262 @@ public sealed class SimulatedAgent : IAsyncDisposable
             };
             string responseState = "COMPLETED";
 
-            if (request.Path == "/command/setDeviceName")
+            lock (_lock)
             {
-                string name = BodyString(body, "deviceName");
-                bool clear = BodyBoolean(body, "explicitClear");
-                State.DeviceName = clear ? string.Empty : name;
-                State.DeviceNameSource = clear ? "generated" : "custom";
-                State.DeviceNameExplicitlyCleared = clear;
-                State.DeviceNameRevision++;
-                State.DeviceNameUpdatedAtMs = now;
-            }
-            else if (request.Path == "/command/liveSync")
-            {
-                long generation = -1;
-                if (body != null &&
-                    body.RootElement.TryGetProperty(
-                        "generation",
-                        out JsonElement generationElement) &&
-                    generationElement.ValueKind ==
-                        JsonValueKind.Number)
+                bool fail = Fault.FailCommandsAfterAcceptance ||
+                    (request.Path == "/command/appCommand" && Fault.RejectLessonBeforeDispatch);
+                if (request.Path is "/command/launch" or "/command/stop" or "/command/home" or
+                    "/command/stopAllStoryWing" or "/command/appCommand") _retry = null;
+                bool pending = Fault.OldCommandResponse;
+                string pkg = BodyString(body, "packageName");
+                string expected = BodyString(body, "expectedDeviceId");
+                string cmd = BodyString(body, "command");
+                string requestKey = BodyString(body, "requestId");
+                operation.Target = pkg;
+                if (request.Headers.TryGetValue("X-MultiQuest-Expected-DeviceId", out var guard) &&
+                    (!State.DeviceIdAvailable || !string.Equals(guard, State.DeviceId, StringComparison.OrdinalIgnoreCase)))
+                    return Reject(409, "device_identity_mismatch");
+                if (request.Path == "/command/launch" && _armedPackage == pkg && _armedDevice == State.DeviceId)
                 {
-                    generationElement.TryGetInt64(
-                        out generation);
+                    _armedPackage = _armedDevice = null;
+                    fail = true;
                 }
-                string expectedDeviceId =
-                    BodyString(body, "expectedDeviceId");
-                lock (_lock)
+                if (fail || pending)
                 {
-                    if (generation <= 0 ||
-                        generation != State.StreamGeneration ||
-                        string.IsNullOrWhiteSpace(
-                            expectedDeviceId) ||
-                        !string.Equals(
-                            expectedDeviceId,
-                            State.DeviceId,
-                            StringComparison.OrdinalIgnoreCase) ||
-                        State.StreamState != "RUNNING" ||
-                        State.UserManuallyStopped ||
-                        !State.CaptureServiceAlive ||
-                        !State.Interactive ||
-                        State.DeviceIdle)
+                    // A failed or still pending operation has not changed application state.
+                    operation.CompletedAtMs = 0;
+                }
+                else if (request.Path == "/command/testFailNextLaunchBeforeDispatch")
+                {
+                    if (string.IsNullOrWhiteSpace(pkg) || !expected.Equals(State.DeviceId, StringComparison.OrdinalIgnoreCase))
+                        return Reject(400, "invalid_test_fault");
+                    if (!EnableDebugFaults) return Reject(404, "debug_fault_unavailable");
+                    _armedPackage = pkg;
+                    _armedDevice = State.DeviceId;
+                }
+                else if (request.Path is "/command/retryRejectedLesson" or "/command/retryFailedLaunch")
+                {
+                    bool lesson = request.Path == "/command/retryRejectedLesson";
+                    string previous = BodyString(body, "failedOperationId");
+                    if (string.IsNullOrWhiteSpace(pkg) || pkg != pkg.Trim() || string.IsNullOrWhiteSpace(previous) ||
+                        string.IsNullOrWhiteSpace(expected) ||
+                        (lesson && (body == null || body.RootElement.EnumerateObject().Count() != 5 ||
+                            string.IsNullOrWhiteSpace(cmd) || string.IsNullOrWhiteSpace(requestKey))))
+                        return Reject(400, "invalid_json");
+                    if (!expected.Equals(State.DeviceId, StringComparison.OrdinalIgnoreCase))
+                        return Reject(409, "device_identity_mismatch");
+                    if (_retry is not { } saved || saved.Id != previous || saved.Package != pkg ||
+                        saved.Device != State.DeviceId || saved.Lesson != lesson || saved.Revision != State.ManagementNetworkRevision ||
+                        Tick - saved.Created is < 0 or > 30000 ||
+                        (lesson && (saved.Command != cmd || saved.Request != requestKey || !_appOpen || _package != pkg)))
+                        return Reject(409, lesson ? "stale_lesson_retry" : "stale_launch_retry");
+                    _retry = null;
+                    if (lesson) LastAppCommand = cmd;
+                    else SetApp(pkg, true);
+                    operation.Details = new { simulated = true, replayOf = previous, appAckVerified = false };
+                }
+                else if (request.Path == "/command/setDeviceName")
+                {
+                    string name = BodyString(body, "deviceName");
+                    bool clear = BodyBoolean(body, "explicitClear") || BodyBoolean(body, "clear");
+                    name = new string(name.Trim().Where(ch => !char.IsControl(ch)).Take(64).ToArray()).Trim();
+                    if (!clear && (name.Length == 0 || name.Any(char.IsControl)))
+                        return (400, "application/json", "{\"ok\":false,\"error\":\"invalid_device_name\"}");
+                    State.DeviceName = clear ? "Quest3_" + new string(State.DeviceId.Take(4).ToArray()) : name;
+                    State.DeviceNameSource = clear ? "generated" : "custom";
+                    State.DeviceNameExplicitlyCleared = clear;
+                    State.DeviceNameRevision++;
+                    State.DeviceNameUpdatedAtMs = now;
+                }
+                else if (request.Path == "/command/liveSync")
+                {
+                    long generation = -1;
+                    if (body != null &&
+                        body.RootElement.TryGetProperty(
+                            "generation",
+                            out JsonElement generationElement) &&
+                        generationElement.ValueKind ==
+                            JsonValueKind.Number)
+                    {
+                        generationElement.TryGetInt64(
+                            out generation);
+                    }
+                    string expectedDeviceId =
+                        BodyString(body, "expectedDeviceId");
+                    lock (_lock)
+                    {
+                        if (generation <= 0 ||
+                            generation != State.StreamGeneration ||
+                            string.IsNullOrWhiteSpace(
+                                expectedDeviceId) ||
+                            !string.Equals(
+                                expectedDeviceId,
+                                State.DeviceId,
+                                StringComparison.OrdinalIgnoreCase) ||
+                            State.StreamState != "RUNNING" ||
+                            State.UserManuallyStopped ||
+                            State.AutoCapturePause.Paused ||
+                            State.MirrorDisplayState == 1 ||
+                            !State.CaptureServiceAlive ||
+                            !State.Interactive ||
+                            State.DeviceIdle)
+                        {
+                            return (409, "application/json",
+                                "{\"ok\":false,\"accepted\":false,\"completed\":false,\"retryable\":false,\"error\":\"live_sync_blocked\",\"message\":\"Session unavailable\"}");
+                        }
+                    }
+                    Interlocked.Increment(
+                        ref _liveSyncCommandSequence);
+                    // Only a subsequent synthetic key event or published IDR is evidence.
+                }
+                else if (request.Path == "/command/restartCapture" ||
+                    request.Path == "/command/startCaptureUi")
+                {
+                    Interlocked.Increment(
+                        ref _captureCommandSequence);
+                    Volatile.Write(
+                        ref _lastCaptureCommandBody,
+                        request.Body);
+                    bool accepted;
+                    bool asleep;
+                    lock (_lock)
+                    {
+                        accepted =
+                            IsCaptureCommandAuthorized(body);
+                        asleep =
+                            accepted &&
+                            (Fault.CaptureCommandAsleepOnce || !State.Interactive || State.DeviceIdle || State.MirrorDisplayState == 1);
+                        if (asleep)
+                        {
+                            Fault.CaptureCommandAsleepOnce =
+                                false;
+                        }
+                        if (accepted && !asleep)
+                        {
+                            if (State.AutoCapturePause.Paused)
+                            {
+                                State.AutoCapturePause
+                                    .CaptureIntentRevision++;
+                            }
+                            State.AutoCapturePause.Paused =
+                                false;
+                            State.AutoCapturePause.Indefinite =
+                                false;
+                            State.AutoCapturePause.Reason =
+                                string.Empty;
+                            State.AutoCapturePause.PauseUntilMs =
+                                0;
+                            State.AutoCapturePause.RemainingMs =
+                                0;
+                            State.StreamGeneration++;
+                            State.StreamState = "RUNNING";
+                            State.CaptureServiceAlive = true;
+                            State.CaptureCleanupInProgress =
+                                false;
+                            State.UserManuallyStopped = false;
+                            State.ScreenShareApproved = true;
+                            ResetEvidence();
+                            ApplyEndpoint();
+                        }
+                    }
+                    if (
+                        accepted &&
+                        !asleep)
+                    {
+                        _localVideoSource?.SetGeneration(
+                            (int)State.StreamGeneration);
+                        _localVideoSource?.SetPublishing(CanProduce);
+                    }
+
+                    if (!accepted)
                     {
                         return (409, "application/json",
-                            "{\"ok\":false,\"accepted\":false,\"completed\":false,\"retryable\":false,\"error\":\"live_sync_blocked\",\"message\":\"Session unavailable\"}");
+                            "{\"ok\":false," +
+                            "\"accepted\":false," +
+                            "\"completed\":false," +
+                            "\"retryable\":false," +
+                            "\"error\":\"capture_manually_stopped\"," +
+                            "\"message\":\"Capture intent is stale\"}");
                     }
-                }
-                Interlocked.Increment(
-                    ref _liveSyncCommandSequence);
-                Interlocked.Increment(
-                    ref _liveSyncFrameSequence);
-            }
-            else if (request.Path == "/command/restartCapture" ||
-                request.Path == "/command/startCaptureUi")
-            {
-                Interlocked.Increment(
-                    ref _captureCommandSequence);
-                Volatile.Write(
-                    ref _lastCaptureCommandBody,
-                    request.Body);
-                bool accepted;
-                bool asleep;
-                lock (_lock)
-                {
-                    accepted =
-                        IsCaptureCommandAuthorized(body);
-                    asleep =
-                        accepted &&
-                        Fault.CaptureCommandAsleepOnce;
+
                     if (asleep)
                     {
-                        Fault.CaptureCommandAsleepOnce =
-                            false;
+                        return (503, "application/json",
+                            "{\"ok\":false," +
+                            "\"accepted\":false," +
+                            "\"completed\":false," +
+                            "\"retryable\":true," +
+                            "\"error\":\"device_asleep\"," +
+                            "\"retryAfterMs\":5000," +
+                            "\"message\":\"Device is not interactive\"}");
                     }
-                    if (accepted && !asleep)
+
+                }
+                else if (request.Path is "/command/launch" or "/command/stop")
+                {
+                    pkg = pkg.Trim();
+                    if (pkg.Length == 0)
+                        return (400, "application/json", "{\"ok\":false,\"error\":\"bad_request\"}");
+                    operation.Target = pkg;
+                    if (request.Path == "/command/launch") SetApp(pkg, true);
+                    else
                     {
-                        if (State.AutoCapturePause.Paused)
-                        {
-                            State.AutoCapturePause
-                                .CaptureIntentRevision++;
-                        }
-                        State.AutoCapturePause.Paused =
-                            false;
-                        State.AutoCapturePause.Indefinite =
-                            false;
-                        State.AutoCapturePause.Reason =
-                            string.Empty;
-                        State.AutoCapturePause.PauseUntilMs =
-                            0;
-                        State.AutoCapturePause.RemainingMs =
-                            0;
-                        State.StreamGeneration++;
-                        State.StreamState = "RUNNING";
-                        State.CaptureServiceAlive = true;
-                        State.CaptureCleanupInProgress =
-                            false;
-                        State.UserManuallyStopped = false;
-                        State.EncodedFrameCount = 1;
-                        State.ScreenShareApproved = true;
-                        State.FrameAgeMs = 0;
-                        ApplyEndpoint();
+                        if (_appOpen && _package == pkg) SetApp(pkg, false);
+                        if (Option(body, "disableUi", true)) SetManualCaptureStop("APP_STOP_UI_DISABLED");
                     }
                 }
-                if (
-                    accepted &&
-                    !asleep)
+                else if (request.Path is "/command/stopAllStoryWing" or "/command/home")
                 {
-                    _localVideoSource?.SetGeneration(
-                        (int)State.StreamGeneration);
-                    _localVideoSource?.SetPublishing(
-                        true);
+                    if (request.Path == "/command/home" || _package.StartsWith("com.StoryWing.", StringComparison.OrdinalIgnoreCase))
+                        SetApp(_package, false);
+                    State.LatestError = string.Empty;
+                }
+                else if (request.Path == "/command/wake") SetDisplayState(true, Tick);
+                else if (request.Path == "/command/appCommand")
+                {
+                    operation.Target = BodyString(body, "packageName");
+                    LastAppCommand = BodyString(body, "command");
+                    operation.Details = new { simulated = true, dispatched = true, appAckVerified = false };
+                }
+                else if (request.Path == "/command/keepAwake")
+                {
+                    State.KeepAliveEnabled = Option(body, "enabled", true);
+                    if (!State.KeepAliveEnabled) KeepAwakeVisible = false;
+                }
+                else if (request.Path == "/command/showKeepAwake") KeepAwakeVisible = true;
+                else if (request.Path == "/command/hideKeepAwake") KeepAwakeVisible = false;
+
+                if (fail)
+                {
+                    if (request.Path == "/command/launch" ||
+                        (request.Path == "/command/appCommand" && Fault.RejectLessonBeforeDispatch))
+                    {
+                        _retry = new RetryRecord(operationId, pkg, State.DeviceId, request.Path == "/command/appCommand",
+                            cmd, requestKey, Tick, State.ManagementNetworkRevision);
+                    }
+                    operation.CompletedAtMs = now;
+                    operation.Completed = false;
+                    operation.Failed = true;
+                    operation.Retryable = _retry?.Id == operationId;
+                    operation.State = "FAILED";
+                    operation.Message = "simulated execution failure";
+                    responseState = "FAILED";
+                }
+                else if (pending)
+                {
+                    responseState = "ACCEPTED";
+                    operation.Completed = false;
+                    operation.State = "ACCEPTED";
                 }
 
-                if (!accepted)
+                _operations[operationId] = operation;
+                State.LatestOperation = operation;
+                if (operation.Completed && (request.Path is "/command/restartCapture" or "/command/startCaptureUi"))
                 {
-                    return (409, "application/json",
-                        "{\"ok\":false," +
-                        "\"accepted\":false," +
-                        "\"completed\":false," +
-                        "\"retryable\":false," +
-                        "\"error\":\"capture_manually_stopped\"," +
-                        "\"message\":\"Capture intent is stale\"}");
+                    State.ActiveCaptureOperationId = operationId;
+                    State.CaptureRecovery = new CaptureRecoveryStatus { RecoveryGeneration = State.StreamGeneration };
                 }
-
-                if (asleep)
-                {
-                    return (503, "application/json",
-                        "{\"ok\":false," +
-                        "\"accepted\":false," +
-                        "\"completed\":false," +
-                        "\"retryable\":true," +
-                        "\"error\":\"device_asleep\"," +
-                        "\"retryAfterMs\":5000," +
-                        "\"message\":\"Device is not interactive\"}");
-                }
-
             }
-            else if (request.Path == "/command/stop")
-            {
-                State.StreamState = "STOPPED";
-                State.UserManuallyStopped = true;
-                State.CaptureServiceAlive = false;
-                _localVideoSource?.SetPublishing(false);
-            }
-            else if (request.Path == "/command/stopAllStoryWing" ||
-                request.Path == "/command/home")
-            {
-                State.LatestError = string.Empty;
-            }
-            else if (request.Path == "/command/wake")
-            {
-                State.Interactive = true;
-                State.DeviceIdle = false;
-            }
-            else if (request.Path is "/command/launch" or "/command/appCommand")
-            {
-                operation.Target = BodyString(body, "packageName");
-            }
-
-            if (Fault.FailCommandsAfterAcceptance)
-            {
-                operation.Completed = false;
-                operation.Failed = true;
-                operation.State = "FAILED";
-                operation.Message = "simulated execution failure";
-                responseState = "FAILED";
-            }
-            else if (Fault.OldCommandResponse)
-            {
-                responseState = "ACCEPTED";
-                operation.Completed = false;
-                operation.State = "ACCEPTED";
-            }
-
-            _operations[operationId] = operation;
-            State.LatestOperation = operation;
-            State.ActiveCaptureOperationId = operationId;
             if (Fault.LoseCommandResponse)
             {
                 await Task.Delay(10, cancellationToken);
@@ -1029,7 +1098,7 @@ public sealed class SimulatedAgent : IAsyncDisposable
                 operationId,
                 state = responseState,
                 streamGeneration = State.StreamGeneration,
-                retryable = operation.Failed,
+                retryable = operation.Retryable,
                 error = operation.Failed ? "execution_failed" : string.Empty,
                 message = operation.Message
             };
@@ -1228,6 +1297,9 @@ public sealed class SimulatedAgent : IAsyncDisposable
     private static readonly HashSet<string> KnownCommandPaths =
         new(StringComparer.Ordinal)
         {
+            "/command/retryFailedLaunch",
+            "/command/retryRejectedLesson",
+            "/command/testFailNextLaunchBeforeDispatch",
             "/command/launch",
             "/command/stop",
             "/command/stopAllStoryWing",

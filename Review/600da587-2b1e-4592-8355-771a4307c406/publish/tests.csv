@@ -1,0 +1,14 @@
+id,target,command_or_suite,result,passed,total,evidence,notes
+T01,Manager,Debug/Release build,PASS,2,2,final build output,"0 errors; existing nullable warnings remain"
+T02,Manager,IdentityTests,PASS,114,114,final console,"actual DTO and WireParity cases"
+T03,Manager,LessonChecks,PASS,38,38,final console,"linked Classroom DTO retained"
+T04,Manager,Integration,PASS,17,17,TestResults\20261227-105442\integration,all product contracts
+T05,Manager,Diagnostics,PASS,32,32,TestResults\20261227-105505\diagnostics,no late-response regression
+T06,Manager,Faults,PASS,5,5,TestResults\20261227-105508\faults,no retry/fault regression
+T07,WPF local video,SleepGuard 13 devices 60s,PASS,1,1,TestResults\MQ435\sleep13-static-replay-20261227T115300Z,"players/media 13->13; PLAY/CAPTURE 0"
+T08,WPF local video,1 device LiveSync 60s,PASS,1,1,TestResults\MQ435\live-sync-final-20261227T120000Z,existing session maintained
+T09,WPF local video,16 devices 60s,PASS,1,1,TestResults\MQ435\fleet-16-final-20261227T120000Z,all devices decoded
+T10,Agent,testDebugUnitTest,PASS,160,160,app\build\test-results\testDebugUnitTest,0 failures/errors/skips
+T11,Agent,assembleDebug/assembleRelease,PASS,2,2,Gradle output,Release Kotlin and both APKs build
+T12,Agent,assembleDebug -PmqLessonKbps=800,PASS,1,1,TestResults\MQ435\apk,BuildConfig MQ_LESSON_BPS=800000 observed
+T13,Hardware,Quest/ADB/install/permissions,NOT_RUN,0,0,N/A,prohibited by current request

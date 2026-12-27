@@ -28,4 +28,5 @@ public sealed class LiveEncoderSample
     public double? OutputFps;
     public long? SyncFrames, OutputBuffers;
     public bool Classroom;
+    public string ClassroomMode = "absent";
 }

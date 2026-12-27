@@ -1,0 +1,39 @@
+{
+  "correlationId": "600da587-2b1e-4592-8355-771a4307c406",
+  "featureRunId": "fa1f7d70-780e-4b06-a29a-b17f54db9889",
+  "managerHead": "b77c077fe530be4c50c93b27885fc37e1652fffd",
+  "agentHead": "94da6e0ac50e81e00aeb35eb3b77e4d76e66af3f",
+  "sleepGuard": {
+    "baselinePlayers": 13,
+    "finalPlayers": 13,
+    "baselineMedia": 13,
+    "finalMedia": 13,
+    "newPlayRequests": 0,
+    "newCaptureCommands": 0,
+    "result": "PASS"
+  },
+  "tests": {
+    "identity": "114/114",
+    "lesson": "38/38",
+    "integration": "17/17",
+    "diagnostics": "32/32",
+    "faults": "5/5",
+    "agentJvm": "160/160",
+    "liveSyncOneDevice": "PASS",
+    "sixteenDevice": "PASS"
+  },
+  "builds": {
+    "managerDebug": "PASS",
+    "managerRelease": "PASS",
+    "agentDebug": "PASS",
+    "agentRelease": "PASS",
+    "agent800kbpsDebug": "PASS"
+  },
+  "notRun": [
+    "Quest physical device",
+    "ADB and APK install",
+    "permission and firewall changes",
+    "physical DPI/high-contrast input",
+    "original Replay/Quality and 24Mbps field validation"
+  ]
+}

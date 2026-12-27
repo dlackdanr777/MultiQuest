@@ -1,0 +1,6 @@
+[Fix] 절전 복귀 RTSP 세션 유지와 화질 회귀 수정
+
+- 화면 OFF 중 마지막 IDR를 500ms static preview로 유지해 LibVLC 세션 종료와 불필요한 player 재생성을 제거했습니다.
+- ON 구독 유예를 client 0에서도 시작하고 실제 client 1 복귀 전까지 parked recovery를 차단했습니다.
+- Manager Debug/Release, Agent Debug/Release/JVM 160건, 13대 SleepGuard 및 1대/16대 loopback을 통과했습니다.
+- Quest, ADB, APK 설치, 권한·방화벽 및 물리 UI 검증은 수행하지 않았습니다.

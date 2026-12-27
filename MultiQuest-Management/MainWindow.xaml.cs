@@ -8742,7 +8742,7 @@ namespace MultiQuest_Management
 
         private void CheckParkedStream(Device d, QuestAgentInfo status)
         {
-            if (!d.ParkedConfirmed || _isShuttingDown ||
+            if (!d.ParkedConfirmed || d.JoinGraceActive(Environment.TickCount64) || _isShuttingDown ||
                 !ReferenceEquals(d.LastAgentStatus, status) || !Device.CanJoinParkedStream(status) ||
                 d.HasIdentityNotice || !AgentIdentity.IsValidDeviceId(d.AgentDeviceId) ||
                 !string.Equals(status.DeviceId, d.AgentDeviceId, StringComparison.OrdinalIgnoreCase) ||
@@ -10688,10 +10688,16 @@ namespace MultiQuest_Management
             !ConnectionDiagnosticPolicy.IsManualStop(s);
 
         internal static bool FreshOutput(QuestAgentInfo s, QuestAgentInfo baseline) =>
+            s.StreamGeneration is > 0 && s.StreamGeneration == baseline.StreamGeneration &&
+            baseline.EncoderCadence?.Generation == baseline.StreamGeneration &&
             s.EncodedFrameCount > baseline.EncodedFrameCount && s.FrameAgeMs is >= 0 and < 2000 &&
             s.RtspClientCount > 0 && s.EncoderCadence?.Generation == s.StreamGeneration &&
             s.EncoderCadence?.OutputBuffers > baseline.EncoderCadence?.OutputBuffers &&
-            s.EncoderCadence?.SyncFrames > baseline.EncoderCadence?.SyncFrames;
+            s.EncoderCadence?.SyncFrames > baseline.EncoderCadence?.SyncFrames &&
+            (s.EncoderCadence?.WakeGuard != 435 ||
+             (s.EncoderCadence.LiveWriteAgeMs is >= 0 and < 2000 &&
+              s.EncoderCadence.PushBusyMs is >= 0 and < 1500 &&
+              s.EncoderCadence.WriteTimeouts == baseline.EncoderCadence?.WriteTimeouts));
 
         private async Task<MirroringRecoveryResult> RecoverPlayerOnlyAsync(
             string host, int port,
@@ -11570,6 +11576,15 @@ namespace MultiQuest_Management
     // ====================== Quest Agent Info ======================
     public sealed class LiveEncoderSample
     {
+        public long? WakeGuard { get; set; }
+        public long? PushBusyMs { get; set; }
+        public long? LastPushMs { get; set; }
+        public long? MaxPushMs { get; set; }
+        public long? SlowPushes { get; set; }
+        public long? LiveWriteAgeMs { get; set; }
+        public long? WriteTimeouts { get; set; }
+        public long? OffSkips { get; set; }
+        public long? WakeRequests { get; set; }
         public long? Generation { get; set; }
         public int? Width { get; set; }
         public int? Height { get; set; }
@@ -11578,29 +11593,58 @@ namespace MultiQuest_Management
         public double? OutputFps { get; set; }
         public long? SyncFrames { get; set; }
         public long? OutputBuffers { get; set; }
-        // Android reports a profile string. Older simulator builds emitted a Boolean.
-        [JsonConverter(typeof(ClassroomProfileConverter))]
+        // Only optional profile metadata is polymorphic. Never coerce identity, grants or counters.
+        [JsonIgnore]
         public bool Classroom { get; set; }
+        [JsonIgnore]
+        public string ClassroomMode { get; private set; } = "absent";
+        [JsonPropertyName("classroom")]
+        public JsonElement WireClassroom
+        {
+            get => JsonSerializer.SerializeToElement(
+                Classroom ? "lesson" : ClassroomMode);
+            set
+            {
+                ClassroomMode = value.ValueKind switch
+                {
+                    JsonValueKind.True => "lesson",
+                    JsonValueKind.False => "legacy_off",
+                    JsonValueKind.String => value.GetString() switch
+                    {
+                        "lesson" => "lesson",
+                        "unsupported" => "unsupported",
+                        "setup_fallback" => "setup_fallback",
+                        "original" => "original",
+                        "off" => "off",
+                        "absent" => "absent",
+                        _ => "unknown"
+                    },
+                    _ => "unknown"
+                };
+                Classroom = ClassroomMode == "lesson";
+            }
+        }
     }
 
-    public sealed class ClassroomProfileConverter : JsonConverter<bool>
+    // One optional meter must not prevent discovery. Never relax the device identity contract.
+    public sealed class OptionalEncoderConverter : JsonConverter<LiveEncoderSample>
     {
-        public override bool HandleNull => true;
-
-        public override bool Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        public override LiveEncoderSample? Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
         {
-            if (reader.TokenType == JsonTokenType.String)
-                return reader.ValueTextEquals("lesson");
-            if (reader.TokenType == JsonTokenType.True)
-                return true;
-            // Optional profile metadata must not hide a device. Never infer lesson mode.
-            if (reader.TokenType is JsonTokenType.StartArray or JsonTokenType.StartObject)
-                reader.Skip();
-            return false;
+            using var doc = JsonDocument.ParseValue(ref reader);
+            try
+            {
+                return doc.RootElement.Deserialize<LiveEncoderSample>(options);
+            }
+            catch (JsonException error)
+            {
+                Debug.WriteLine($"[Status] Invalid encoderCadence at {error.Path}");
+                return new LiveEncoderSample { WireClassroom = JsonSerializer.SerializeToElement("unknown") };
+            }
         }
 
-        public override void Write(Utf8JsonWriter writer, bool value, JsonSerializerOptions options)
-            => writer.WriteBooleanValue(value);
+        public override void Write(Utf8JsonWriter writer, LiveEncoderSample value, JsonSerializerOptions options) =>
+            JsonSerializer.Serialize(writer, value, options);
     }
 
     public sealed class QuestAgentInfo
@@ -11697,7 +11741,10 @@ namespace MultiQuest_Management
         public bool KeepAliveEnabled { get; set; }
         public bool CpuWakeLockHeld { get; set; }
         public bool WifiLockHeld { get; set; }
+        [JsonConverter(typeof(OptionalEncoderConverter))]
         public LiveEncoderSample? EncoderCadence { get; set; }
+        [JsonIgnore]
+        public bool EncoderMetadataInvalid => EncoderCadence?.ClassroomMode == "unknown";
         public bool LiveSyncSupported { get; set; }
         public JsonElement? ClassroomDisplay { get; set; }
         public bool? KeepAliveSampleValid { get; set; }
@@ -12365,7 +12412,9 @@ namespace MultiQuest_Management
                     catch (Exception ex)
                     {
                         Debug.WriteLine(
-                            $"[Discovery] Probe failed host=" +
+                            ex is JsonException wireError
+                                ? $"[Discovery] JSON rejected at {wireError.Path} byte={wireError.BytePositionInLine}"
+                                : $"[Discovery] Probe failed host=" +
                             $"{target.Host}:{target.Port} " +
                             $"{ex.GetType().Name}");
                     }
@@ -13255,6 +13304,34 @@ namespace MultiQuest_Management
 
         internal readonly AutoMirrorGate MirrorGuard = new();
         private bool _expectDisplayState;
+        // The first status after wake/PLAY may still carry the pre-sleep frame age.
+        // One short grace per transition. A repeated stale sample cannot renew it.
+        private bool _waitingSubscription = true;
+        private long _joinUntil, _joinLimit;
+        internal bool JoinGraceActive(long now) => now < _joinUntil;
+        private void TrackJoin(long now, QuestAgentInfo s, bool valid, bool off)
+        {
+            if (off)
+            {
+                _waitingSubscription = true;
+                _joinUntil = 0;
+                return;
+            }
+            if (!valid || s.PowerSampleAgeMs is not (>= 0 and < 10000) ||
+                s.RtspClientCount is < 0 or > 1 ||
+                s.StreamState != "RUNNING") return;
+            if (_waitingSubscription && now >= _joinLimit)
+            {
+                _joinUntil = now + 8500;
+                _joinLimit = now + 15000;
+            }
+            if (s.RtspClientCount == 1)
+                _waitingSubscription = false;
+            if (s.RtspClientCount == 1 &&
+                s.FrameAgeMs is >= 0 and < 1000 &&
+                (s.EncoderCadence?.WakeGuard != 435 || s.EncoderCadence.LiveWriteAgeMs is >= 0 and < 1000))
+                _joinUntil = 0;
+        }
         private long _parkedSince = -1, _parkedSample = -1;
         private string? _parkedUrl, _parkedId;
         private long? _parkedGeneration;
@@ -13289,7 +13366,8 @@ namespace MultiQuest_Management
                 _parkedUrl = s.RtspUrl;
                 return;
             }
-            ParkedConfirmed = now - _parkedSince >= 2000 &&
+            ParkedConfirmed = now - _parkedSince >=
+                (s.EncoderCadence?.WakeGuard == 435 && _parkedSample >= 0 ? 900 : 2000) &&
                 (_parkedSample < 0 || s.PowerSampleAtElapsedMs > _parkedSample);
         }
         private RtspTileViewModel? _observedPlayer;
@@ -13329,11 +13407,12 @@ namespace MultiQuest_Management
             _observedSession=tile?.PlayerSessionGeneration ?? 0;
             MirrorGuard.Observe(now,off,valid,status.PowerSampleAgeMs ?? -1,progressing,
                 status.PowerSampleAtElapsedMs ?? -1);
+            TrackJoin(now, status, valid, off);
             TrackParkedStream(now, status);
         }
 
         internal bool DeferIdleStall =>
-            !AutoMirrorReady ||
+            !AutoMirrorReady || Environment.TickCount64 < _joinUntil ||
             CurrentScreenSample is { } s &&
             ScreenObservation.DeferStall(HasRecentIdleEvidence(false), HasFreshSource,
                 HasSourceWarningEvidence, ConnectionDiagnosticPolicy.IsManualStop(s));

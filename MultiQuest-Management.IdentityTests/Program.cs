@@ -2118,6 +2118,18 @@ internal static class Program
                 parsedDiscovery.EncoderCadence is { Width: 960, Bitrate: 1500000, OutputFps: null, SyncFrames: 1 } parsedMeter &&
                 parsedMeter.Classroom == profileCase.Expected, "classroom wire contract: " + profileCase.Json);
         }
+        foreach (string meter in new[] { "[]", "123", "{\"syncFrames\":{}}", "{\"classroom\":\"future\"}" })
+        {
+            var invalid = JsonSerializer.Deserialize<QuestAgentInfo>(
+                "{\"deviceId\":\"AAAAAAAAAAAAAAAA\",\"encoderCadence\":" + meter + "}", discoveryJsonOptions);
+            Require(invalid?.DeviceId == "AAAAAAAAAAAAAAAA" && invalid.EncoderMetadataInvalid, "optional meter quarantine");
+        }
+        try
+        {
+            JsonSerializer.Deserialize<QuestAgentInfo>("{\"deviceId\":42}", discoveryJsonOptions);
+            throw new InvalidDataException("numeric device ID coerced");
+        }
+        catch (JsonException) { }
         var liveBaseline = new QuestAgentInfo
         {
             DeviceId = "AAAAAAAAAAAAAAAA",
@@ -2170,6 +2182,25 @@ internal static class Program
             MainWindow.LiveSessionMatches(liveNext, liveBaseline) &&
             MainWindow.FreshOutput(liveNext, liveBaseline),
             "131ms 신규 sync frame/output가 유효 출력으로 판정되지 않았습니다.");
+        var wire = liveNext.EncoderCadence!;
+        wire.WakeGuard = 435;
+        wire.PushBusyMs = 0;
+        wire.WriteTimeouts = liveBaseline.EncoderCadence!.WriteTimeouts = 0;
+        wire.LiveWriteAgeMs = -1;
+        Require(!MainWindow.FreshOutput(liveNext, liveBaseline), "preview cannot prove a live write");
+        wire.LiveWriteAgeMs = 80;
+        Require(MainWindow.FreshOutput(liveNext, liveBaseline), "fresh live write failed");
+        wire.PushBusyMs = 1600;
+        Require(!MainWindow.FreshOutput(liveNext, liveBaseline), "blocked socket credited");
+        wire.PushBusyMs = 0;
+        wire.WriteTimeouts = 1;
+        Require(!MainWindow.FreshOutput(liveNext, liveBaseline), "deadline crossed");
+        wire.WakeGuard = null;
+        liveNext.StreamGeneration = 8;
+        liveNext.EncoderCadence!.Generation = 8;
+        Require(!MainWindow.FreshOutput(liveNext, liveBaseline), "cross generation output");
+        liveNext.StreamGeneration = 7;
+        liveNext.EncoderCadence.Generation = 7;
         liveNext.EncoderCadence!.SyncFrames = 10;
         Require(
             !MainWindow.FreshOutput(liveNext, liveBaseline),

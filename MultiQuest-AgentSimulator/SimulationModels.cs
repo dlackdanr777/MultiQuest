@@ -55,6 +55,29 @@ public sealed class AgentSimulationState
     public int RtspPort { get; set; }
     public string RtspUrl { get; set; } = string.Empty;
     public int Battery { get; set; } = 80;
+    public bool? ExternalPower { get; set; }
+    public long? StaticFrameReplayAgeMs { get; set; } = -1;
+    public string AgentPowerProfile { get; set; } = "balanced";
+    public string KeepAliveIdleMode { get; set; } = "simulated";
+    public int KeepAliveIdleTransitions { get; set; }
+    public int KeepAliveIdleRestores { get; set; }
+    public bool ManagementNetworkAvailable { get; set; } = true;
+    public long ManagementNetworkRevision { get; set; }
+    public string ManagementIpv4 => ManagementNetworkAvailable ? Ip : "";
+    public bool ManagementServerReady { get; set; } = true;
+    public string ManagementServerState => ManagementServerReady ? "READY" : "STOPPED";
+    public int ManagementServerRetryCount { get; set; }
+    public string ManagementServerError { get; set; } = "";
+    public long LastManagerRequestAtElapsedMs { get; set; }
+    public bool ManagerConnected => ManagementNetworkAvailable && ManagementServerReady &&
+        LastManagerRequestAtElapsedMs > 0 &&
+        DeviceUptimeMs - LastManagerRequestAtElapsedMs is >= 0 and <= 30000;
+    public object ClassroomDisplay { get; set; } = new
+        { profile = "auto", state = "idle", held = false, remainingMs = 0L, proximityControl = "not_controlled" };
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? LessonActiveSinceMs { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public object? PerfPackage { get; set; }
     public bool IsCharging { get; set; }
     public string ChargingStatus { get; set; } = "Discharging";
     public int Temperature { get; set; } = 330;
@@ -66,6 +89,7 @@ public sealed class AgentSimulationState
     {
         state = "INSUFFICIENT_DATA",
         sampleCount = 1,
+        sampleCapacity = 1,
         oldestSampleAtElapsedMs = 1_000L,
         newestSampleAtElapsedMs = 1_000L,
         durationMs = 0L,
@@ -110,14 +134,18 @@ public sealed class AgentSimulationState
     public int StreamWidth { get; set; } = 640;
     public int StreamHeight { get; set; } = 360;
     public int StreamFps { get; set; } = 12;
-    public int StreamBitrate { get; set; } = 4_000_000;
+    public int StreamBitrate { get; set; } = 900_000;
     public bool CaptureServiceAlive { get; set; } = true;
     public bool CaptureCleanupInProgress { get; set; }
     public string ActiveCaptureOperationId { get; set; } = string.Empty;
     public string LastCaptureError { get; set; } = string.Empty;
+    [JsonIgnore]
     public string LatestError { get; set; } = string.Empty;
+    [JsonIgnore]
     public bool ScreenShareApproved { get; set; } = true;
+    [JsonIgnore]
     public bool UserManuallyStopped { get; set; }
+    [JsonIgnore]
     public string AgentState { get; set; } = "RUNNING";
     public bool KeepAliveEnabled { get; set; } = true;
     public bool CpuWakeLockHeld { get; set; }
@@ -132,8 +160,12 @@ public sealed class AgentSimulationState
         get;
         set;
     } = new();
-    public object AppLaunchGuard { get; set; } = new { blocked = false };
-    public object LastApp { get; set; } = new { packageName = "" };
+    public object AppLaunchGuard { get; set; } = new
+        { active = false, packageName = "", foregroundReady = false, firstFrameProtectionActive = false,
+          remainingMs = 0L, sessionAgeMs = 0L, persistentSession = false };
+    public object LastApp { get; set; } = new
+        { hasLastApp = false, packageName = "", activityName = "", appOpen = false, restoreAllowed = false,
+          lastActiveAt = 0L, lastClosedAt = 0L, sleepSnapshotAt = 0L, updatedAt = 0L };
     public SimulatedOperation LatestOperation { get; set; } = new();
     public long Timestamp { get; set; }
 
@@ -141,9 +173,6 @@ public sealed class AgentSimulationState
     {
         long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         Timestamp = now;
-        LastFrameAtMs = StreamState == "RUNNING"
-            ? now - Math.Max(0, FrameAgeMs)
-            : LastFrameAtMs;
         return JsonSerializer.Serialize(
             this,
             SimulatorJson.Options);
@@ -164,13 +193,24 @@ public sealed class SimulatedCapturePauseStatus
 
 public sealed class CaptureRecoveryStatus
 {
-    public bool Enabled { get; set; } = true;
-    public int Attempts { get; set; }
-    public bool InProgress { get; set; }
+    public bool Active { get; set; }
+    public string OperationId { get; set; } = "";
+    public long RecoveryGeneration { get; set; }
+    public string Trigger { get; set; } = "";
+    public bool Explicit { get; set; }
+    public string RequestOrigin { get; set; } = "";
+    public long ElapsedMs { get; set; }
+    public int AutomaticFailureCount { get; set; }
+    public bool AutomaticExhausted { get; set; }
+    public long RetryAfterMs { get; set; }
+    [JsonIgnore] public bool Enabled { get; set; } = true;
+    [JsonIgnore] public int Attempts { get => AutomaticFailureCount; set => AutomaticFailureCount = value; }
+    [JsonIgnore] public bool InProgress { get => Active; set => Active = value; }
 }
 
 public sealed class SimulatedOperation
 {
+    public object Details { get; set; } = new { };
     public bool Exists { get; set; } = true;
     public bool Accepted { get; set; } = true;
     public bool Completed { get; set; } = true;
@@ -193,6 +233,7 @@ public sealed class SimulatorFaultState
     public NetworkFault Mode { get; set; }
     public int DelayMs { get; set; }
     public int DropEveryNthRequest { get; set; } = 3;
+    public bool RejectLessonBeforeDispatch { get; set; }
     public bool FailCommandsAfterAcceptance { get; set; }
     public bool LoseCommandResponse { get; set; }
     public bool OldCommandResponse { get; set; }

@@ -1,0 +1,5 @@
+id,severity,area,finding,action,status,evidence
+MQ435-F01,high,Agent build,"Nullable safe-call receiver did not compile wakeRequests increment.","Use let on activeSessionIdentity and retain the single increment.","FIXED","Gradle build and 160 JVM tests pass."
+MQ435-F02,high,Manager wake grace,"Join grace started only after RtspClientCount became 1 and stale frame age cleared it while client 0.","Start one grace on valid ON client 0 and clear only after client 1 plus fresh live output.","FIXED","SleepGuard player/media remains 13 at 27 seconds."
+MQ435-F03,critical,RTSP session continuity,"A 15-second OFF gap ended LibVLC's existing session because no RTP data arrived; Manager could not both avoid PLAY and preserve playback.","Replay the cached keyframe as static preview every 500ms and use RTCP when no cache exists.","FIXED","13-device 60-second test passes with PLAY and CAPTURE increments all zero."
+MQ435-N01,info,Hardware,"Quest, ADB, APK install, physical display, power and wireless checks were prohibited by scope.","Keep for separately approved hardware validation.","NOT_RUN","No hardware or permission changes performed."

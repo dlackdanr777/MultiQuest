@@ -52,6 +52,7 @@ internal static partial class Program
 
         if (suite is "integration" or "all")
         {
+            await Scenario("Android API 7 독립 송신 계약", WireParityAsync);
             await Scenario(
                 "가상 Agent 용량 및 계약",
                 () => CapacityAndContractAsync(requestedCount));
@@ -1112,16 +1113,15 @@ internal static partial class Program
         Require(sleeping?.DeviceIdle == true, "절전 상태 미반영");
         Require(sleeping?.Interactive == false, "화면 off 상태 미반영");
 
-        agent.State.StreamState = "RUNNING";
-        agent.State.UserManuallyStopped = false;
-        agent.State.Interactive = true;
-        agent.State.DeviceIdle = false;
-        agent.State.FrameAgeMs = 8;
+        agent.ManualFrames = true;
+        agent.SetDisplayState(true, Environment.TickCount64);
+        await agent.ResumeCaptureExplicitlyAsync();
+        agent.PublishSyntheticFrame(true);
         QuestAgentInfo? awake =
             await AgentApi.GetStatusAsync(agent.Host, agent.Port);
         Require(awake?.StreamState == "RUNNING", "절전 해제 미반영");
         long? frames = awake?.EncodedFrameCount;
-        await Task.Delay(20);
+        agent.PublishSyntheticFrame(false);
         QuestAgentInfo? next =
             await AgentApi.GetStatusAsync(agent.Host, agent.Port);
         Require(next?.EncodedFrameCount > frames, "프레임 증가가 없습니다.");

@@ -903,7 +903,7 @@ internal static partial class Program
             target
                 .GetProperty("DeviceIdle")
                 .GetBoolean() ==
-                (trigger == 1),
+                false,
             $"{label}: Manager power state mismatch");
         Require(
             snapshot

@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
@@ -24,13 +25,14 @@ public sealed record LocalVideoProfile(
             (value ?? string.Empty).Trim().ToLowerInvariant();
         return normalized switch
         {
-            "800x448-8" => new("800x448-8",800,448,8,500),
+            "800x448-8" => new("800x448-8",800,448,8,800),
             "480x270-10" =>
                 new("480x270-10", 480, 270, 10, 600),
             "640x360-12" =>
                 new("640x360-12", 640, 360, 12, 900),
             "960x540-10" =>
-                new("960x540-10", 960, 540, 10, 1400),
+                new("960x540-10", 960, 540, 10, 1500),
+            "1280x720-12" => new("1280x720-12",1280,720,12,2500),
             "960x540-15" =>
                 new("960x540-15", 960, 540, 15, 1800),
             _ => throw new ArgumentException(
@@ -78,8 +80,15 @@ public sealed class LoopbackRtspSource : IAsyncDisposable
     private string _lastError = string.Empty;
     private long _encodedFrameCount;
     private long _publishedFrameCount;
+    private long _publishedIdrs;
+    private long _lastIdrTick = -1;
+    public long PublishedIdrs => Interlocked.Read(ref _publishedIdrs);
+    public long LastIdrTick => Interlocked.Read(ref _lastIdrTick);
     private long _playRequestCount;
     private long _lastFrameAtUtcMilliseconds;
+    private long _lastRtcpKeepAliveTick = -1;
+    private long _lastStaticReplayTick = -1;
+    private byte[]? _cachedKeyframe;
     private int _generation;
     private int _publishing = 1;
     private int _acceptingConnections = 1;
@@ -307,6 +316,8 @@ public sealed class LoopbackRtspSource : IAsyncDisposable
         await StopEncoderAsync();
         Interlocked.Exchange(ref _encodedFrameCount, 0);
         Interlocked.Exchange(ref _publishedFrameCount, 0);
+        Interlocked.Exchange(ref _publishedIdrs, 0);
+        Interlocked.Exchange(ref _lastIdrTick, -1);
         await StartEncoderAsync(
             ffmpegPath,
             outputDirectory,
@@ -893,6 +904,13 @@ public sealed class LoopbackRtspSource : IAsyncDisposable
                 ref _encodedFrameCount);
             if (IsPublishing)
             {
+                // This encoder is explicitly configured with slices=1.
+                if (nalType == 5)
+                {
+                    Volatile.Write(ref _cachedKeyframe, (byte[])nal.Clone());
+                    Interlocked.Exchange(ref _lastIdrTick, Environment.TickCount64);
+                    Interlocked.Increment(ref _publishedIdrs);
+                }
                 Interlocked.Increment(
                     ref _publishedFrameCount);
                 Interlocked.Exchange(
@@ -903,7 +921,16 @@ public sealed class LoopbackRtspSource : IAsyncDisposable
         }
 
         if (!IsPublishing)
+        {
+            ForwardRtcpKeepAliveIfDue();
+            ForwardStaticKeyframeIfDue();
             return;
+        }
+        ForwardRtpNal(nal, frameEnd);
+    }
+
+    private void ForwardRtpNal(byte[] nal, bool frameEnd)
+    {
         const int maxPayload = 1200;
         if (nal.Length <= maxPayload)
         {
@@ -950,6 +977,51 @@ public sealed class LoopbackRtspSource : IAsyncDisposable
                 last && frameEnd);
             offset += chunk;
             first = false;
+        }
+    }
+
+    private void ForwardStaticKeyframeIfDue()
+    {
+        long now = Environment.TickCount64;
+        long previous = Interlocked.Read(ref _lastStaticReplayTick);
+        if (previous >= 0 && now - previous < 500)
+            return;
+        byte[]? keyframe = Volatile.Read(ref _cachedKeyframe);
+        if (keyframe == null)
+            return;
+        Interlocked.Exchange(ref _lastStaticReplayTick, now);
+        ForwardRtpNal(keyframe, true);
+    }
+
+    private void ForwardRtcpKeepAliveIfDue()
+    {
+        long now = Environment.TickCount64;
+        long previous = Interlocked.Read(ref _lastRtcpKeepAliveTick);
+        if (previous >= 0 && now - previous < 500)
+            return;
+        Interlocked.Exchange(ref _lastRtcpKeepAliveTick, now);
+
+        byte[] packet = new byte[32];
+        packet[0] = (byte)'$';
+        packet[1] = 1;
+        BinaryPrimitives.WriteUInt16BigEndian(packet.AsSpan(2, 2), 28);
+        packet[4] = 0x80;
+        packet[5] = 200;
+        BinaryPrimitives.WriteUInt16BigEndian(packet.AsSpan(6, 2), 6);
+        BinaryPrimitives.WriteUInt32BigEndian(packet.AsSpan(8, 4), 0x4D514352);
+        ulong seconds =
+            (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds() +
+            2_208_988_800UL;
+        BinaryPrimitives.WriteUInt32BigEndian(packet.AsSpan(12, 4), (uint)seconds);
+        BinaryPrimitives.WriteUInt32BigEndian(packet.AsSpan(16, 4), 0);
+        BinaryPrimitives.WriteUInt32BigEndian(
+            packet.AsSpan(20, 4),
+            unchecked((uint)(
+                DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() * 90)));
+        foreach (RtspClientSession session in _sessions.Values)
+        {
+            if (session.IsPlaying)
+                session.TryEnqueue(packet);
         }
     }
 
