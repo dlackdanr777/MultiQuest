@@ -111,3 +111,35 @@ internal sealed class AutoMirrorGate
         return true;
     }
 }
+
+// A clock or byte counter cannot substitute for a new displayed picture.
+internal sealed class PictureStall31O
+{
+    private long since, previous, frames, bytes, pictures, generation, epoch;
+    private int session, intervals;
+    private object? player;
+    internal bool Observe(long now, object tile, int token, long stream, long power,
+        long encoded, long received, long shown)
+    {
+        if (!ReferenceEquals(tile, player) || token != session || stream != generation ||
+            power != epoch || now <= previous || now - previous > 4800 ||
+            shown != pictures || encoded <= frames || received <= bytes)
+        {
+            since = now;
+            intervals = 0;
+        }
+        else intervals++;
+        player = tile;
+        previous = now;
+        frames = encoded;
+        bytes = received;
+        pictures = shown;
+        generation = stream;
+        epoch = power;
+        session = token;
+        return Current(now,tile,token,stream,power,shown);
+    }
+    internal bool Current(long now,object tile,int token,long stream,long power,long shown) =>
+        ReferenceEquals(player,tile) && session==token && generation==stream && epoch==power &&
+        pictures==shown && now>=previous && now-previous<3500 && intervals>=2 && now-since>=6000;
+}

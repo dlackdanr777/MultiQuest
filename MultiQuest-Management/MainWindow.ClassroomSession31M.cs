@@ -33,6 +33,7 @@ public partial class MainWindow
             _classSessionTicking31M = true;
             try
             {
+                Tick31P();
 #if MQ_FIELD_31K
                 await TickAuto31N();
 #endif
@@ -70,6 +71,7 @@ public partial class MainWindow
     {
         if (_isShuttingDown)
             return;
+        if (!IntegrationTestRuntime.IsEnabled) { Toggle31P(); return; }
         if (_classSession31M?.IsOpen == true)
         {
             if (!IntegrationTestRuntime.IsEnabled &&
@@ -101,7 +103,7 @@ public partial class MainWindow
                 this,
                 $"등록 {Devices.Count}대 중 현재 영상 확인 {ready}대입니다.\n" +
                 $"연결 미확인 {offline}대 · ID 미확인 {invalid}대도 준비 대상에서 제외하지 않습니다.\n\n" +
-                "지금 잠든 기기에 한 번만 화면을 켜 달라고 요청할까요?\n" +
+                "잠든 기기에 화면 켜기를 요청할까요? 배터리 15% 미만이거나 잔량이 불확실하면 요청하지 않아요.\n" +
                 "벗어 두면 다시 잠들 수 있어요. 화면 유지 시험은 헤드셋에서 따로 시작하세요.",
                 "수업 시작",
                 MessageBoxButton.YesNo,
@@ -259,6 +261,7 @@ public partial class MainWindow
             ClassroomTarget.Connected(d) && polled.HasValue &&
             (DateTimeOffset.UtcNow - polled.Value).TotalMilliseconds is >= 0 and < 7000 &&
             s != null && string.Equals(s.DeviceId, target.Id, StringComparison.OrdinalIgnoreCase) &&
+            s.BatterySampleValid==true && s.BatterySampleAgeMs is >=0 and <30000 && s.Battery is >=15 and <=100 &&
             s.CommandTargetValidationSupported == true && s.ManagementNetworkAvailable != false &&
             s.PowerSampleValid == true && s.PowerSampleAgeMs is >= 0 and < 7000 &&
             s.ReportedFields.Contains("interactive") && !s.Interactive &&
@@ -367,7 +370,7 @@ public partial class MainWindow
         {
             "idle" => "HF31N · 시험 준비",
             "requested" => "화면 유지 시험 중",
-            "release_requested" => "시험 종료 요청 · 절전 확인",
+            "release_requested" => "해제 요청 보냄 · 착용 감지 확인 필요",
             "blocked" => "시험 대기 · 헤드셋 확인",
             "release_error" or "storage_error" => "해제 오류 · 기기 확인",
             _ => null
@@ -387,6 +390,7 @@ public partial class MainWindow
             return;
         }
 #endif
+        if (!IntegrationTestRuntime.IsEnabled) { Paint31P(); return; }
         ClassroomSession31M? session = _classSession31M;
         if (session?.IsOpen != true)
         {

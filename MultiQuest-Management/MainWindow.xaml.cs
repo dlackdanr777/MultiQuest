@@ -2170,6 +2170,7 @@ namespace MultiQuest_Management
                                 d,
                                 item.StatusResult);
                             CheckParkedStream(d, status);
+                            CheckPicture31O(d);
                         }
                     }
                     bool managerNetworkAvailable =
@@ -7855,10 +7856,12 @@ namespace MultiQuest_Management
             _isShuttingDown = true;
             IsEnabled = false;
             // Start draining synchronously. Never re-enter Close inside the first Closing callback.
+            var end31P = End31P();
             var recorder31C = FlushRecorder31CAsync();
             await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.Normal);
             try
             {
+                await end31P;
                 _fleetReport?.Close();
                 _batteryWindow?.Close();
                 _recoveryLifetimeCts.Cancel();
@@ -8510,6 +8513,7 @@ namespace MultiQuest_Management
                 return request.Device.MirrorGuard.ReserveParked(Environment.TickCount64);
             }
             if (!request.Device.CanAutoRetry || request.MirrorEpoch != request.Device.MirrorGuard.Epoch()) return false;
+            if (request.Reason == PictureReason31O) return ReservePicture31O(request);
             if (request.Reason == "url-changed")
                 return request.Device.MirrorGuard.Reserve(Environment.TickCount64);
 
@@ -8687,6 +8691,86 @@ namespace MultiQuest_Management
             return _rtspRecoveryEpochs.IsCurrent(
                 device,
                 recoveryEpoch);
+        }
+
+
+        private const string PictureReason31O = "PC display counter stalled";
+        private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Device,PictureStall31O>
+            _picture31O = new();
+        private int _pictureBusy31O;
+        private long _nextPicture31O;
+
+        private bool PictureEligible31O(Device d)
+        {
+            var s = d.LastAgentStatus;
+            if (_isShuttingDown || WindowState == WindowState.Minimized || !IsVisible ||
+                !Devices.Contains(d) || d.InViewer || d.HasIdentityConflict || d.HasIdentityNotice ||
+                !d.IsConnected || !d.AutoMirrorReady || !d.HasFreshSource ||
+                !AgentIdentity.IsValidDeviceId(d.AgentDeviceId) || _receiveGuard.IsBlocked(d.AgentDeviceId) ||
+                s == null || !string.Equals(s.DeviceId,d.AgentDeviceId,StringComparison.OrdinalIgnoreCase) ||
+                s.StreamState!="RUNNING" || s.RtspClientCount!=1 || !s.CaptureServiceAlive ||
+                s.CaptureCleanupInProgress || s.ManagementNetworkAvailable==false ||
+                s.StreamGeneration is not >=0 || s.EncodedFrameCount is not >0 ||
+                !s.Interactive || s.DeviceIdle || s.MirrorDisplayState!=2 ||
+                s.PowerSampleValid!=true || s.PowerSampleAgeMs is not (>=0 and <7000) ||
+                s.FrameAgeMs is not (>=0 and <2000) || ConnectionDiagnosticPolicy.IsManualStop(s) ||
+                !string.Equals(d.RtspUrl,s.RtspUrl,StringComparison.Ordinal) ||
+                !TryGetRtspEndpoint(d.RtspUrl,out string host,out _) ||
+                !string.Equals(host,d.AgentHost,StringComparison.OrdinalIgnoreCase) ||
+                d.Rtsp is not { DisplayMeter436:true, Receiving436:true, DisplayRecent436:false,
+                    PlayerAgeMilliseconds: >=5000, DisplayedPictures: >0 } t) return false;
+            var surface=FindSurface(d);
+            return surface!=null && surface.IsVisible && ReferenceEquals(surface.Player,t.MediaPlayer) &&
+                surface.Parent is System.Windows.Controls.Border site && surface.IsAttached(site);
+        }
+
+        private void CheckPicture31O(Device d)
+        {
+            if (!PictureEligible31O(d)) { _picture31O.Remove(d); return; }
+            var t=d.Rtsp!;
+            var s=d.LastAgentStatus!;
+            long now=Environment.TickCount64;
+            var gate=_picture31O.GetValue(d,_=>new PictureStall31O());
+            if (!gate.Observe(now,t,t.PlayerSessionGeneration,s.StreamGeneration!.Value,
+                d.MirrorGuard.Epoch(),s.EncodedFrameCount!.Value,t.DemuxReadBytes,t.DisplayedPictures) ||
+                !d.CanAutoRetry || _pictureBusy31O>=4 || now<_nextPicture31O) return;
+            var key=GetDeviceOperationKey(d);
+            lock(_rtspHealthLock)
+                if (_deviceRecoveryInProgress.Contains(key) || _rtspRecoveryPending.IsActive(key)) return;
+            _nextPicture31O=now+250;
+            _ = RestartPicture31O(d);
+        }
+
+        private async Task RestartPicture31O(Device d)
+        {
+            _pictureBusy31O++;
+            try
+            {
+                bool started=await HardRestartRtspTileAsync(d,PictureReason31O);
+                Debug.WriteLine($"[HF31O] slot={d.DisplayNumber} restartStarted={started}");
+#if MQ_FIELD_31K
+                _mark31K?.Invoke($"picture31o slot={d.DisplayNumber} started={started}");
+#endif
+            }
+            catch(Exception ex) { Debug.WriteLine("[HF31O] "+ex.GetType().Name); }
+            finally { _pictureBusy31O--; }
+        }
+
+        private bool ReservePicture31O(RtspRecoveryRequest request)
+        {
+            var d=request.Device;
+            long now=Environment.TickCount64;
+            if (!PictureEligible31O(d) || !_picture31O.TryGetValue(d,out var gate) ||
+                d.Rtsp is not { } t || !gate.Current(now,t,t.PlayerSessionGeneration,
+                    d.LastAgentStatus!.StreamGeneration!.Value,d.MirrorGuard.Epoch(),t.DisplayedPictures) ||
+                _rtspMirroringControl.IsControlActive(request.OperationKey) ||
+                _rtspMirroringControl.IsReceivingSuppressed(request.OperationKey) ||
+                _deviceRecoveryInProgress.Contains(request.OperationKey)) return false;
+            if (!_restartWindows.TryGetValue(request.OperationKey,out var window))
+                _restartWindows[request.OperationKey]=window=new RtspRestartWindow();
+            if (!window.TryReserve(now) || !d.MirrorGuard.Reserve(now)) return false;
+            _picture31O.Remove(d);
+            return true;
         }
 
         private const string ParkedJoin = "zero subscribers: PC player only";
@@ -13486,7 +13570,7 @@ namespace MultiQuest_Management
                 !ConnectionDiagnosticPolicy.IsManualStop(status);
             bool progressing=tile!=null && ReferenceEquals(tile,_observedPlayer) &&
                 _observedSession==tile.PlayerSessionGeneration && tile.IsPlaying && !tile.IsFrozen &&
-                tile.HasVideoOutputEvidence && (tile.TimeChangedCount>_observedTime ||
+                tile.HasVideoOutputEvidence && ((!tile.DisplayMeter436 && tile.TimeChangedCount>_observedTime) ||
                 tile.DisplayedPictures>_observedPictures);
             _observedPlayer=tile;
             _observedTime=tile?.TimeChangedCount ?? 0;

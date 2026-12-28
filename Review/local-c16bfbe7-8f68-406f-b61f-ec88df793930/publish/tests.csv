@@ -1,0 +1,16 @@
+testId,result,runCount,expected,observed,classification,notes
+manager.preflight,PASS,3,6 paths exact,pre/post/reverse and applied,Static,Base kit selected not FromO/P
+agent.preflight,PASS,3,9 paths exact,pre/post/reverse and applied,Static,Fallback F repo source hashes exact
+lease.sim8h,PASS,1,3600 keeps,3600 keep 823 due,Unit,Expiry/order/owner/peer
+java.policy,PASS,1,1568 cases and 61 offsets,exact,Unit,JDK17
+manager.policy100,PASS,1,100 clocks,100 clocks,Unit,Picture/wake/session
+manager.build.field,PASS,1,0 errors,0 errors 642 warnings,Build,MQField31K true
+agent.gradle.jbr25,FAIL_ENV,2,dry-run task graph,Type T not present,Environment,JBR25 with and without daemon
+agent.gradle.jdk17,PASS,2,compile and test Release,compile 0 errors JVM 179/179,Build,No APK packaging
+manager.identity115,PASS,1,115/115,115/115,Unit,STOP Power identity stale
+manager.integration17,PASS,1,17/17,17/17,Integration,Loopback wake stop reconnect
+manager.connected20,PASS,1,20*184s no duplicate,end20 late0,480 keep 20 end,Integration,External exact linked product method
+replayo.zip3,PASS,1,read-only compare,3 candidates0,Analysis,Expected 639 archive absent
+physical.quest1,NOT_RUN,0,180s maintain and normal sleep,none,DeviceBlocked,No install/device/permission
+agent.apk.user,NOT_RUN,0,existing signed Release APK,none,Manual,User Android Studio build
+
