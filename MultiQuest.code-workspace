@@ -13,6 +13,7 @@
     "terminal.integrated.env.windows": {
       "MQ_MANAGER_ROOT": "E:\\WPF\\MultiQuest",
       "MQ_AGENT_ROOT": "E:\\AndoridStudio\\MultiQuestAgnet"
-    }
+    },
+    "java.configuration.updateBuildConfiguration": "interactive"
   }
 }
