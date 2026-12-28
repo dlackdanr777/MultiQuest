@@ -1,0 +1,25 @@
+{
+  "historyVersion": 1,
+  "correlationId": "a784536d-e484-4cb8-8798-ad0e04b15b26",
+  "featureId": "mq.hf31i.appstop",
+  "featureRunId": "73e558fe-7893-4788-94b6-7b3e618783dd",
+  "runCount": 15,
+  "projectKeys": ["local-b09c6f521328be204a6c01ac65a8df4a"],
+  "history": [
+    {"testId":"hf31i.preflight","runId":"hf31i-preflight","result":"PASS"},
+    {"testId":"hf31i.apply","runId":"hf31i-apply","result":"PASS"},
+    {"testId":"hf31i.checkstop","runId":"hf31i-checkstop","result":"PASS"},
+    {"testId":"hf31i.power","runId":"hf31i-power","result":"PASS"},
+    {"testId":"hf31i.build","runId":"hf31i-build","result":"PASS"},
+    {"testId":"hf31i.json.single","runId":"hf31i-json-single","result":"PASS"},
+    {"testId":"hf31i.json.cancel","runId":"hf31i-json-cancel","result":"PASS"},
+    {"testId":"hf31i.json.ten","runId":"hf31i-json-ten","result":"PASS"},
+    {"testId":"hf31i.ui.dialog","runId":"hf31i-ui-dialog","result":"PARTIAL"},
+    {"testId":"hf31i.ui.system","runId":"hf31i-ui-system","result":"NOT_RUN"},
+    {"testId":"hf31i.ui.battery","runId":"hf31i-ui-battery","result":"NOT_RUN"},
+    {"testId":"hf31i.ui.update","runId":"hf31i-ui-update","result":"NOT_RUN"},
+    {"testId":"hf31i.presentation","runId":"hf31i-presentation","result":"NOT_RUN"},
+    {"testId":"hf31i.live.one","runId":"hf31i-live-one","result":"NOT_RUN"},
+    {"testId":"hf31i.live.twenty","runId":"hf31i-live-twenty","result":"NOT_RUN"}
+  ]
+}

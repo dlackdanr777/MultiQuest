@@ -44,7 +44,18 @@ public sealed record ClassroomPower(
         // The legacy isCharging flag also covers a full battery and an attached
         // power source. Only externalPower identifies whether power is connected.
         if (externalPower is null)
-            return Unknown(percent, $"{battery} · 외부 전원 연결 여부를 확인할 수 없습니다.");
+        {
+            // Status is an independent observation, never evidence of a cable or a charge rate.
+            string report = chargingStatus?.Trim().ToUpperInvariant() switch
+            {
+                "CHARGING" => "기기 보고는 충전 중",
+                "FULL" => "기기 보고는 완충",
+                "DISCHARGING" => "기기 보고는 방전 중",
+                "NOT CHARGING" => "기기 보고는 충전 안 됨",
+                _ => "충전 상태도 미확인"
+            };
+            return Unknown(percent, $"{battery} · 외부 전원 연결 여부를 확인할 수 없습니다. {report}. 다음 측정 시 다시 확인합니다.");
+        }
         if (externalPower == false)
             return new(percent, "미연결", $"{battery} · 외부 전원이 연결되어 있지 않습니다.",
                 "Battery", false);

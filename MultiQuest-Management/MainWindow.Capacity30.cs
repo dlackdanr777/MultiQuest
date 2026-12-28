@@ -61,14 +61,26 @@ public partial class MainWindow
                 WindowStyle=W.WindowStyle.None,ResizeMode=W.ResizeMode.NoResize,Width=462,
                 SizeToContent=W.SizeToContent.Height,WindowStartupLocation=W.WindowStartupLocation.CenterOwner,
                 Background=new M.SolidColorBrush(M.Color.FromRgb(22,26,48)),Foreground=M.Brushes.White,
-                Content=new C.Border{Child=panel,BorderBrush=M.Brushes.SlateGray,BorderThickness=new W.Thickness(1)}};
+                Content=new C.Border{BorderBrush=M.Brushes.SlateGray,BorderThickness=new W.Thickness(1)}};
             C.TextBlock Label(string s,int size,M.Brush brush)
             {
                 var t=new C.TextBlock{Text=s,FontSize=size,Foreground=brush,TextWrapping=W.TextWrapping.Wrap,
                     Margin=new W.Thickness(0,0,0,12)};
                 panel.Children.Add(t); return t;
             }
-            Label("MultiQuest   /   수업 준비",13,M.Brushes.LightSteelBlue);
+            var frame31H=(C.Border)win.Content;
+            var outer31H=new C.DockPanel();
+            var close31H=new C.Button{Style=(W.Style)FindResource("Close31H"),ToolTip="창 닫기"};
+            W.Automation.AutomationProperties.SetName(close31H,"창 닫기");
+            close31H.Click+=(_,_)=>win.Close();
+            var caption31H=new C.ContentControl{Style=(W.Style)FindResource("CompactBar31H"),Tag="수업 준비",Content=close31H};
+            C.DockPanel.SetDock(caption31H,C.Dock.Top);
+            outer31H.Children.Add(caption31H);
+            outer31H.Children.Add(panel);
+            frame31H.Child=outer31H;
+            W.Shell.WindowChrome.SetWindowChrome(win,new W.Shell.WindowChrome{
+                CaptionHeight=40,ResizeBorderThickness=new W.Thickness(0),GlassFrameThickness=new W.Thickness(0),
+                CornerRadius=new W.CornerRadius(0),UseAeroCaptionButtons=false});
             var title=Label("",21,M.Brushes.Aquamarine); title.FontWeight=W.FontWeights.Bold;
             var bar=new C.ProgressBar{Height=4,Margin=new W.Thickness(0,0,0,12)};
             panel.Children.Add(bar);

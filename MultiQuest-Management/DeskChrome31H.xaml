@@ -1,0 +1,65 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Fixed dialogs retain their own click handler and automation name. -->
+    <Style x:Key="CompactBar31H" TargetType="ContentControl">
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="Height" Value="40"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContentControl">
+                    <Border Background="#0B0D1B" BorderBrush="#2C314B" BorderThickness="0,0,0,1">
+                        <DockPanel>
+                            <ContentPresenter DockPanel.Dock="Right" WindowChrome.IsHitTestVisibleInChrome="True"/>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,12,0">
+                                <Path Fill="#9889FF" VerticalAlignment="Center" Data="M0,0 H8 V8 H0 Z M11,0 H19 V8 H11 Z M0,11 H8 V19 H0 Z M11,11 H19 V19 H11 Z"/>
+                                <TextBlock Text="MultiQuest" Foreground="#F2F4FF" FontWeight="Bold" FontSize="17" Margin="9,0,0,0"/>
+                            </StackPanel>
+                            <TextBlock Text="{Binding Tag,RelativeSource={RelativeSource TemplatedParent}}" TextTrimming="CharacterEllipsis"
+                                       VerticalAlignment="Center" Foreground="#BEC7DF" FontSize="13"/>
+                        </DockPanel>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="Close31H" TargetType="Button">
+        <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
+        <Setter Property="Width" Value="50"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Hit" Background="Transparent" BorderBrush="Transparent" BorderThickness="1">
+                        <Path Data="M1,1 L12,12 M1,12 L12,1" Stroke="#FAFAFF" StrokeThickness="1.3" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hit" Property="Background" Value="#BB304D"/></Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Hit" Property="BorderBrush" Value="White"/></Trigger>
+                        <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Hit" Property="Opacity" Value="0.5"/></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style TargetType="ToolTip">
+        <Setter Property="Background" Value="#161A30"/>
+        <Setter Property="Foreground" Value="#EBEEFF"/>
+        <Setter Property="BorderBrush" Value="#434C72"/>
+        <Setter Property="Padding" Value="10,7"/>
+    </Style>
+    <Style x:Key="TileMenu31H" TargetType="MenuItem">
+        <Setter Property="Foreground" Value="#F1F3FF"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="MenuItem">
+                    <Border x:Name="Frame" CornerRadius="6" Padding="12,8" Background="Transparent">
+                        <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Frame" Property="Background" Value="#403875"/></Trigger>
+                        <Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="#B9C6E8"/></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</ResourceDictionary>

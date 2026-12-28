@@ -15,6 +15,11 @@ public partial class LessonWindow : Window
     internal LessonWindow(LessonLedger ledger, IReadOnlyDictionary<string,string> names, PerfHub? hub = null)
     {
         InitializeComponent();
+        if(SystemParameters.WorkArea.Width>0 && SystemParameters.WorkArea.Height>0)
+        {
+            Width=System.Math.Max(MinWidth,System.Math.Min(Width,SystemParameters.WorkArea.Width-24));
+            Height=System.Math.Max(MinHeight,System.Math.Min(Height,SystemParameters.WorkArea.Height-24));
+        }
         _ledger = ledger;
         _names = names;
         if (hub != null) MonitorView.Attach(hub, names);

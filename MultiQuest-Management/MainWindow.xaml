@@ -25,6 +25,11 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
     </WindowChrome.WindowChrome>
 
     <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="DeskChrome31H.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+
         <local:WallWidthVisibility x:Key="WallWidth"/>
         <BooleanToVisibilityConverter x:Key="VisibleWhenTrue"/>
         <!-- Palette -->
@@ -293,6 +298,7 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
             <Setter Property="FontSize" Value="15"/>
             <Setter Property="FontWeight" Value="Bold"/>
         </Style>
+            </ResourceDictionary>
     </Window.Resources>
 
     <!-- ================== 전체 레이아웃 ================== -->
@@ -1050,8 +1056,11 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
                                                         <Path.Style>
                                                             <Style TargetType="Path">
                                                                 <Setter Property="Stroke" Value="#C9D5F2"/>
-                                                                <Setter Property="Data" Value="M4,5 C4,0 12,0 12,5 C12,8 8,8 8,11 M8,14 L8,15"/>
+                                                                <Setter Property="Data" Value="M1,4 L14,4 14,12 1,12 Z M16,7 L16,9 M5,8 L10,8"/>
                                                                 <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding Power.Code}" Value="Unknown">
+                                                                        <Setter Property="Stroke" Value="#B4BBD6"/>
+                                                                    </DataTrigger>
                                                                     <DataTrigger Binding="{Binding Power.Code}" Value="Battery">
                                                                         <Setter Property="Data" Value="M1,4 L14,4 14,12 1,12 Z M16,7 L16,9"/>
                                                                     </DataTrigger>
@@ -1170,14 +1179,14 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
                                                     <Button Content="⋯" Margin="1,0,0,0" Style="{StaticResource NeonMini}" MinWidth="22" FontSize="15" Padding="2,0"
                                                             ToolTip="기기 메뉴" AutomationProperties.Name="기기 메뉴" Click="OpenCardMenu">
                                                         <Button.ContextMenu>
-                                                            <ContextMenu DataContext="{Binding PlacementTarget.DataContext,RelativeSource={RelativeSource Self}}">
-                                                                <MenuItem Header="{Binding ClassroomLabel}" IsEnabled="False" FontWeight="Bold"/>
-                                                                <MenuItem IsEnabled="False" AutomationProperties.Name="배터리 정보"><MenuItem.Header><TextBlock Text="{Binding Wall.Battery, StringFormat='배터리 {0}'}"/></MenuItem.Header></MenuItem>
-                                                                <MenuItem Header="전체보기 · 새 창에서 개별 조작" Click="OpenDeviceBtn_Click" CommandParameter="{Binding}"/>
-                                                                <MenuItem Header="진단 상세 정보" Click="OpenDiagnosticDetails_Click" CommandParameter="{Binding}" Visibility="{Binding HasDiagnostic, Converter={StaticResource VisibleWhenTrue}}"/>
+                                                            <ContextMenu Background="#15192F" Foreground="#F2F4FF" BorderBrush="#39405E" Padding="5" DataContext="{Binding PlacementTarget.DataContext,RelativeSource={RelativeSource Self}}">
+                                                                <MenuItem Style="{StaticResource TileMenu31H}" Header="{Binding ClassroomLabel}" IsEnabled="False" FontWeight="Bold"/>
+                                                                <MenuItem Style="{StaticResource TileMenu31H}" IsEnabled="False" AutomationProperties.Name="배터리 정보"><MenuItem.Header><TextBlock Text="{Binding Wall.Battery, StringFormat='배터리 {0}'}"/></MenuItem.Header></MenuItem>
+                                                                <MenuItem Style="{StaticResource TileMenu31H}" Header="전체보기 · 새 창에서 개별 조작" Click="OpenDeviceBtn_Click" CommandParameter="{Binding}"/>
+                                                                <MenuItem Style="{StaticResource TileMenu31H}" Header="진단 상세 정보" Click="OpenDiagnosticDetails_Click" CommandParameter="{Binding}" Visibility="{Binding HasDiagnostic, Converter={StaticResource VisibleWhenTrue}}"/>
 
                                                                 <Separator/>
-                                                                <MenuItem Header="목록에서 제거" Click="DeleteDeviceBtn_Click" CommandParameter="{Binding}"/>
+                                                                <MenuItem Style="{StaticResource TileMenu31H}" Header="목록에서 제거" Foreground="#FFB5C6" Click="DeleteDeviceBtn_Click" CommandParameter="{Binding}"/>
                                                             </ContextMenu>
                                                         </Button.ContextMenu>
                                                     </Button>
@@ -1293,12 +1302,21 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
                                                                             Visibility="{Binding ActualWidth,ElementName=PART_MirrorHost,Converter={StaticResource WallWidth},ConverterParameter=178}"
                                                                             Margin="0,6,0,0">
                                                                     <Button Content="다시 연결"
-                                                                            Style="{StaticResource NeonMini}"
                                                                             Height="30"
                                                                             MinWidth="66"
                                                                             IsEnabled="{Binding CanRequestReconnect}"
                                                                             Click="RefreshTile_Click"
-                                                                            CommandParameter="{Binding}"/>
+                                                                            CommandParameter="{Binding}">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource NeonMini}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding DiagnosticCode}" Value="MQ-STREAM-003">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                        </Button>
                                                                     <Button Content="상세 정보"
                                                                             Style="{StaticResource NeonMini}"
                                                                             Height="30"

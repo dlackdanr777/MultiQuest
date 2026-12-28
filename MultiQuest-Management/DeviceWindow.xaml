@@ -182,7 +182,19 @@
                 <Border x:Name="TeacherHeader" Grid.Row="0" Background="#14182F" Padding="14,7" DataContext="{Binding CurrentDevice}">
                     <DockPanel>
                         <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
-                            <Button Content="↻" FontSize="17" AutomationProperties.Name="미러링 새로고침" ToolTip="영상이 멈췄을 때 한 번만 누르세요." Style="{StaticResource NeonMini}" Click="RefreshTile_Click" CommandParameter="{Binding}"/>
+                            <Button Content="↻" FontSize="17" AutomationProperties.Name="미러링 새로고침" ToolTipService.ShowOnDisabled="True" Click="RefreshTile_Click" CommandParameter="{Binding}">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource NeonMini}">
+                                        <Setter Property="ToolTip" Value="영상이 멈췄을 때 한 번만 누르세요."/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding DiagnosticCode}" Value="MQ-STREAM-003">
+                                                <Setter Property="IsEnabled" Value="False"/>
+                                                <Setter Property="ToolTip" Value="헤드셋의 Agent에서 수동 시작을 누르세요."/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
                             <Button Content="기기 정보" Style="{StaticResource NeonMini}" Click="DeviceInfo436" ToolTip="연결과 전원 상태, ID 변경 이력"/>
                             <Button Content="도움" Style="{StaticResource NeonMini}" Click="DeviceHelp436"/>
                             <Button x:Name="PresentButton" Content="발표 모드  ·  F11" Style="{StaticResource NeonMini}" Click="Presentation_Click"
@@ -198,8 +210,11 @@
                 <Path.Style>
                 <Style TargetType="Path">
                 <Setter Property="Stroke" Value="#C9D5F2"/>
-                <Setter Property="Data" Value="M4,5 C4,0 12,0 12,5 C12,8 8,8 8,11 M8,14 L8,15"/>
+                <Setter Property="Data" Value="M1,4 L14,4 14,12 1,12 Z M16,7 L16,9 M5,8 L10,8"/>
                 <Style.Triggers>
+                <DataTrigger Binding="{Binding Power.Code}" Value="Unknown">
+                    <Setter Property="Stroke" Value="#B4BBD6"/>
+                </DataTrigger>
                 <DataTrigger Binding="{Binding Power.Code}" Value="Battery">
                 <Setter Property="Data" Value="M1,4 L14,4 14,12 1,12 Z M16,7 L16,9"/>
                 </DataTrigger>
@@ -334,9 +349,18 @@
                                             HorizontalAlignment="Center"
                                             Margin="0,16,0,0">
                                     <Button Content="다시 연결"
-                                            Style="{StaticResource NeonMini}"
                                             IsEnabled="{Binding CanRequestReconnect}"
-                                            Click="ReconnectDiagnostic_Click"/>
+                                            Click="ReconnectDiagnostic_Click">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource NeonMini}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding DiagnosticCode}" Value="MQ-STREAM-003">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                        </Button>
                                     <Button Content="상세 정보"
                                             Style="{StaticResource NeonMini}"
                                             Margin="8,0,0,0"

@@ -1,12 +1,24 @@
-﻿<Window x:Class="MultiQuest_Management.ProgressWindow"
+﻿<Window WindowStyle="None" xmlns:desk="clr-namespace:MultiQuest_Management" x:Class="MultiQuest_Management.ProgressWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="기기 탐색 중" Height="166" Width="400" Background="#0B0D1B" Foreground="#F2F4FF"
-        WindowStartupLocation="CenterOwner" ResizeMode="NoResize" WindowStyle="ToolWindow" ShowInTaskbar="True">
+        Title="기기 탐색 중" Height="186" Width="420" Background="#0B0D1B" Foreground="#F2F4FF"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize" ShowInTaskbar="True">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="40" ResizeBorderThickness="0" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+    <Window.Resources>
+        <ResourceDictionary Source="ClassroomTools436.xaml"/>
+    </Window.Resources>
+    <DockPanel>
+        <ContentControl DockPanel.Dock="Top" Tag="기기 탐색" Style="{StaticResource CompactBar31H}">
+            <Button  Style="{StaticResource Close31H}" ToolTip="창 닫기" AutomationProperties.Name="창 닫기" Click="Dismiss31H"/>
+        </ContentControl>
     <Grid>
-        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+        <StackPanel Margin="20,0" VerticalAlignment="Center">
             <TextBlock x:Name="StatusText" Text="같은 네트워크에서 기기를 찾고 있어요" FontWeight="SemiBold" TextWrapping="Wrap" TextAlignment="Center" Margin="10"/>
-            <ProgressBar x:Name="LoadingBar" Height="10" Foreground="#8072FF" Background="#262B49" BorderThickness="0" Margin="10" Minimum="0" Maximum="100" Value="0"/>
+            <ProgressBar x:Name="LoadingBar" Height="6" Foreground="#8072FF" Background="#262B49" BorderThickness="0" Margin="10" Minimum="0" Maximum="100" Value="0"/>
+            <TextBlock Text="창을 닫아도 기기 탐색은 계속됩니다." FontSize="12" TextAlignment="Center" Foreground="#B7BFDD"/>
         </StackPanel>
     </Grid>
+    </DockPanel>
 </Window>

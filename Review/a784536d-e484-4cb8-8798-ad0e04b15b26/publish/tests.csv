@@ -1,0 +1,16 @@
+test_id,run_id,platform,target,expected,actual,result,reason
+hf31i.preflight,hf31i-preflight,WPF,Apply.py no-write,21/21,Input HF31G; preflight post reverse 21/21,PASS,
+hf31i.apply,hf31i-apply,WPF,Apply.py --apply,21/21,APPLIED then ALREADY_APPLIED 21/21,PASS,
+hf31i.checkstop,hf31i-checkstop,WPF+Android,stop flags and direct-stop guards,10 checks,10 PASS including Agent 2 conditions,PASS,
+hf31i.power,hf31i-power,WPF,ClassroomPower boundary matrix,16 cases,PowerCheck 16 PASS,PASS,
+hf31i.build,hf31i-build,WPF,Release external no-incremental,0 errors,0 errors 642 warnings,PASS,
+hf31i.json.single,hf31i-json-single,WPF,1 agent stop normal fast fallback,disableUi=false paths,3 direct + 3 fallback commands captured and validated,PASS,JSON-only; not live mirror
+hf31i.json.cancel,hf31i-json-cancel,WPF,cancel before send,0 HTTP requests,0 command requests,PASS,
+hf31i.json.ten,hf31i-json-ten,WPF,10 fake agents fast stop,one request per agent,10/10 scoped JSON requests with false flags,PASS,JSON-only
+hf31i.ui.dialog,hf31i-ui-dialog,WPF,1/20/stop ClassroomDialog,layout selection Escape scroll,1 20 stop all PASS,PARTIAL,caption presence/escape/layout only
+hf31i.ui.system,hf31i-ui-system,WPF,drag minimize maximize restore X AltF4,interactive system commands,not started,NOT_RUN,headless harness could not apply SystemCommands
+hf31i.ui.battery,hf31i-ui-battery,WPF,battery/performance tabs filters serial editor,render and interaction,not started,NOT_RUN,requires prepared product UI with fake row data
+hf31i.ui.update,hf31i-ui-update,WPF,update modal branches,isolated render and no actual update,not started,NOT_RUN,no approved installer/update UI harness
+hf31i.presentation,hf31i-presentation,WPF,G DeviceWindow F11 restore,no extra PLAY capture,not started,NOT_RUN,requires isolated live loopback UI
+hf31i.live.one,hf31i-live-one,WPF+Android,real app stop after moving video,30s video continues and direct stop remains,not started,NOT_RUN,physical Quest field approval required
+hf31i.live.twenty,hf31i-live-twenty,WPF+Android,20-device physical stability,separate field evidence,not started,NOT_RUN,explicitly excluded from local task

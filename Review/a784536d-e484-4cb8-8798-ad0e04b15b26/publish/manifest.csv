@@ -1,0 +1,8 @@
+repository,path,type,status,sha256
+Manager,MultiQuest-Management/AgentApi.cs,source,applied,e16520e531753b9d933cf7b3f8d30b0d1e5f3b00c4d4a8e43281f0fca71701f9
+Manager,MultiQuest-Management/ClassroomPower.cs,source,applied,3d01ff923f9ac36ac3960d134772842fe1fa93fbcf32858a3982f9267c01f8d6
+Manager,MultiQuest-Management/DeskChrome31H.xaml,resource,new,25b4bd28ce52fc40ae244ce7dcc869e85578c5664a46658f2e0c844ad5606fc3
+Manager,MultiQuest-Management/DeskFields31H.xaml,resource,new,68dbd6c34bdf3704d469c42254084e9513d2691de7f20767544207f8067b25a2
+Artifact,F:\MQ-HF31I-Results\a784536d-e484-4cb8-8798-ad0e04b15b26\artifacts\bin\MultiQuest-Management\release\MultiQuest-Management.exe,artifact,preserved,BCC97CA93E0D6154E77BE76A43DF678374827CBBF9B3338BEA22C3DD95E7C5B3
+Artifact,F:\MQ-HF31I-Results\a784536d-e484-4cb8-8798-ad0e04b15b26\artifacts\bin\MultiQuest-Management\release\MultiQuest-Management.dll,artifact,preserved,73348D0ECFD4BE6518E952ECCBAB0B2ED9A255A54A75CBA460BD89E4D44AC743
+Backup,F:\MQ-HF31I-Results\a784536d-e484-4cb8-8798-ad0e04b15b26\PreApply-Backup\backup-manifest.json,manifest,preserved,

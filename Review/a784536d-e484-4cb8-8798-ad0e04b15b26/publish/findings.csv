@@ -1,0 +1,7 @@
+id,severity,category,status,evidence,action
+HF31I-DISABLEUI-FIX,High,Contract,Resolved,Three Manager STOP payloads now explicitly send disableUi=false while goHome remains false,Check original Agent blob and use fake-server JSON tests
+HF31I-DIRECT-STOP-PROTECT,High,Async,Resolved,Agent pause code is entered only when disableUi=true for STOP_ALL_UI_DISABLED and APP_STOP_UI_DISABLED,Keep direct-stop UI suppression and manual-start guidance
+HF31I-UI-SYSTEM-NOTRUN,Info,UI,Deferred,Headless STA harness could not apply native SystemCommands for maximize/minimize,Run in an approved interactive isolated window; do not infer from XAML alone
+HF31I-LIVE-NOTRUN,Info,Physical,Deferred,No actual Quest/app/video run executed,Field owner must verify 30-second home video after app stop and direct-stop preservation
+HF31I-POWER-UNKNOWN,Info,Data,Verified,ExternalPower null returns Unknown and does not reuse charging status as connected evidence,Retain the 16-case boundary contract
+HF31I-UI-PATCH-SCOPE,Low,Build,Known,HF31I adds broad H2 UI changes in 21 paths,Build and XAML parse pass; dynamic tabs/settings/update remain NOT_RUN

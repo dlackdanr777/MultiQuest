@@ -908,7 +908,7 @@ namespace MultiQuest_Management
                 {
                     packageName,
                     goHome = false,
-                    disableUi = true,
+                    disableUi = false,
                     retryCount = 3,
                     retryIntervalMs = 1_000,
                     goHomeDelayMs = 0
@@ -1402,7 +1402,7 @@ namespace MultiQuest_Management
                 new
                 {
                     goHome = false,
-                    disableUi = true,
+                    disableUi = false,
                     retryCount = 3,
                     retryIntervalMs = 1_000,
                     goHomeDelayMs = 0,
@@ -1474,7 +1474,7 @@ namespace MultiQuest_Management
             var requestBody = new
             {
                 goHome = false,
-                disableUi = true,
+                disableUi = false,
                 retryCount,
                 retryIntervalMs,
                 goHomeDelayMs = 0,

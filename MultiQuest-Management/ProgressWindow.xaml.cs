@@ -6,6 +6,7 @@ namespace MultiQuest_Management
     public partial class ProgressWindow : Window
     {
         private MainWindow _mainWindow;
+        private void Dismiss31H(object sender, RoutedEventArgs e) => Close();
 
 
         public ProgressWindow(MainWindow mainWindow)

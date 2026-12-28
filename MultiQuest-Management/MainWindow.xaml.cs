@@ -10290,7 +10290,7 @@ namespace MultiQuest_Management
 
         private static MirroringRecoveryResult DirectStopPreserved(QuestAgentInfo status) =>
             MirroringRecoveryResult.Failure(
-                "직접 중지한 화면 공유는 헤드셋에서 다시 켜 주세요.",
+                "화면 공유가 중지됐어요. 기기 Agent에서 수동 시작을 눌러 주세요.",
                 operationId: null, streamGeneration: status.StreamGeneration, level: 0);
 
         private async Task<MirroringRecoveryResult> RecoverMirroringAsync(
@@ -12639,7 +12639,7 @@ namespace MultiQuest_Management
                     bool oldSleep = SleepInsteadOfProgress;
                     _lastAgentStatus = value;
                     ObserveAutoMirror(value);
-                    if (oldSleep != SleepInsteadOfProgress)
+                    if (oldSleep != SleepInsteadOfProgress || DiagnosticCode == "MQ-STREAM-003")
                     {
                         OnPropertyChanged(nameof(DiagnosticTitle));
                         OnPropertyChanged(nameof(DiagnosticGuidance));
@@ -12764,7 +12764,7 @@ namespace MultiQuest_Management
             else if(connected && sameSource && sample!=null && ConnectionDiagnosticPolicy.IsManualStop(sample))
             {
                 label="화면 공유 중지";
-                guide="직접 중지한 상태입니다. 다시 보려면 기기에서 화면 공유를 켜세요.";
+                guide=StoppedGuide31I(sample);
             }
             else if(MirrorGuard.Waiting() && connected && sameSource)
             {
@@ -12858,10 +12858,23 @@ namespace MultiQuest_Management
             _connectionDiagnostic.IsRecovering && LastAgentStatus is { } sample &&
             !ConnectionDiagnosticPolicy.IsManualStop(sample);
 
+        private static string StoppedGuide31I(QuestAgentInfo? sample)
+        {
+            // Older Managers sent disableUi=true on app stop. Never infer user intent from STOPPED.
+            if (sample?.AutoCapturePause is JsonElement pause &&
+                pause.ValueKind == JsonValueKind.Object &&
+                pause.TryGetProperty("paused", out var paused) && paused.ValueKind == JsonValueKind.True &&
+                pause.TryGetProperty("reason", out var reason) && reason.ValueKind == JsonValueKind.String &&
+                (reason.GetString() is "STOP_ALL_UI_DISABLED" or "APP_STOP_UI_DISABLED"))
+                return "앱 종료로 공유도 멈췄어요. 기기 Agent에서 ‘수동 시작’을 누르세요.";
+            return "공유가 중지됐어요. 재개하려면 기기 Agent에서 ‘수동 시작’을 누르세요.";
+        }
+
         public string DiagnosticTitle =>
             SleepInsteadOfProgress ? "화면 상태 확인 중" : _connectionDiagnostic.Title;
 
         public string DiagnosticGuidance =>
+            DiagnosticCode == "MQ-STREAM-003" ? StoppedGuide31I(CurrentScreenSample) :
             SleepInsteadOfProgress ? "헤드셋을 착용해 주세요. 화면이 켜지면 자동으로 연결합니다." :
             _connectionDiagnostic.Guidance;
 
@@ -12903,6 +12916,7 @@ namespace MultiQuest_Management
                 : string.Empty;
 
         public bool CanRequestReconnect =>
+            DiagnosticCode != "MQ-STREAM-003" &&
             _connectionDiagnostic.CanRequestReconnect &&
             !_manualReconnectInProgress;
 

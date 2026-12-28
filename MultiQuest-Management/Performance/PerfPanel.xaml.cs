@@ -31,6 +31,15 @@ public partial class PerfPanel : System.Windows.Controls.UserControl
         string Power,string Temp,string Rate,string Remaining,string Cpu,string Gpu,string Fps,string Pss,
         string Thermal,string Hz,string Time,string Warning,bool Alert);
     private Line[] lines=[];
+    private void FitCards31H(object sender, System.Windows.SizeChangedEventArgs e)
+    {
+        if(sender is System.Windows.Controls.Primitives.UniformGrid cardsPanel)
+        {
+            int columns=e.NewSize.Width>=880?6:3;
+            if(cardsPanel.Columns!=columns) cardsPanel.Columns=columns;
+        }
+    }
+
     public PerfPanel()
     {
         InitializeComponent();
@@ -40,10 +49,10 @@ public partial class PerfPanel : System.Windows.Controls.UserControl
             var stack=new StackPanel();
             stack.Children.Add(new TextBlock{Text=labels[i],Foreground=Brushes.LightSteelBlue,FontSize=12});
             cards[i]=new TextBlock{FontSize=19,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,6,0,0),
-                Foreground=i==5?Brushes.Orange:Brushes.Turquoise};
+                Foreground=i==5?Brushes.Orange:Brushes.Aquamarine,TextWrapping=TextWrapping.Wrap};
             stack.Children.Add(cards[i]);
-            Cards.Children.Add(new Border{Background=new Media.SolidColorBrush(Media.Color.FromRgb(23,39,60)),
-                CornerRadius=new CornerRadius(9),Padding=new Thickness(12),Margin=new Thickness(3),Child=stack});
+            Cards.Children.Add(new Border{Background=new Media.SolidColorBrush(Media.Color.FromRgb(26,31,55)),
+                CornerRadius=new CornerRadius(10),Padding=new Thickness(10),Margin=new Thickness(3),Child=stack});
         }
         string[] headers=["ID","상태","확인 필요","실행 앱","잔량","전원","배터리 °C","%p/h","잔여","CPU %","GPU %","앱 루프 FPS","PSS MiB","열 상태","XR Hz","앱 버전","측정 시각"];
         string[] paths=["Id","State","Warning","App","Battery","Power","Temp","Rate","Remaining","Cpu","Gpu","Fps","Pss","Thermal","Hz","Version","Time"];
