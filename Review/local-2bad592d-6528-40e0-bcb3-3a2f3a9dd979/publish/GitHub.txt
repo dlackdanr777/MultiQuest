@@ -1,0 +1,6 @@
+[Fix] HF31S 시험 Manager 종료 원인 진단과 실수 종료 방지
+
+- test-mode에서 Closing/Closed/Exit/ProcessExit/SessionEnding/auto timer와 exact exit-after 값을 JSONL로 기록한다.
+- X/Alt+F4 사용자 종료에는 기본 계속하기 확인창을 추가하고 IntegrationTests 정상 자동 종료는 확인 없이 처리한다.
+- 4대 60분 진단 시작 후 12시간 본시험을 자동 이어가며 15초 Displayed/FPS/자원/RTSP 증거를 기록한다.
+

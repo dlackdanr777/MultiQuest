@@ -54,6 +54,10 @@ public partial class MainWindow
             }
         };
         _classSessionTimer31M.Start();
+        if (IntegrationTestRuntime.IsEnabled &&
+            !string.IsNullOrWhiteSpace(
+                IntegrationTestRuntime.NightTestTitle))
+            Title = IntegrationTestRuntime.NightTestTitle;
         Closed += (_, _) =>
         {
             _classSessionTimer31M?.Stop();

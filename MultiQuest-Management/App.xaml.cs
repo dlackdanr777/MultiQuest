@@ -37,11 +37,17 @@ namespace MultiQuest_Management
         protected override void OnStartup(StartupEventArgs e)
         {
             IntegrationTestRuntime.Configure(e.Args);
+            TestExitDiagnostics.Write(
+                "process-start",
+                $"exitAfterMs={IntegrationTestRuntime.ExitAfterMilliseconds}");
             StartupTimeline.Record("app-onstartup-enter");
 
             // 전역 예외 핸들러 등록 — 0xe0434352 오류 원인 파악용
             this.DispatcherUnhandledException += (s, ex) =>
             {
+                TestExitDiagnostics.Write(
+                    "dispatcher-unhandled",
+                    ex.Exception?.ToString());
                 ex.Handled = true;
                 if (Interlocked.Exchange(
                         ref _uiExceptionHandling,
@@ -86,6 +92,9 @@ namespace MultiQuest_Management
 
             AppDomain.CurrentDomain.UnhandledException += (s, ex) =>
             {
+                TestExitDiagnostics.Write(
+                    "unhandled-exception",
+                    ex.ExceptionObject?.ToString());
                 var msg = ex.ExceptionObject is Exception e2
                     ? $"[백그라운드 스레드 예외]\n{e2.GetType().FullName}\n\n{e2.Message}\n\n{e2.StackTrace}"
                     : ex.ExceptionObject?.ToString() ?? "알 수 없는 예외";
@@ -94,6 +103,9 @@ namespace MultiQuest_Management
 
             System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (s, ex) =>
             {
+                TestExitDiagnostics.Write(
+                    "unobserved-task-exception",
+                    ex.Exception?.ToString());
                 ex.SetObserved();
                 // I/O 취소(스캔/평상적 연결 시도)는 로그 없이 무시
                 var inner = ex.Exception?.InnerException ?? ex.Exception;
@@ -212,15 +224,50 @@ namespace MultiQuest_Management
                 var testWindow = new MainWindow();
                 MainWindow = testWindow;
                 ShutdownMode = System.Windows.ShutdownMode.OnMainWindowClose;
+                testWindow.Closing += (_, args) =>
+                    TestExitDiagnostics.Write(
+                        "app-observed-window-closing",
+                        $"cancel={args.Cancel}",
+                        Environment.StackTrace);
+                testWindow.Closed += (_, _) =>
+                    TestExitDiagnostics.Write(
+                        "app-observed-window-closed");
+                SessionEnding += (_, args) =>
+                    TestExitDiagnostics.Write(
+                        "session-ending",
+                        args.ReasonSessionEnding.ToString(),
+                        Environment.StackTrace);
+                Exit += (_, args) =>
+                    TestExitDiagnostics.Write(
+                        "application-exit",
+                        $"applicationExitCode={args.ApplicationExitCode}",
+                        Environment.StackTrace,
+                        args.ApplicationExitCode);
+                AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+                    TestExitDiagnostics.Write(
+                        "process-exit",
+                        "ProcessExit event",
+                        Environment.StackTrace);
                 testWindow.Show();
                 if (IntegrationTestRuntime.ExitAfterMilliseconds > 0)
                 {
+                    TestExitDiagnostics.WriteShutdownPlan();
                     _ = System.Threading.Tasks.Task.Run(async () =>
                     {
                         await System.Threading.Tasks.Task.Delay(
                             IntegrationTestRuntime.ExitAfterMilliseconds);
-                        await testWindow.Dispatcher.InvokeAsync(
-                            () => testWindow.Close());
+                        TestExitDiagnostics.Write(
+                            "auto-exit-timer-fired",
+                            $"exitAfterMs={IntegrationTestRuntime.ExitAfterMilliseconds}",
+                            Environment.StackTrace);
+                        await testWindow.Dispatcher.InvokeAsync(() =>
+                        {
+                            IntegrationTestRuntime.MarkExpectedTestClose();
+                            TestExitDiagnostics.Write(
+                                "auto-exit-before-close",
+                                "testWindow.Close");
+                            testWindow.Close();
+                        });
                     });
                 }
                 return;

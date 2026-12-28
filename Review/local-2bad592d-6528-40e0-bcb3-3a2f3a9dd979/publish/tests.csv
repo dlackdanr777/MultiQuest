@@ -1,0 +1,9 @@
+testId,result,runCount,expected,observed,classification,notes
+previous-manager-exit,RUN,3,manager survives segment,618 956 1341s code0,PreviousRun,Not merged
+exit-diagnostics.build,PASS,1,0 errors,0 errors,Build,Test mode only
+night31s.self,PASS,1,judge rejects false pass,pass,Unit,Enhanced runner
+night-diagnostic.start,PASS,1,smoke and 60m preflight,1x60 pass 4x3600 running,LongStart,Current
+display.fps,UNVERIFIED,1,12 input vs presentation,19-22 displayed,Analysis,Encoding/display separated
+diagnostic.60m,RUNNING,0,3600 seconds,active,LongTest,First evidence 29s
+night.12h,NOT_RUN,0,starts after diagnostic,waiting,LongTest,Auto continuation
+

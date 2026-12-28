@@ -5,6 +5,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
 
 namespace MultiQuest_Management;
 
@@ -52,6 +53,8 @@ public static class IntegrationTestRuntime
         }
     }
     public static int ExitAfterMilliseconds { get; private set; }
+    public static string NightTestTitle { get; private set; } = string.Empty;
+    private static int _expectedTestClose;
     internal static bool ReceiveIsolation { get; private set; }
     internal static bool LongReceiveIsolation { get; private set; }
     private static IReadOnlyList<RegisteredAgentTarget>? _pinnedTargets;
@@ -117,6 +120,8 @@ public static class IntegrationTestRuntime
             ? string.Empty
             : Path.GetFullPath(manifestPath);
         ExitAfterMilliseconds = Math.Max(0, exitAfterMilliseconds);
+        NightTestTitle =
+            ArgumentValue(values, "--mq-test-night-title") ?? string.Empty;
         LongReceiveIsolation = HasArgument(values, "--mq-test-long-receive-isolation");
         ReceiveIsolation = LongReceiveIsolation || HasArgument(values, "--mq-test-receive-isolation");
         string? requestedVideoMode =
@@ -150,6 +155,12 @@ public static class IntegrationTestRuntime
             TraceIsolation("scenario=receive-isolation");
         }
     }
+
+    public static void MarkExpectedTestClose() =>
+        Interlocked.Exchange(ref _expectedTestClose, 1);
+
+    public static bool ConsumeExpectedTestClose() =>
+        Interlocked.Exchange(ref _expectedTestClose, 0) != 0;
 
     public static string SingleInstanceMutexName
     {

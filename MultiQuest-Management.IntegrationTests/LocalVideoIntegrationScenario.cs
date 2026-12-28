@@ -116,6 +116,13 @@ internal static partial class Program
             "--mq-test-product-tile-stage",
             "Video"
         ];
+        string? nightTitle =
+            Option(args, "--mq-test-night-title");
+        if (!string.IsNullOrWhiteSpace(nightTitle))
+        {
+            managerArgs.Add("--mq-test-night-title");
+            managerArgs.Add(nightTitle);
+        }
         bool sharedMirror =
             Array.Exists(
                 args,

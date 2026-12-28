@@ -1,0 +1,10 @@
+scope,path,sha256,notes
+Manager,MultiQuest-Management/TestExitDiagnostics.cs,72E1703A9A48843C924A7E1421BC7F84B6DB19BA1B0F869BF921DA548D644EE4,new test-mode diagnostic
+Manager,MultiQuest-Management/App.xaml.cs,859B1304B92EEE00833EBF98D101AD77A6F2840C5EC5D061F1383DF889CC8C47,test-mode exit hooks
+Manager,MultiQuest-Management/MainWindow.xaml.cs,685B8D856ECDAF6D9BF5A9B9C1B02D386B6047458DA2B5E71BC9320F4BCDBA2F,user close guard and diagnostics
+Manager,MultiQuest-Management/IntegrationTestRuntime.cs,93ADD5449E792F6AB452917031634E6395556F39BD56C5E0CEE2405F4DAF759C,expected close and title
+Manager,MultiQuest-Management.IntegrationTests/LocalVideoIntegrationScenario.cs,35355D9ED624A5DFC817F676DA4E607D743BF99DBEDAE75CA080FBD8B1548840,night title forwarding
+Runner,Night31S.py,144BFD6CC588AB5AE1CB64765E61487957FCD88D8E6B8C47ED657E0BBF0909CC,15s evidence and 60m preflight
+Runner,LaunchNight31S.py,113EB6CDFDF80CD6FC6BC439BC2F5F3519F0FFC5B2042DA790D9598D8997D9D8,external launcher job breakaway unsupported in Copilot host
+ActiveOutput,MQ-HF31S-DIAG-20261229-0049, ,60m preflight then 12h
+

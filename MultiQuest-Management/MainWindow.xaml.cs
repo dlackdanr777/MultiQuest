@@ -7753,6 +7753,10 @@ namespace MultiQuest_Management
 
         private void OnClose(object sender, EventArgs e)
         {
+            TestExitDiagnostics.Write(
+                "main-window-closed",
+                $"closeAfterRegistryFlush={_closeAfterRegistryFlush};closing={_closing31C}",
+                Environment.StackTrace);
             foreach(var device in _trackedDevices) device.PropertyChanged-=ClassroomChanged;
             _classTargets.Clear();
             // Return the shared output before the tile releases its player.
@@ -7848,6 +7852,35 @@ namespace MultiQuest_Management
             object sender,
             CancelEventArgs e)
         {
+            TestExitDiagnostics.Write(
+                "main-window-closing-enter",
+                $"cancel={e.Cancel};closeAfterRegistryFlush={_closeAfterRegistryFlush};closing={_closing31C}",
+                Environment.StackTrace);
+            if (IntegrationTestRuntime.IsEnabled &&
+                !IntegrationTestRuntime.ConsumeExpectedTestClose() &&
+                !_closeAfterRegistryFlush)
+            {
+                MessageBoxResult keepRunning = MessageBox.Show(
+                    this,
+                    "12시간 안정성 시험이 진행 중입니다.\n" +
+                    "창을 닫으면 시험이 중단됩니다.\n\n" +
+                    "시험을 계속하시겠습니까?",
+                    "안정성 시험 진행 중",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning,
+                    MessageBoxResult.Yes);
+                if (keepRunning == MessageBoxResult.Yes)
+                {
+                    TestExitDiagnostics.Write(
+                        "user-close-rejected",
+                        "continue");
+                    e.Cancel = true;
+                    return;
+                }
+                TestExitDiagnostics.Write(
+                    "user-close-confirmed",
+                    "stop");
+            }
             if (_closeAfterRegistryFlush)
                 return;
 
@@ -7913,6 +7946,10 @@ namespace MultiQuest_Management
             }
             finally
             {
+                TestExitDiagnostics.Write(
+                    "main-window-closing-finally",
+                    $"closing={_closing31C}",
+                    Environment.StackTrace);
                 try { await recorder31C; }
                 catch (Exception ex) { Debug.WriteLine("[Recorder] "+ex.GetType().Name); }
                 _closeAfterRegistryFlush = true;

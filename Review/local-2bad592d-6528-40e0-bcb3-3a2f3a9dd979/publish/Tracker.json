@@ -1,0 +1,214 @@
+{
+  "schemaVersion": 1,
+  "taskId": "local-2bad592d-6528-40e0-bcb3-3a2f3a9dd979",
+  "project": "MultiQuest Manager Night Diagnostics",
+  "rulesVersion": "v1.14.28 / AI guide v1.9.29",
+  "status": "PRECHECK_RUNNING",
+  "recommended": {
+    "model": "mai-code-2",
+    "effort": "xhigh",
+    "mode": "Precision",
+    "division": "Director First"
+  },
+  "actual": {
+    "model": null,
+    "effort": null,
+    "mode": "Precision",
+    "credits": null,
+    "creditsSource": "Unknown"
+  },
+  "segments": [
+    {
+      "startUtc": "2026-12-28T15:36:17.486Z",
+      "endUtc": "2026-12-28T15:55:53.150489Z",
+      "featureId": "mq.hf31s.exit.diagnostics",
+      "featureRunId": null,
+      "kind": "Active diagnostic preflight"
+    }
+  ],
+  "git": {
+    "managerHead": "3d53f65511b7d770306c15cf76234c171af3eee5",
+    "agentHead": "015cff7622244c4b58ab514e42d5ab90921bd437",
+    "staged": false,
+    "committed": false,
+    "pushed": false
+  },
+  "timingSeconds": {
+    "observedElapsed": null,
+    "precision": "active task",
+    "estimated": false
+  },
+  "build": {
+    "managerDiagnostic": "PASS after syntax fix; latest external artifacts",
+    "nightRunner": "Night31S diagnostic-preflight RUNNING"
+  },
+  "tests": {
+    "correlationId": null,
+    "historyVersion": 1,
+    "projectKey": "MultiQuest-Exit-Diagnostics",
+    "runCount": 6,
+    "cadence": {
+      "version": 1,
+      "batches": [
+        {
+          "size": "D4",
+          "changes": 2,
+          "trigger": "Risk",
+          "duplicateSkips": 0
+        }
+      ],
+      "foundIssueIds": [
+        "mq.hf31s.manager-close",
+        "mq.hf31s.worker-ui-exit"
+      ]
+    },
+    "history": [
+      {
+        "platform": "WPF",
+        "testId": "previous-manager-exit",
+        "runId": "exit-prior-r1",
+        "result": "FAIL"
+      },
+      {
+        "platform": "WPF",
+        "testId": "previous-manager-exit",
+        "runId": "exit-prior-r2",
+        "result": "FAIL"
+      },
+      {
+        "platform": "WPF",
+        "testId": "previous-manager-exit",
+        "runId": "exit-prior-r3",
+        "result": "FAIL"
+      },
+      {
+        "platform": "DotNetConsole",
+        "testId": "night31s-self",
+        "runId": "exit-runner-self",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "diagnostic-build",
+        "runId": "exit-build-001",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "diagnostic-start",
+        "runId": "exit-run-001",
+        "result": "PASS"
+      }
+    ],
+    "activeRuns": [
+      {
+        "testId": "hf31s.diagnostic-60m-then-12h",
+        "runId": "mq.hf31s.night.diagnostic-20261229-0049",
+        "state": "PRECHECK_RUNNING",
+        "runnerPid": 44224,
+        "childPid": 11228,
+        "managerPid": 28560,
+        "nightPath": "C:\\Users\\PC\\Downloads\\MQ-HF31S-DIAG-20261229-0049",
+        "progressPath": "C:\\Users\\PC\\Downloads\\MQ-HF31S-DIAG-20261229-0049\\progress.json",
+        "diagnosticSeconds": 3600,
+        "plannedVideoSeconds": 43200
+      }
+    ],
+    "issuesVersion": 1,
+    "issues": [
+      {
+        "module": "Manager",
+        "featureId": "mq.hf31s.exit.diagnostics",
+        "issueId": "mq.hf31s.manager-close",
+        "updatedUtc": "2026-12-28T16:00:00Z",
+        "status": "Investigating",
+        "symptom": "Manager exited code 0 at 618, 956, and 1341 seconds while video and resources were normal.",
+        "causeStatus": "Hypothesis",
+        "cause": "User-operated Window.Close is confirmed as a possible path; prior runs lacked close-source diagnostics. Exit timer, OS sleep, and video faults are excluded by current evidence.",
+        "fix": "Added test-mode close guard and immediate close-stack/timer/exit diagnostics.",
+        "nextCheck": "60-minute diagnostic must record no unplanned Closing and survive beyond all prior failure points.",
+        "testRefs": [],
+        "spanIds": [
+          "exit-diagnostic"
+        ]
+      }
+    ],
+    "workAllocation": {
+      "version": 1,
+      "planned": "Director First",
+      "actual": "Executor First",
+      "changeReason": "Existing evidence was diagnosed in-place and a test-only exit tracer was implemented.",
+      "features": [
+        {
+          "featureId": "mq.hf31s.exit.diagnostics",
+          "featureRunId": null,
+          "requiredTests": [
+            "diagnostic-60m",
+            "night12h-after"
+          ],
+          "verified": false
+        }
+      ],
+      "directorModel": "Unknown",
+      "source": "UserConfirmed",
+      "codeProvided": false,
+      "testsProvided": true,
+      "checks": [
+        {
+          "kind": "Static",
+          "result": "PASS",
+          "evidence": "Git diff and Integration build"
+        },
+        {
+          "kind": "Build",
+          "result": "PASS",
+          "evidence": "Latest diagnostic artifacts build"
+        },
+        {
+          "kind": "Play",
+          "result": "RUNNING",
+          "evidence": "4-device preflight with exit diagnostics"
+        }
+      ],
+      "prepSeconds": null,
+      "adoption": "Modified",
+      "executorFilesChanged": 5,
+      "reason": "Test-mode diagnostics and runner launchers only; morning Release unchanged."
+    }
+  },
+  "rework": {
+    "count": 1,
+    "failures": 1,
+    "firstFailure": "TestExitDiagnostics brace placement compile error",
+    "resolution": "Method brace corrected and build passed"
+  },
+  "usage": {
+    "model": null,
+    "effort": null,
+    "credits": null,
+    "attribution": {
+      "version": 1,
+      "spans": [],
+      "totalNanoAiu": null,
+      "unassignedNanoAiu": null,
+      "reason": "Runtime usage ledger was not exposed"
+    }
+  },
+  "changes": [
+    "Added test-mode close and exit source diagnostics",
+    "Added default-continue close guard for X and Alt+F4",
+    "Passed night title and expected end to child Manager",
+    "Added 30-minute 12-hour status stop launchers",
+    "Started 60-minute diagnostic with automatic 12-hour continuation"
+  ],
+  "risks": [
+    "60-minute diagnostic and 12-hour run are not complete",
+    "Prior user-close path is not directly reconstructed without the old diagnostic log",
+    "GPU remains Unknown"
+  ],
+  "nextSteps": [
+    "Allow the 60-minute diagnostic to complete without interaction",
+    "If it fails inspect exit-diagnostics.jsonl before any restart",
+    "After diagnostic PASS preserve automatic 12-hour continuation without merging prior runs"
+  ]
+}
