@@ -6,5 +6,5 @@ mq20.diff-check,mq20-diff,WPF+Android,git diff --check,no whitespace errors,no o
 mq20.manager.release,mq20-manager-release,WPF,Manager net8.0-windows Release,0 errors,0 errors and 642 warnings,PASS,
 mq20.agent.release,mq20-agent-release,Android,Agent assembleRelease,build successful,BUILD SUCCESSFUL in 46s,PASS,
 mq20.apk.compat,mq20-apk-compat,Android,package version ABI signature,match prior MQ4312 B,51/0.1.50 arm64-v8a certificate SHA-256 identical,PASS,
-mq20.recorder.storage,mq20-recorder-storage,WPF,10-second UI recorder archive,ZIP and 3 JSON evidence,not started,NOT_RUN,9 operational Manager processes were active
+mq20.recorder.storage,mq20-recorder-storage-2,WPF,10-second UI recorder archive,ZIP and 3 JSON evidence,30.840s; 31 samples; 0 dropped; 3 entries parsed with 0 errors,PASS,previous NOT_RUN corrected after distinguishing inactive process objects from a live process
 mq20.field,mq20-field,WPF+Android,physical 20-device field run,separate device evidence,not started,NOT_RUN,field-device operation and installation excluded

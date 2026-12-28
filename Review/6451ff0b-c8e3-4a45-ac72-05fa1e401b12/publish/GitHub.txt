@@ -2,4 +2,4 @@
 
 - Manager와 Agent에 HF30 + Field Recorder + Detail800 통합 패치를 13개 경로 기준으로 검증 적용했습니다.
 - Manager Release와 Agent Release 빌드, APK 패키지/버전/ARM64/서명 호환성 및 기존 MQ4312 B 인증서 일치를 확인했습니다.
-- 운영 중인 Manager 충돌을 피했으며 Recorder ZIP 및 20대 현장 영상 검증은 실행하지 않았습니다.
+- Recorder 30.840초 ZIP의 3개 JSON/JSONL 항목과 31회 샘플·0회 드롭을 재파싱했으며 20대 현장 영상 검증은 실행하지 않았습니다.

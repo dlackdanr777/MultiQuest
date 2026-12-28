@@ -1,5 +1,6 @@
 id,severity,category,status,evidence,action
-MQ20-RECORDER-NOTRUN,Info,Validation,NOT_RUN,9 active MultiQuest-Management processes,Run first approved isolated field recording; do not launch a second operational instance
+MQ20-RECORDER-NOTRUN,Info,Validation,Corrected,The 9 named objects had 0 threads 0 handles no executable path and no singleton Mutex owner; Recorder later completed,Previous NOT_RUN was based on process name/count only and is replaced by PASS
+MQ20-PROCESS-CLASSIFICATION,High,Diagnostics,Confirmed,Kernel SYNCHRONIZE and limited-query access were denied for 9 stale process objects while WMI showed 0 threads/0 handles/no path and the product Mutex did not exist,Do not call a PID operational from name/count/window/Responding alone; combine path threads handles Mutex and PID presence and preserve access failures as UNKNOWN
 MQ20-FIELD-NOTRUN,Info,Physical,NOT_RUN,No APK installation or Quest control requested,Validate Recorder ZIP and 20-device behavior in the user's field procedure
 MQ20-MANAGER-642-WARNINGS,Info,Build,Observed,Manager Release reports 642 warnings and 0 errors,No scope expansion; investigate only if a warning becomes a runtime/build regression
 MQ20-AGENT-KOTLIN-WARNINGS,Info,Build,Observed,CaptureService switch412 assigns prepare_error and surface_error to result without later use,No additional product edit in this task
