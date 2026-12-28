@@ -1,0 +1,224 @@
+{
+  "schemaVersion": 1,
+  "taskId": "local-dc602046-4960-4ab0-90f1-3a87e44df04e",
+  "project": "MultiQuest Manager Night",
+  "rulesVersion": "v1.14.28 / AI guide v1.9.29",
+  "status": "NIGHT_RUNNING",
+  "recommended": {
+    "model": "mai-code-2",
+    "effort": "xhigh",
+    "mode": "Precision",
+    "division": "Director First"
+  },
+  "actual": {
+    "model": null,
+    "effort": null,
+    "mode": "Precision",
+    "credits": null,
+    "creditsSource": "Unknown"
+  },
+  "segments": [
+    {
+      "startUtc": "2026-12-28T14:22:16.036Z",
+      "endUtc": null,
+      "featureId": "mq.hf31s.night.restart",
+      "featureRunId": null,
+      "kind": "Active long-running task"
+    }
+  ],
+  "git": {
+    "managerHead": "854305a402fd5ace2c75bf93a344895279488df0",
+    "agentHead": "015cff7622244c4b58ab514e42d5ab90921bd437",
+    "staged": false,
+    "committed": false,
+    "pushed": false,
+    "sourceChangedByThisTask": false
+  },
+  "timingSeconds": {
+    "observedElapsed": null,
+    "precision": "active task; previous elapsed excluded",
+    "estimated": false
+  },
+  "build": {
+    "manager": "REUSED existing IntegrationTests build db3259f...",
+    "managerHash": "db3259f2318298f87c85fb97c454d834a4405ac132419d9b310aab9d44bf4b96",
+    "agent": "NOT_CHANGED",
+    "nightRunner": "NIGHT_RUNNING external Night31S.py"
+  },
+  "tests": {
+    "correlationId": null,
+    "historyVersion": 1,
+    "projectKey": "MultiQuest-Night-HF31S",
+    "runCount": 7,
+    "cadence": {
+      "version": 1,
+      "batches": [
+        {
+          "size": "D4",
+          "changes": 1,
+          "trigger": "Risk",
+          "duplicateSkips": 0
+        }
+      ],
+      "foundIssueIds": [
+        "mq.hf31s.previous-manager-exit",
+        "mq.hf31s.ffprobe-missing"
+      ]
+    },
+    "history": [
+      {"platform":"WPF","testId":"hf31s.previous-run.failure","runId":"s31-restart-001","result":"FAIL"},
+      {"platform":"Other","testId":"hf31s.ffmpeg.archive.hash","runId":"s31-restart-002","result":"PASS"},
+      {"platform":"Other","testId":"hf31s.ffmpeg.h264.roundtrip","runId":"s31-restart-003","result":"PASS"},
+      {"platform":"DotNetConsole","testId":"hf31s.night31s.self","runId":"s31-restart-004","result":"PASS"},
+      {"platform":"WPF","testId":"hf31s.night31s.smoke","runId":"s31-restart-005","result":"PASS"},
+      {"platform":"WPF","testId":"hf31s.night31s.first-samples","runId":"s31-restart-006","result":"PASS"}
+    ],
+    "activeRuns": [
+      {
+        "testId": "hf31s.night31s.12h",
+        "runId": "mq.hf31s.night.restart-20261228-234846",
+        "state": "RUNNING",
+        "runnerPid": 8904,
+        "childPid": 44020,
+        "managerPid": 18028,
+        "progressPath": "C:\\Users\\PC\\Downloads\\MQ-HF31S-NIGHT-20261228-234846\\progress.json",
+        "currentSegment": 1,
+        "devices": 4,
+        "requestedSeconds": 3600,
+        "plannedVideoSeconds": 43200,
+        "expectedEarliest": "2026-12-29T11:49:47.2942714+09:00",
+        "estimatedEnd": "2026-12-29T11:57:47.2972715+09:00"
+      }
+    ],
+    "issuesVersion": 1,
+    "issues": [
+      {
+        "module": "Night",
+        "featureId": "mq.hf31s.night.restart",
+        "issueId": "mq.hf31s.previous-manager-exit",
+        "updatedUtc": "2026-12-28T14:55:00Z",
+        "status": "Investigating",
+        "symptom": "Previous Manager exited code 0 at elapsed 618 seconds before 3600-second segment completed.",
+        "causeStatus": "Unknown",
+        "cause": "Exit timer argument was 3660000 and OS sleep events were absent; external host/session or UI close path is not yet proven.",
+        "fix": "New runner requests temporary system execution state and records child args/PID/exit plus 15-second video/resource evidence.",
+        "nextCheck": "Observe whether new Manager survives beyond 618 seconds and preserve the first exit event if it recurs.",
+        "testRefs": [
+          {"platform":"WPF","testId":"hf31s.previous-run.failure","runId":"s31-restart-001"},
+          {"platform":"WPF","testId":"hf31s.night31s.first-samples","runId":"s31-restart-006"}
+        ],
+        "spanIds": ["s31-restart-monitor"]
+      },
+      {
+        "module": "Tools",
+        "featureId": "mq.hf31s.night.restart",
+        "issueId": "mq.hf31s.ffprobe-missing",
+        "updatedUtc": "2026-12-28T14:55:00Z",
+        "status": "Verified",
+        "symptom": "Initial Night31R preflight could not find ffprobe.exe.",
+        "causeStatus": "Confirmed",
+        "cause": "GOM ffmpeg install had no ffprobe and the existing R4.3.12 pair was stored in a nested F:\\MQ4312-Tools path.",
+        "fix": "Used the exact previous Gyan pair and verified archive/executable hashes plus H264 round trip.",
+        "nextCheck": "None unless binaries change.",
+        "testRefs": [
+          {"platform":"Other","testId":"hf31s.ffmpeg.archive.hash","runId":"s31-restart-002"},
+          {"platform":"Other","testId":"hf31s.ffmpeg.h264.roundtrip","runId":"s31-restart-003"}
+        ],
+        "spanIds": ["s31-tools-verify"]
+      }
+    ],
+    "workAllocation": {
+      "version": 1,
+      "planned": "Director First",
+      "actual": "Executor First",
+      "changeReason": "Existing source was reused; execution diagnosed the prior stop and launched the corrected external runner.",
+      "features": [
+        {
+          "featureId": "mq.hf31s.night.restart",
+          "featureRunId": "mq.hf31s.night.restart-20261228-234846",
+          "requiredTests": ["hf31s.night31s.self","hf31s.night31s.smoke","hf31s.night31s.12h"],
+          "verified": false
+        }
+      ],
+      "directorModel": "Unknown",
+      "source": "UserConfirmed",
+      "codeProvided": false,
+      "testsProvided": false,
+      "checks": [
+        {"kind":"Static","result":"PASS","evidence":"Night31S self-test and ZIP integrity"},
+        {"kind":"Mock","result":"PASS","evidence":"1-device 60-second smoke with 2 checkpoints"},
+        {"kind":"Build","result":"NoCode","evidence":"Existing exact S integration build reused"},
+        {"kind":"Play","result":"RUNNING","evidence":"4-device first 3600-second segment active"},
+        {"kind":"Device","result":"NOT_RUN","evidence":"No Quest ADB or physical environment"}
+      ],
+      "prepSeconds": null,
+      "adoption": "Rewritten",
+      "executorFilesChanged": 0,
+      "reason": "Night runner and result files were created outside the repository; product source was not changed."
+    }
+  },
+  "rework": {
+    "count": 1,
+    "failures": 1,
+    "firstFailure": "Previous Manager exit code 0 at 618 seconds",
+    "resolution": "New runner with execution-state protection and 15-second video/resource evidence is RUNNING; prior cause remains unknown"
+  },
+  "usage": {
+    "model": null,
+    "effort": null,
+    "credits": null,
+    "attribution": {
+      "version": 1,
+      "spans": [
+        {
+          "spanId": "s31-restart-monitor",
+          "featureId": "mq.hf31s.night.restart",
+          "stage": "Test",
+          "startUtc": null,
+          "endUtc": null,
+          "platform": "WPF",
+          "testId": "hf31s.night31s.first-samples",
+          "runId": "s31-restart-006",
+          "eventRefs": [],
+          "basis": "Unknown",
+          "nanoAiu": null,
+          "reason": "Usage events were not exposed"
+        },
+        {
+          "spanId": "s31-tools-verify",
+          "featureId": "mq.hf31s.night.restart",
+          "stage": "Test",
+          "startUtc": null,
+          "endUtc": null,
+          "platform": "Other",
+          "testId": "hf31s.ffmpeg.h264.roundtrip",
+          "runId": "s31-restart-003",
+          "eventRefs": [],
+          "basis": "Unknown",
+          "nanoAiu": null,
+          "reason": "Usage events were not exposed"
+        }
+      ],
+      "totalNanoAiu": null,
+      "unassignedNanoAiu": null,
+      "reason": "Runtime usage ledger was not exposed"
+    }
+  },
+  "changes": [
+    "Created external Night31S.py with 15-second video and resource evidence",
+    "Applied temporary Windows execution-state request during runner lifetime",
+    "Started a fresh 43,200-second Night run without merging prior time",
+    "Created 01-current through 06-raw output structure and sanitized final ZIP workflow"
+  ],
+  "risks": [
+    "Current 12-hour Night is running and is not a PASS",
+    "Previous Manager exit code 0 cause remains unknown until the new run passes or repeats it",
+    "GPU measurement is Unknown",
+    "Physical Quest sensors wireless and sleep are NOT_RUN"
+  ],
+  "nextSteps": [
+    "Keep the new Night process running and observe progress.json without restarting it",
+    "Verify the new run survives 618 seconds and then completes all 43,200 video seconds",
+    "Preserve first failure evidence and do not sum prior or new runs if it recurs"
+  ]
+}

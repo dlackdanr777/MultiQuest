@@ -1,0 +1,10 @@
+testId,result,runCount,expected,observed,classification,notes
+night.previous.failure,FAIL,1,3600s first segment,618s Manager exit code0,PreviousRun,Video evidence retained
+ffmpeg.archive,PASS,1,B9BBBB archive,exact match,Tool,R4.3.12 official Gyan cache
+ffmpeg.h264,PASS,1,encode probe decode,12 frames H264,Codec,libx264
+night31s.self,PASS,1,bad samples rejected,self-test OK,Unit,No video
+night31s.smoke,PASS,2,1x60,1310/1313 endMinPictures,Integration,Original and enhanced runner smoke
+night31s.start,PASS,1,4-device actual samples,PID 8904 child 44020,LongStart,Current process
+night31s.12h,RUNNING,0,43200 seconds,videoSeconds 0 first segment,LongTest,Do not complete
+quest.physical,NOT_RUN,0,Quest evidence,none,DeviceBlocked,Out of scope
+

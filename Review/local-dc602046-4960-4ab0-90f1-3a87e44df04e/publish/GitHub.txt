@@ -1,0 +1,6 @@
+[Test] HF31S 12시간 Night31S 재시작 및 중간 영상 증거
+
+- R4.3.12 검증 Gyan FFmpeg 9.1 pair의 ZIP, ffmpeg, ffprobe hash와 H264 round trip을 재확인했다.
+- 618초 exit code 0 중단을 합산하지 않고 Night31S로 새 43,200초 시험을 시작했다.
+- smoke PASS 후 신규 PID 8904/child 44020의 4대 첫 구간이 실제 Displayed/FPS/RTSP 증거와 함께 RUNNING이다.
+
