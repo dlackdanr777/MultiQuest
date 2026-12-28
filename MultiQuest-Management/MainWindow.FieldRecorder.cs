@@ -66,6 +66,7 @@ public partial class MainWindow
         finally { try { File.Delete(temp); } catch(Exception e) { Debug.WriteLine(e.GetType().Name); } }
     }
 
+    private Action<string>? _mark31K;
     private Func<Task>? _finishRecording31C;
 
     private async Task FlushRecorder31CAsync()
@@ -94,7 +95,16 @@ public partial class MainWindow
         var timer=new DispatcherTimer(DispatcherPriority.Background, Dispatcher){Interval=TimeSpan.FromSeconds(1)};
         FieldRun? run=null;
         bool saving=false;
+#if MQ_FIELD_31K
+        bool automatic=true;
+#else
         bool automatic=FieldAuto31D();
+#endif
+        if(!automatic)
+        {
+            button.Content="기록 꺼짐 · 시작";
+            button.ToolTip="현재 자동 기록이 꺼져 있습니다. 클릭하면 최대 20분간 기록하고 다운로드에 저장합니다.";
+        }
         if(automatic)
         {
             button.ToolTip="자동 기록 중 · 종료하면 다운로드 폴더에 진단 ZIP을 저장합니다. 화면·음성은 녹화하지 않습니다.";
@@ -109,6 +119,7 @@ public partial class MainWindow
         }
         button.ContextMenuOpening+=(_,e)=>{ if (run==null) e.Handled=true; };
         button.ContextMenu=marks;
+        _mark31K=label=>run?.Mark(label);
         // All callers are on the Dispatcher. Closing joins an in-flight manual/timer save.
         Task pending = Task.CompletedTask;
         Task Finish(string reason)
@@ -129,7 +140,7 @@ public partial class MainWindow
             try
             {
                 string file=await finished.End(reason);
-                if (automatic)
+                // Both modes publish the verified ZIP. The original always stays in FieldRuns.
                 {
                     try
                     {
@@ -142,7 +153,7 @@ public partial class MainWindow
                             "다운로드에 복사하지 못했습니다. 백업 ZIP 위치\n"+file+"\n"+exportError.GetType().Name,
                             "미러링 시험 기록");
                     }
-                    return;
+                    if (automatic) return;
                 }
                 if (!_isShuttingDown)
                 {
@@ -170,7 +181,7 @@ public partial class MainWindow
                     button.ToolTip="자동 기록 중단 · 누르면 수동 기록을 시작합니다.";
                     button.Content="기록 재시작";
                 }
-                else button.Content="시험 기록";
+                else button.Content="기록 꺼짐 · 시작";
             }
         }
         async Task Tick()
@@ -188,21 +199,37 @@ public partial class MainWindow
             catch(Exception ex) { await Finish("sample_error_"+ex.GetType().Name); }
         }
         timer.Tick+=async (_,_)=>await Tick();
+        bool started31K=false;
         async void StartAutomatic(object? sender,EventArgs e)
         {
-            ContentRendered-=StartAutomatic;
+            // Loaded is used even if the first render is delayed.
             if(_isShuttingDown || saving || run!=null) return;
+            if(started31K) return;
+            started31K=true;
             run=new FieldRun { Automatic31D=true };
             run.StartBackup31E();
+            button.ToolTip="통계 기록 중 · 화면·음성 제외 · 종료 시 다운로드에 ZIP 저장 · 클릭하면 기록 종료";
             timer.Start();
             await Tick();
         }
-        if(automatic) ContentRendered+=StartAutomatic;
+        if(automatic)
+        {
+            if(IsLoaded) StartAutomatic(this,EventArgs.Empty);
+            else Loaded+=(_,_)=>StartAutomatic(this,EventArgs.Empty);
+        }
         button.Click+=async (_,_)=>{
-            if(automatic) return;
+            if(automatic)
+            {
+                if(run!=null && !saving && System.Windows.MessageBox.Show(this,
+                    "현재 기록을 저장하고 자동 기록을 끝낼까요? 다음 실행 때 다시 시작합니다.",
+                    "시험 기록",System.Windows.MessageBoxButton.YesNo)==System.Windows.MessageBoxResult.Yes)
+                    await Finish("operator");
+                return;
+            }
             if (_isShuttingDown || saving) return;
             if (run!=null) { await Finish("manual"); return; }
             run=new FieldRun();
+            button.ToolTip="통계 기록 중 · 클릭하면 다운로드에 저장 · 우클릭으로 이상 시각 기록";
             timer.Start();
             await Tick();
         };
@@ -376,6 +403,8 @@ public partial class MainWindow
                     battery=s?.BatterySampleValid==true?(int?)s.Battery:null,
                     tempC=s?.Temperature/10.0,thermal=s?.ThermalStatusName is {Length:>0} ? (int?)s.ThermalStatus:null,
                     tile=t==null?0:Key(t),session=t?.PlayerSessionGeneration,playing=t?.IsPlaying,
+                    dark31K=t?.DarkOutput, sourceFresh31K=d.HasFreshSource, verified31K=d.Wall.Video,
+                    issue31K=d.Issue31K, stream31K=s?.StreamState switch { "RUNNING" => "RUNNING", "STOPPED" => "STOPPED", "FROZEN" => "FROZEN", "STARTING" => "STARTING", "ERROR" => "ERROR", _ => "unknown" }, capture31K=s?.CaptureServiceAlive,
                     frozen=t?.IsFrozen,receiving=t?.Receiving436,displaying=t?.DisplayRecent436,
                     meter=t?.DisplayMeter436,videoMs,bytes=t?.DemuxReadBytes,pictures=t?.DisplayedPictures,
                     decodedBlocks=t?.DecodedVideoBlocks,lost=t?.LostPictures,buffers=info?.BufferingCount,

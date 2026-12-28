@@ -1148,7 +1148,7 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
                                                                     <DataTrigger Binding="{Binding ShowDarkWarning}" Value="True">
                                                                         <Setter Property="Background" Value="#694520"/>
                                                                         <Setter Property="Foreground" Value="#FFE1A0"/>
-                                                                        <Setter Property="ToolTip" Value="헤드셋에는 화면이 보이면 이 기기의 미러링만 다시 연결하세요."/>
+                                                                        <Setter Property="ToolTip" Value="헤드셋이 정상이고 PC만 검으면 ⋯에서 PC 영상만 다시 열어 주세요."/>
                                                                     </DataTrigger>
                                                                     <DataTrigger Binding="{Binding Wall.Label}" Value="영상 멈춤">
                                                                         <Setter Property="Background" Value="#694520"/>
@@ -1183,6 +1183,12 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
                                                                 <MenuItem Style="{StaticResource TileMenu31H}" Header="{Binding ClassroomLabel}" IsEnabled="False" FontWeight="Bold"/>
                                                                 <MenuItem Style="{StaticResource TileMenu31H}" IsEnabled="False" AutomationProperties.Name="배터리 정보"><MenuItem.Header><TextBlock Text="{Binding Wall.Battery, StringFormat='배터리 {0}'}"/></MenuItem.Header></MenuItem>
                                                                 <MenuItem Style="{StaticResource TileMenu31H}" Header="전체보기 · 새 창에서 개별 조작" Click="OpenDeviceBtn_Click" CommandParameter="{Binding}"/>
+                                                                <MenuItem Style="{StaticResource TileMenu31H}" Header="검은 화면 기록" Tag="black" Click="Field31K_Click" CommandParameter="{Binding}"/>
+                                                                <MenuItem Style="{StaticResource TileMenu31H}" Header="화면 정지 기록" Tag="freeze" Click="Field31K_Click" CommandParameter="{Binding}"/>
+                                                                <MenuItem Style="{StaticResource TileMenu31H}" Header="패스스루 · 기기도 가상 배경" Tag="headset" Click="Field31K_Click" CommandParameter="{Binding}"/>
+                                                                <MenuItem Style="{StaticResource TileMenu31H}" Header="패스스루 · PC만 가상 배경" Tag="capture" Click="Field31K_Click" CommandParameter="{Binding}"/>
+                                                                <MenuItem Style="{StaticResource TileMenu31H}" Header="PC 영상만 다시 열기" Tag="player" Click="Field31K_Click" CommandParameter="{Binding}"/>
+                                                                <MenuItem Style="{StaticResource TileMenu31H}" Header="정상 확인 · 신고 해제" Tag="clear" Click="Field31K_Click" CommandParameter="{Binding}"/>
                                                                 <MenuItem Style="{StaticResource TileMenu31H}" Header="진단 상세 정보" Click="OpenDiagnosticDetails_Click" CommandParameter="{Binding}" Visibility="{Binding HasDiagnostic, Converter={StaticResource VisibleWhenTrue}}"/>
 
                                                                 <Separator/>
@@ -1210,7 +1216,7 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
                                                                 <Style TargetType="TextBlock">
                                                                     <Setter Property="Text" Value="{Binding Wall.Label}"/>
                                                                     <Style.Triggers>
-                                                                        <DataTrigger Binding="{Binding Wall.Label}" Value="화면 어두움"><Setter Property="Text" Value="화면 어두움 · 위 ↻ 버튼"/></DataTrigger>
+                                                                        <DataTrigger Binding="{Binding Wall.Label}" Value="화면 어두움"><Setter Property="Text" Value="화면 어두움 · 기기 확인"/></DataTrigger>
                                                                         <DataTrigger Binding="{Binding Wall.Label}" Value="영상 멈춤"><Setter Property="Text" Value="영상 멈춤 · 위 ↻ 버튼"/></DataTrigger>
                                                                     </Style.Triggers>
                                                                 </Style>

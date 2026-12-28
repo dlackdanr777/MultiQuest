@@ -1,0 +1,6 @@
+id,severity,category,status,evidence,action
+HF31K-LOG-GAP,Medium,Observability,Confirmed,No ZIP in 15:14-20; 12:00:43 samples 0 bad2,Preserve existing files and rely on field build auto-start for the next run
+HF31K-PCONLY,High,Recovery,Resolved,LocalPlayer31KAsync blocks pause/ID/IP/epoch drift and contains no Wake/RestartCapture/LiveSync; RecoverPlayerOnly gates LiveSync with !pcOnly,Keep runtime PC-only command capture for a future isolated live test
+HF31K-LOSS-20,Info,Video,Observed,20-device synthetic loopback passed but LostPictures=28 and dispatcher delay checkpoint 682.75ms,Do not call this zero-loss or physical PASS
+HF31K-RECORDER-NOTRUN,Info,Recorder,Deferred,No field Manager execution without touching real LAN was available,Run 25s only in a physically isolated environment
+HF31K-FIELD-DEFINE,Info,Build,Verified,Normal and field DLL hashes differ; field output has no expiry flag and Watch31E is copied,Keep NormalManager and FieldManager separate

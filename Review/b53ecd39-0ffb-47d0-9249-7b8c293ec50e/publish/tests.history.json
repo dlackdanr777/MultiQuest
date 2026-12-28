@@ -1,0 +1,24 @@
+{
+  "historyVersion": 1,
+  "correlationId": "b53ecd39-0ffb-47d0-9249-7b8c293ec50e",
+  "featureId": "mq.hf31k.mirror",
+  "featureRunId": "599a95e9-e980-44f6-86f4-f228766325ad",
+  "runCount": 14,
+  "projectKeys": ["local-b09c6f521328be204a6c01ac65a8df4a"],
+  "history": [
+    {"testId":"hf31k.logs","runId":"hf31k-logs","result":"PASS"},
+    {"testId":"hf31k.manager.pre","runId":"hf31k-manager-pre","result":"PASS"},
+    {"testId":"hf31k.manager.apply","runId":"hf31k-manager-apply","result":"PASS"},
+    {"testId":"hf31k.manager.normal","runId":"hf31k-manager-normal","result":"PASS"},
+    {"testId":"hf31k.manager.field","runId":"hf31k-manager-field","result":"PASS"},
+    {"testId":"hf31k.identity","runId":"hf31k-identity","result":"PASS"},
+    {"testId":"hf31k.pc-only","runId":"hf31k-pc-only","result":"PASS"},
+    {"testId":"hf31k.loop1","runId":"hf31k-loop1","result":"PASS"},
+    {"testId":"hf31k.loop10","runId":"hf31k-loop10","result":"PASS"},
+    {"testId":"hf31k.loop20","runId":"hf31k-loop20","result":"PASS"},
+    {"testId":"hf31k.recorder25","runId":"hf31k-recorder25","result":"NOT_RUN"},
+    {"testId":"hf31k.pc-only-live","runId":"hf31k-pc-live","result":"NOT_RUN"},
+    {"testId":"hf31k.manualstop-live","runId":"hf31k-stop-live","result":"NOT_RUN"},
+    {"testId":"hf31k.field20","runId":"hf31k-field20","result":"NOT_RUN"}
+  ]
+}

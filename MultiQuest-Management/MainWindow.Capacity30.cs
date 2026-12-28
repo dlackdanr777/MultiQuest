@@ -144,7 +144,7 @@ public partial class MainWindow
             _paint31F?.Invoke();
             var hosts=Hosts31F();
             count=hosts.Length;
-            active=Devices.Count(x=>x.IsConnected && !x.HasIdleHint && x.Rtsp is {IsPlaying:true,IsFrozen:false} t && t.Receiving436 && t.DisplayRecent436)==count;
+            active=Devices.Count(x=>x.IsConnected && x.LiveEvidence31K && !x.HasIdleHint && x.Rtsp is {IsPlaying:true,IsFrozen:false} t && t.Receiving436 && t.DisplayRecent436)==count;
             _hosts31F=string.Join("|",hosts);
             using var tokenSource=CancellationTokenSource.CreateLinkedTokenSource(_stop31F.Token);
             tokenSource.CancelAfter(8000);
@@ -157,7 +157,7 @@ public partial class MainWindow
                 if(!job.IsCompleted) _=job.ContinueWith(t=>{_=t.Exception;},TaskScheduler.Default);
                 error="측정 시간 초과";
             }
-            active=active && Devices.Count(x=>x.IsConnected && !x.HasIdleHint && x.Rtsp is {IsPlaying:true,IsFrozen:false} t && t.Receiving436 && t.DisplayRecent436)==count;
+            active=active && Devices.Count(x=>x.IsConnected && x.LiveEvidence31K && !x.HasIdleHint && x.Rtsp is {IsPlaying:true,IsFrozen:false} t && t.Receiving436 && t.DisplayRecent436)==count;
             if(!hosts.SequenceEqual(Hosts31F())){sample=null;error="기기 구성이 바뀌었어요";}
         }
         catch(Exception ex){error="측정 오류 · "+ex.GetType().Name;}
@@ -226,7 +226,7 @@ public partial class MainWindow
                 if (!row.IsConnected && row.Rtsp?.IsPlaying != true) continue;
                 count++;
                 if (row.HasIdleHint) { idle=true; continue; }
-                if (row.LastAgentStatus is not { RtspClientCount:1, Interactive:true, DeviceIdle:false, MirrorDisplayState:2,
+                if (!row.LiveEvidence31K || row.LastAgentStatus is not { RtspClientCount:1, Interactive:true, DeviceIdle:false, MirrorDisplayState:2,
                     PowerSampleValid:true, PowerSampleAgeMs: >=0 and <7000, StreamGeneration: >0 } ||
                     !row.IsConnected || !row.HasFreshSource || row.HasIdentityNotice || row.HasIdentityConflict ||
                     row.AgentDeviceId is not string id || !AgentIdentity.IsValidDeviceId(id) ||
@@ -251,7 +251,7 @@ public partial class MainWindow
                 line = _hosts31F!=""?"연결 상태 재확인 중":_estimate31;
             else if (count<=ClassroomScopeText.CommandLimit)
             {
-                if (_capacity30.Stable==count && !idle)
+                if (_capacity30.Stable==count && !idle && progressing==count && !loss)
                     line=$"{count}대 영상 진행 · 30초간 5fps 이상";
                 if((_record31F!=null && _hosts31F==string.Join("|",Hosts31F()) && _high31F) && !idle) line=$"{count}대 연결 · CPU 부하 확인";
                 if (count>20) line+=" · 현장 20대 이내";

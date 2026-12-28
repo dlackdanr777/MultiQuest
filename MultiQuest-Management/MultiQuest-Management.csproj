@@ -7,6 +7,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <DefineConstants Condition="'$(MQField31K)' == 'true'">$(DefineConstants);MQ_FIELD_31K</DefineConstants>
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationIcon>Images\icon.ico</ApplicationIcon> <!-- 추가 -->
   </PropertyGroup>

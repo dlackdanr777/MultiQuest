@@ -1,0 +1,15 @@
+test_id,run_id,platform,target,expected,actual,result,reason
+hf31k.logs,hf31k-logs,WPF,prior recorder logs,read-only and 15:00 gap identified,9 local+3 download; no 15:14-20 ZIP; 12:00:43 no timed rows bad2,PASS,
+hf31k.manager.pre,hf31k-manager-pre,WPF,Manager 5 pre/post/reverse,5/5,Preflight post reverse Manager 5,PASS,
+hf31k.manager.apply,hf31k-manager-apply,WPF,Manager apply,5/5,HF31K applied then ALREADY_APPLIED Manager 5,PASS,
+hf31k.manager.normal,hf31k-manager-normal,WPF,normal Release,0 errors,0 errors 642 warnings,PASS,
+hf31k.manager.field,hf31k-manager-field,WPF,field Release MQField31K=true,distinct DLL and no expiry flag,0 errors 642 warnings; field DLL hash distinct,PASS,
+hf31k.identity,hf31k-identity,WPF,STOP Power Wall identity suite,all pass,114/114 PASS,PASS,
+hf31k.pc-only,hf31k-pc-only,WPF,PC-only reopen command isolation,no Wake/RestartCapture/LiveSync,source gate PASS; hard restart remains local,PASS,
+hf31k.loop1,hf31k-loop1,WPF,1 local-video loopback,playing 1 frozen 0,pending 0; lost0; displayed607/decoded620,PASS,
+hf31k.loop10,hf31k-loop10,WPF,10 local-video loopback,playing 10 frozen 0,pending 0; lost19; displayed6250/decoded6354,PASS,
+hf31k.loop20,hf31k-loop20,WPF,20 local-video loopback,playing 20 frozen 0,pending 0; lost28; displayed16067/decoded16384,PASS,loss is nonzero and not hidden
+hf31k.recorder25,hf31k-recorder25,WPF,field auto record 25s no physical LAN,automatic ZIP parse,not started,NOT_RUN,physical LAN isolation unavailable; MQField build verified
+hf31k.pc-only-live,hf31k-pc-live,WPF,real PC-only reopen,zero Agent resume commands,not started,NOT_RUN,needs isolated live player
+hf31k.manualstop-live,hf31k-stop-live,WPF+Android,direct-stop and app stop recovery,user intent preserved in live run,not started,NOT_RUN,no Quest
+hf31k.field20,hf31k-field20,WPF+Android,physical 20-device field,real evidence,not started,NOT_RUN,requires separate field approval

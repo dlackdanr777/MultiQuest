@@ -10051,8 +10051,28 @@ namespace MultiQuest_Management
             await RequestManualReconnectAsync(device);
         }
 
-        internal async Task RequestManualReconnectAsync(
-            Device device)
+        internal Task RequestManualReconnectAsync(Device device) => Reconnect31KAsync(device, false);
+
+        private async void Field31K_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not System.Windows.Controls.MenuItem item || item.CommandParameter is not Device d ||
+                !Devices.Contains(d) || _isShuttingDown || d.HasIdentityNotice ||
+                !AgentIdentity.IsValidDeviceId(d.AgentDeviceId)) return;
+            string action = item.Tag as string ?? "";
+            _mark31K?.Invoke($"slot={d.DisplayNumber} {action}");
+            if (action == "player")
+            {
+                await Reconnect31KAsync(d, true);
+                if (!_isShuttingDown && Devices.Contains(d) && d.LastManualRecoveryState != "REQUESTED")
+                    MessageBox.Show(this, d.LastManualRecoveryMessage+"\n실제 영상이 정상이라면 ⋯에서 정상 확인을 선택하세요.", "PC 영상 다시 열기");
+                return;
+            }
+            d.Mark31K(action switch {
+                "black" => "검은 화면 신고", "freeze" => "정지 화면 신고",
+                "headset" => "기기도 가상 배경", "capture" => "PC만 가상 배경", _ => null });
+        }
+
+        private async Task Reconnect31KAsync(Device device, bool pcOnly)
         {
             ArgumentNullException.ThrowIfNull(device);
             ConnectionDiagnosticSnapshot captureIntentDiagnostic =
@@ -10148,7 +10168,9 @@ namespace MultiQuest_Management
                     recoveryCts.Token);
                 recoverySlotAcquired = true;
 
-                result = await RecoverMirroringAsync(
+                result = pcOnly
+                    ? await LocalPlayer31KAsync(device, host, port, recoveryCts.Token, recoveryEpoch)
+                    : await RecoverMirroringAsync(
                     device,
                     host,
                     port,
@@ -10656,12 +10678,38 @@ namespace MultiQuest_Management
               s.EncoderCadence.PushBusyMs is >= 0 and < 1500 &&
               s.EncoderCadence.WriteTimeouts == baseline.EncoderCadence?.WriteTimeouts));
 
+        private async Task<MirroringRecoveryResult> LocalPlayer31KAsync(
+            Device device, string host, int port, CancellationToken token, long epoch)
+        {
+            var original = device.LastAgentStatus;
+            var tile = device.Rtsp;
+            var session = tile?.PlayerSessionGeneration;
+            var s = await GetStatusForRecoveryAsync(device, host, port, token);
+            EnsureManualRecoveryCurrent(device, epoch, token);
+            string key = GetDeviceOperationKey(device);
+            if (s == null || original == null || !LiveSessionMatches(s, original) ||
+                !AgentIdentity.IsValidDeviceId(device.AgentDeviceId) || device.HasIdentityNotice ||
+                !string.Equals(device.AgentDeviceId, s.DeviceId, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(s.RtspUrl, device.RtspUrl, StringComparison.Ordinal) ||
+                !TryGetRtspEndpoint(s.RtspUrl, out string target, out _) ||
+                !string.Equals(target, host, StringComparison.OrdinalIgnoreCase) ||
+                !ReferenceEquals(tile,device.Rtsp) || session != device.Rtsp?.PlayerSessionGeneration ||
+                s.StreamGeneration is not > 0 || s.RtspClientCount is not >= 0 ||
+                _receiveGuard.IsBlocked(device.AgentDeviceId) || _rtspMirroringControl.IsReceivingSuppressed(key) ||
+                _rtspMirroringControl.IsControlActive(key) || device.HasIdleHint ||
+                !Devices.Contains(device) || _isShuttingDown ||
+                (s.AutoCapturePause is JsonElement pause && pause.ValueKind == JsonValueKind.Object &&
+                 pause.TryGetProperty("paused", out var paused) && paused.ValueKind != JsonValueKind.False))
+                return MirroringRecoveryResult.Failure("기기·전원·공유 상태를 확인하세요. PC 재연결을 보류했어요.",null,s?.StreamGeneration,1);
+            return await RecoverPlayerOnlyAsync(host,port,device,s,token,epoch,true);
+        }
+
         private async Task<MirroringRecoveryResult> RecoverPlayerOnlyAsync(
             string host, int port,
             Device device,
             QuestAgentInfo healthyStatus,
             CancellationToken cancellationToken,
-            long recoveryEpoch)
+            long recoveryEpoch, bool pcOnly = false)
         {
             EnsureManualRecoveryCurrent(
                 device,
@@ -10678,9 +10726,9 @@ namespace MultiQuest_Management
             if (measured && (!LiveSessionMatches(initial, initial) ||
                 !TryGetRtspEndpoint(initial.RtspUrl, out string streamHost, out _) ||
                 !string.Equals(host, streamHost, StringComparison.OrdinalIgnoreCase))) return Inconclusive();
-            if (!measured && initial.RtspClientCount > 0 && tile is { IsPlaying:true, IsFrozen:false })
+            if (!pcOnly && !measured && initial.RtspClientCount > 0 && tile is { IsPlaying:true, IsFrozen:false })
                 return Inconclusive();
-            if (measured && initial.RtspClientCount > 0 && tile != null && tile.IsPlaying)
+            if (!pcOnly && measured && initial.RtspClientCount > 0 && tile != null && tile.IsPlaying)
             {
                 var playerSession = tile.PlayerSessionGeneration;
                 if (initial.LiveSyncSupported)
@@ -10705,7 +10753,7 @@ namespace MultiQuest_Management
                     healthyStatus = next;
                     if (FreshOutput(next, initial) && tile.IsPlaying && !tile.IsFrozen &&
                         tile.HasVideoOutputEvidence &&
-                        tile.DisplayRecent436 && tile.DisplayRevision436 >= baseline436 + 2)
+                        tile.Receiving436 && tile.DarkOutput is false && tile.DisplayRecent436 && tile.DisplayRevision436 >= baseline436 + 2)
                         return MirroringRecoveryResult.Completed(1, null, initial.StreamGeneration,
                             "연결을 유지하고 새 영상과 재생 진행을 확인했습니다.");
                 }
@@ -10759,7 +10807,7 @@ namespace MultiQuest_Management
                     if (!ReferenceEquals(device.Rtsp, replacement436) ||
                         replacement436.PlayerSessionGeneration != session436) return Inconclusive();
                     if (FreshOutput(next, healthyStatus) && replacement436.GetReadinessSnapshot().IsReady &&
-                        replacement436.DisplayRecent436 && replacement436.DisplayRevision436 >= revision436 + 2)
+                        replacement436.Receiving436 && replacement436.DarkOutput is false && replacement436.DisplayRecent436 && replacement436.DisplayRevision436 >= revision436 + 2)
                     {
                         verified = true;
                         break;
@@ -10774,7 +10822,7 @@ namespace MultiQuest_Management
                     healthyStatus.StreamGeneration,
                     "Agent 송출을 유지한 채 PC 플레이어를 재연결했습니다.")
                 : MirroringRecoveryResult.Failure(
-                    "Agent 송출은 정상이나 PC 플레이어가 첫 영상을 받지 못했습니다.",
+                    "PC 플레이어에서 첫 영상을 확인하지 못했습니다. 기기의 화면 공유 상태를 확인하세요.",
                     operationId: null,
                     healthyStatus.StreamGeneration,
                     level: 1);
@@ -12792,6 +12840,22 @@ namespace MultiQuest_Management
                 guide=Status=="Checking"?"연결 상태를 확인하는 동안 잠시 기다려 주세요.":
                     "헤드셋을 깨우고 PC와 같은 Wi-Fi에 연결하세요. MultiQuest Agent를 열고 ‘기기 찾기’를 누르세요.";
             }
+            else if (Issue31K is string issue)
+            {
+                label=issue;
+                guide=issue=="기기도 가상 배경" ? "헤드셋 홈에서 패스스루 설정과 실행 앱을 확인하세요. 방 설정 요청은 해당 기기에서 완료하세요. 복귀 후 ⋯에서 정상 확인을 누르세요."
+                    : "헤드셋과 비교하세요. PC만 멈췄으면 ⋯에서 PC 영상만 다시 열고 실제 움직임을 확인한 뒤 정상 확인을 누르세요.";
+            }
+            else if (!HasIdleHint && sameSource && sample is { StreamState:"RUNNING", RtspClientCount:0 })
+            {
+                label="영상 구독 대기";
+                guide="관리 연결은 유지 중이지만 영상 수신자가 없습니다. 화면을 켠 뒤 계속되면 ⋯에서 PC 영상만 다시 열어 주세요.";
+            }
+            else if (!HasIdleHint && video && !LiveEvidence31K && !ShowDarkWarning && !ShowSourceWarning)
+            {
+                label="송출 상태 재확인";
+                guide="PC 재생 기록은 있으나 현재 기기의 새 영상 또는 전원 상태가 확인되지 않습니다.";
+            }
             else if(!video && !HasIdleHint && !ShowDarkWarning && !ShowSourceWarning &&
                 Rtsp is { IsPlaying:true, IsFrozen:false, Receiving436:true } receiver436 && !HasBatteryWarning)
             {
@@ -12838,7 +12902,7 @@ namespace MultiQuest_Management
                 OnPropertyChanged(nameof(PresentationSource436));
             }
             // Advisory only. A dark scene must never restart playback or hide its surface.
-            bool verified = video && connected && sameSource && !HasIdentityNotice &&
+            bool verified = video && LiveEvidence31K && connected && sameSource && !HasIdentityNotice &&
                 !MirrorGuard.Waiting() && !HasIdleHint && !ShowDarkWarning && !ShowSourceWarning &&
                 sample != null && !ConnectionDiagnosticPolicy.IsManualStop(sample);
             var next=new WallHealth(connected,verified,battery,label,guide,attention,HasBatteryWarning,canRetry);
@@ -13444,7 +13508,7 @@ namespace MultiQuest_Management
             get
             {
                 var s = CurrentScreenSample;
-                if (ShowDarkWarning) return "어두운 장면일 수 있습니다. 헤드셋 안에서도 화면이 보이지 않는지 확인해 주세요.";
+                if (ShowDarkWarning) return "어두운 장면일 수 있어요. 헤드셋 화면이 정상이고 PC만 검으면 ⋯에서 PC 영상만 다시 열어 주세요.";
                 return ScreenObservation.Guide(HasIdentityNotice, s != null,
                     s != null && (ConnectionDiagnosticPolicy.IsManualStop(s) || DiagnosticCode == "MQ-STREAM-003"),
                     DiagnosticCode == "MQ-STREAM-004", DiagnosticCode == "MQ-STREAM-002",
@@ -13464,6 +13528,28 @@ namespace MultiQuest_Management
                 _lastPowerPollStatus.DeviceId,
                 StringComparison.OrdinalIgnoreCase) &&
             !HasFreshSource;
+
+        internal bool LiveEvidence31K =>
+            Issue31K == null && !HasDiagnostic && !DiagnosticIsRecovering && !HasIdleHint &&
+            !HasIdentityNotice && !MirrorGuard.Waiting() && HasFreshSource &&
+            _lastPowerPollPort == (AgentStatusPort > 0 ? AgentStatusPort : 18080) &&
+            string.Equals(AgentHost,_lastPowerPollHost,StringComparison.OrdinalIgnoreCase) &&
+            CurrentScreenSample is { StreamState:"RUNNING", CaptureServiceAlive:true,
+                CaptureCleanupInProgress:false, RtspClientCount: >0, Interactive:true, DeviceIdle:false,
+                PowerSampleValid:true, PowerSampleAgeMs: >=0 and <10000, MirrorDisplayState:null or 2 } live &&
+            !ConnectionDiagnosticPolicy.IsManualStop(live) &&
+            Rtsp is { Receiving436:true, DarkOutput:false };
+
+        private string? _issueId31K;
+        private string? _issueText31K;
+        internal string? Issue31K => string.Equals(_issueId31K, AgentDeviceId,
+            StringComparison.OrdinalIgnoreCase) ? _issueText31K : null;
+        internal void Mark31K(string? label)
+        {
+            _issueId31K = AgentDeviceId;
+            _issueText31K = label;
+            ReadClassroomState();
+        }
 
         public bool ShowDarkWarning =>
             !HasIdentityNotice && !HasIdleHint && !HasDiagnostic && HasFreshSource &&
@@ -13612,7 +13698,6 @@ namespace MultiQuest_Management
                 StringComparison
                     .OrdinalIgnoreCase) &&
             !HasDiagnostic &&
-            !HasBatteryWarning &&
             HasRecentIdleEvidence(
                 historical: false) &&
             !ConnectionDiagnosticPolicy
