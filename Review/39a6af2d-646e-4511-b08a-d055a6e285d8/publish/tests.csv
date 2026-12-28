@@ -11,3 +11,5 @@ hf31e.bench.zip,HF31E-bench-zip,WPF,recorder/both ZIPs,14 samples 0 drop,4 ZIPs 
 hf31e.auto-flag,HF31E-auto-flag,WPF,trial-only 24h flag,ASCII exact reread,1798513418 expiry 2026-12-29 12:03:38 KST,PASS,
 hf31e.field,HF31E-field,WPF+Android,20-device physical run,separate physical evidence,not started,NOT_RUN,excluded by user
 hf31e.autorecord-ui,HF31E-auto-ui,WPF,Manager auto-record UI,manual close future trial,not started,NOT_RUN,today excludes operational UI
+hf31e.autorecord.normal,HF31E-auto-normal,WPF,real trial Manager normal close,automatic ZIP window_closed 0 drop,52 samples automatic=true window_closed drop 0 watch 51,PASS,no Recorder button click
+hf31e.autorecord.crash,HF31E-auto-crash,WPF,owned trial Manager forced exit,RECOVERED ZIP or LIVE preserved,61 samples 0 JSON errors recovered reason unconfirmed_exit 0 periodic samples lost,PASS,only PID 28604 stopped; Watcher 41292 preserved

@@ -3,7 +3,7 @@
   "correlationId": "39a6af2d-646e-4511-b08a-d055a6e285d8",
   "featureId": "mq.hf31e.load20",
   "featureRunId": "5ccc2f1a-f1fa-42fe-bd61-4395bba1899f",
-  "runCount": 12,
+  "runCount": 14,
   "projectKeys": ["local-b09c6f521328be204a6c01ac65a8df4a"],
   "history": [
     {"testId":"hf31e.package","runId":"HF31E-package","result":"PASS"},
@@ -17,6 +17,8 @@
     {"testId":"hf31e.bench.zip","runId":"HF31E-bench-zip","result":"PASS"},
     {"testId":"hf31e.auto-flag","runId":"HF31E-auto-flag","result":"PASS"},
     {"testId":"hf31e.field","runId":"HF31E-field","result":"NOT_RUN"},
-    {"testId":"hf31e.autorecord-ui","runId":"HF31E-auto-ui","result":"NOT_RUN"}
+    {"testId":"hf31e.autorecord-ui","runId":"HF31E-auto-ui","result":"NOT_RUN"},
+    {"testId":"hf31e.autorecord.normal","runId":"HF31E-auto-normal","result":"PASS","actual":"52 samples, 0 drop, window_closed, 51 watch rows"},
+    {"testId":"hf31e.autorecord.crash","runId":"HF31E-auto-crash","result":"PASS","actual":"RECOVERED, 61 samples, 0 JSON errors, 0 periodic samples lost"}
   ]
 }
