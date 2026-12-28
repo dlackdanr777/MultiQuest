@@ -1,0 +1,23 @@
+{
+  "historyVersion": 1,
+  "correlationId": "266f7c9d-29c7-485e-8a6f-efb9ec688dea",
+  "featureId": "mq.hf31f.capacity",
+  "featureRunId": "7b26a4b0-df8f-4d6e-84d3-c44fd4c18fab",
+  "runCount": 13,
+  "projectKeys": ["local-b09c6f521328be204a6c01ac65a8df4a"],
+  "history": [
+    {"testId":"hf31f.package","runId":"hf31f-package","result":"PASS"},
+    {"testId":"hf31f.baseline","runId":"hf31f-baseline","result":"PASS"},
+    {"testId":"hf31f.apply","runId":"hf31f-apply","result":"PASS"},
+    {"testId":"hf31f.review.remeasure","runId":"hf31f-review-remeasure","result":"FIXED"},
+    {"testId":"hf31f.review.prior","runId":"hf31f-review-prior","result":"FIXED"},
+    {"testId":"hf31f.build.first","runId":"hf31f-build-1","result":"BLOCKED"},
+    {"testId":"hf31f.build.final","runId":"hf31f-build-final","result":"PASS"},
+    {"testId":"hf31f.trial","runId":"trial-hf31f","result":"PASS"},
+    {"testId":"hf31f.ui.initial","runId":"hf31f-ui-initial","result":"PASS"},
+    {"testId":"hf31f.ui.remeasure","runId":"hf31f-ui-remeasure","result":"PASS"},
+    {"testId":"hf31f.auto","runId":"HF31F-auto","result":"PASS"},
+    {"testId":"hf31f.field","runId":"hf31f-field","result":"NOT_RUN"},
+    {"testId":"hf31f.force","runId":"hf31f-force","result":"NOT_RUN"}
+  ]
+}

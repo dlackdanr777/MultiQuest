@@ -416,9 +416,19 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
             <StackPanel>
                 <WrapPanel VerticalAlignment="Center">
                 <Button HorizontalAlignment="Left" Style="{StaticResource Desk}" Content="콘텐츠 목록" Click="ToggleContent436" x:Name="ContentSwitch436" ToolTip="분류별 앱 화면을 열거나 닫습니다. 일괄 실행에서도 앱을 선택할 수 있어요."/>
-                <TextBlock x:Name="CapacityHint30" Text="PC와 네트워크 확인 중" VerticalAlignment="Center"
-                           Margin="10,3,4,3" TextWrapping="Wrap" Foreground="#BFD3FA" FontSize="13"
-                           ToolTipService.ShowDuration="20000" AutomationProperties.Name="미러링 예상 최대 대수와 안정 확인"/>
+                <Button Style="{StaticResource Desk}" Click="CapacityClick31F" ToolTipService.ShowDuration="20000"
+                        AutomationProperties.Name="수업 준비 상태와 대수 다시 측정">
+                    <Button.ToolTip>
+                        <ToolTip Background="#161A30" Foreground="#EBEEFF" BorderBrush="#434C72" Padding="14">
+                            <TextBlock x:Name="CapacityInfo31F" TextWrapping="Wrap" MaxWidth="370" Text="PC와 네트워크 확인 중"/>
+                        </ToolTip>
+                    </Button.ToolTip>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock x:Name="CapacityHint30" Text="PC와 네트워크 확인 중" VerticalAlignment="Center"
+                                   MaxWidth="310" TextTrimming="CharacterEllipsis" Foreground="#BFD3FA" FontSize="13"/>
+                        <TextBlock Text="  ›" Foreground="#86E9CE"/>
+                    </StackPanel>
+                </Button>
                 </WrapPanel>
                 <WrapPanel x:Name="ContentRoutes436" Visibility="Collapsed">
                 <Button Style="{StaticResource Desk}" x:Name="BtnMetaDevice" Content="미러링" Background="#685AF7" ToolTip="미러링 화면으로 돌아가기 · 명령 대상 유지" Click="BtnMetaDevice_Click"/>

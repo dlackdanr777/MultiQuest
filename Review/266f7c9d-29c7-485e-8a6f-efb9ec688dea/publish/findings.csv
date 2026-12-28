@@ -1,0 +1,6 @@
+id,severity,category,status,evidence,action
+HF31F-CAPACITY-CLICK,Medium,UI,Resolved,CapacityClick31F only called Open31F and did not start measurement,Added Measure31F invocation after opening the guide
+HF31F-PRIORAT,High,Build,Resolved,Patch removed _priorAt31 but retained three 5fps delta uses and failed CS0103,Restored the original field without changing fps logic
+HF31F-CPU-CONTEXT,Info,Measurement,Known,UI initial profile reported 2.5s timeout while independent 5-sample CPU showed 23% and later 14/15%,Preserve both timestamps and do not attribute an unrelated prior 87% tooltip value
+HF31F-FIELD-NOTRUN,Info,Physical,Deferred,No real 20-device stability test or Quest command was executed,Measure separately during the representative field run
+HF31F-BASELINE-BEHIND,Low,Git,Resolved,Local b088fc84 was one Review-only commit behind ebdf6ed5 upstream with no product diff,Did not pull; applied to source-equivalent clean HEAD

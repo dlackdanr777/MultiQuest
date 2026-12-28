@@ -3399,6 +3399,7 @@ namespace MultiQuest_Management
             catch (Exception ex)
             {
                 Debug.WriteLine($"[InitialProfile] fallback: {ex.Message}");
+                _cause31F = ex is TimeoutException ? " · 초기 2.5초 초과" : " · "+ex.GetType().Name;
                 result = StartupProfileProbe.Fallback;
             }
             finally

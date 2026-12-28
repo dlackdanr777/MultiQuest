@@ -1,0 +1,10 @@
+repository,path,type,status,sha256
+Manager,MultiQuest-Management/CapacityProbe31F.cs,source,package-post,114a69fc0f209af6f187a318dc7af474e563296895d07f3ef7d0a4dafba62226
+Manager,MultiQuest-Management/MainWindow.Capacity30.cs,source,patched-plus-fixes,b08bf3255a4e54eb86d4b3771dda031cd078ad01adda206a09fd7b2daf3f7e08
+Manager,MultiQuest-Management/MainWindow.FieldRecorder.cs,source,package-post,524ff470840edb22f4462b2eb6616f8033ccd209b74268d7a90286b1a9e7c697
+Manager,MultiQuest-Management/MainWindow.xaml,source,package-post,c8ca2bfb76852652a7dda1c7f03f5ba69cbdb606839b50a788a03283f2fd8ef1
+Manager,MultiQuest-Management/MainWindow.xaml.cs,source,package-post,4c044ed0f8c6215129d824ecfecb939ee4f35b028e195e7f7a40bf0d4fdc6434
+Trial,C:\Users\PC\Desktop\MQ20-Field-HF31F-f6aee0f1\MultiQuest-Management.exe,artifact,preserved,005B4CE9A56790C9D1C0D64646F23B6AA07BF418F5E37E48084710EA4D9DC8C8
+Trial,C:\Users\PC\Desktop\MQ20-Field-HF31F-f6aee0f1\MultiQuest-Management.dll,artifact,preserved,733AAEDA504BC00493678E800D6F17F9B95FF57BAF5373DB71167CCE84B6D07B
+Trial,C:\Users\PC\Desktop\MQ20-Field-HF31F-f6aee0f1\Watch31E\MQWatch.exe,artifact,reused-hash,1A897919AD1B082A33CAE3C91B770F75155AAA40EFC2D71A0EB1067B4EBC8530
+Result,C:\Users\PC\Downloads\MultiQuest-Test-MQ-20261228-132913-7bac5c88.zip,evidence,validated,17A26739BF73D7EF775FE2BD6D59481D7725C5D4D5CF8BB4FEEA174E49E912E6

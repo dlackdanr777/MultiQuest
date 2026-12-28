@@ -1,0 +1,14 @@
+test_id,run_id,platform,target,expected,actual,result,reason
+hf31f.package,hf31f-package,WPF,3 package hashes,exact,Apply/ hashes/ patch all matched,PASS,
+hf31f.baseline,hf31f-baseline,WPF,HEAD upstream and source delta,no pull; source-equivalent baseline,local b088fc84 behind ebdf6ed by 1 Review-only commit and clean source,PASS,
+hf31f.apply,hf31f-apply,WPF,HF31F Apply.py,5/5,Preflight post reverse OK and applied 5/5,PASS,
+hf31f.review.remeasure,hf31f-review-remeasure,WPF,status click remeasure,one measurement start,package only opened window; fixed with Measure31F call,ISSUE_FIXED,independent behavior review
+hf31f.review.prior,hf31f-review-prior,WPF,5fps prior timestamp,existing state preserved,package removed _priorAt31 while 3 uses remained,ISSUE_FIXED,compile review
+hf31f.build.first,hf31f-build-1,WPF,Release with external artifacts,0 errors,CS0103 _priorAt31 3 occurrences,BLOCKED,package source defect
+hf31f.build.final,hf31f-build-final,WPF,Release no-incremental,0 errors,0 errors 642 warnings,PASS,
+hf31f.trial,trial-hf31f,WPF,complete Release and Watch31E,EXE DLL libvlc plugins watcher,trial copy and 962 plugin files; watcher hashes matched,PASS,
+hf31f.ui.initial,hf31f-ui-initial,WPF,start guide,centered result with reason,single guide PC 23 Manager 3 estimate 21 PC21/network30,PASS,initial profile timeout recorded separately
+hf31f.ui.remeasure,hf31f-ui-remeasure,WPF,status click remeasure,one window and 5 samples,PC14 Manager2 estimate held for sleep/video wait pass 1-4 recorded,PASS,no duplicate guide
+hf31f.auto,HF31F-auto,WPF,automatic recording ZIP,initialProbe and capacity fields,87 samples 0 drop capacity 81 rows all required fields present,PASS,
+hf31f.field,hf31f-field,WPF+Android,physical 20 devices,separate field evidence,not started,NOT_RUN,excluded by request
+hf31f.force,hf31f-force,WPF,forced-exit recovery,RECOVERED evidence,not started,NOT_RUN,explicitly omitted
