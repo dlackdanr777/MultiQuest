@@ -1,0 +1,190 @@
+{
+  "schemaVersion": 1,
+  "taskId": "local-6c2d7395-21ed-48a7-9577-64432016460e",
+  "project": "MultiQuest Night31S",
+  "rulesVersion": "v1.14.28 / AI guide v1.9.29",
+  "status": "NIGHT_RUNNING",
+  "recommended": {
+    "model": "mai-code-2",
+    "effort": "xhigh",
+    "mode": "Precision",
+    "division": "Director First"
+  },
+  "actual": {
+    "model": null,
+    "effort": null,
+    "mode": "Precision",
+    "credits": null,
+    "creditsSource": "Unknown"
+  },
+  "segments": [
+    {
+      "startUtc": "2026-12-28T14:22:16.036Z",
+      "endUtc": null,
+      "featureId": "mq.hf31s.night.restart",
+      "featureRunId": "mq.hf31s.night.restart-DETACHED-20261229-0018",
+      "kind": "Active detached long-running task"
+    }
+  ],
+  "git": {
+    "managerHead": "854305a402fd5ace2c75bf93a344895279488df0",
+    "agentHead": "015cff7622244c4b58ab514e42d5ab90921bd437",
+    "staged": false,
+    "committed": false,
+    "pushed": false,
+    "sourceChangedByThisTask": false
+  },
+  "timingSeconds": {
+    "observedElapsed": null,
+    "precision": "active task",
+    "estimated": false
+  },
+  "build": {
+    "manager": "REUSED existing exact integration build",
+    "runner": "Night31S external F:\\MQ-HF31S-Work",
+    "agent": "NOT_CHANGED",
+    "apk": "NOT_RUN"
+  },
+  "tests": {
+    "correlationId": null,
+    "historyVersion": 1,
+    "projectKey": "MultiQuest-Night31S",
+    "runCount": 6,
+    "cadence": {
+      "version": 1,
+      "batches": [
+        {
+          "size": "D4",
+          "changes": 1,
+          "trigger": "Risk",
+          "duplicateSkips": 0
+        }
+      ],
+      "foundIssueIds": [
+        "mq.hf31s.previous-manager-exit",
+        "mq.hf31s.job-lifetime"
+      ]
+    },
+    "history": [
+      {"platform":"WPF","testId":"previous-manager-exit","runId":"restart-old-001","result":"FAIL"},
+      {"platform":"Other","testId":"ffmpeg-hash","runId":"restart-tool-001","result":"PASS"},
+      {"platform":"Other","testId":"h264-roundtrip","runId":"restart-tool-002","result":"PASS"},
+      {"platform":"DotNetConsole","testId":"night31s-self","runId":"restart-runner-001","result":"PASS"},
+      {"platform":"WPF","testId":"night31s-smoke","runId":"restart-runner-002","result":"PASS"},
+      {"platform":"WPF","testId":"night31s-17m-survival","runId":"restart-runner-003","result":"PASS"}
+    ],
+    "activeRuns": [
+      {
+        "testId": "night31s.12h",
+        "runId": "mq.hf31s.night.restart-DETACHED-20261229-0018",
+        "state": "RUNNING",
+        "runnerPid": 38248,
+        "childPid": 43740,
+        "managerPid": 15176,
+        "output": "C:\\Users\\PC\\Downloads\\MQ-HF31S-NIGHT-DETACHED-20261229-0018",
+        "progressPath": "C:\\Users\\PC\\Downloads\\MQ-HF31S-NIGHT-DETACHED-20261229-0018\\progress.json",
+        "expectedEarliest": "2026-12-29T12:13:12+09:00",
+        "estimatedEnd": "2026-12-29T12:21:12+09:00",
+        "currentSegment": "4 devices / 3600 seconds",
+        "survivedSeconds": 1020.26
+      }
+    ],
+    "issuesVersion": 1,
+    "issues": [
+      {
+        "module": "Night",
+        "featureId": "mq.hf31s.night.restart",
+        "issueId": "mq.hf31s.previous-manager-exit",
+        "updatedUtc": "2026-12-28T15:29:48Z",
+        "status": "Investigating",
+        "symptom": "Manager exit code 0 at 618 seconds and 956 seconds despite a 3660000 ms exit argument and advancing video evidence.",
+        "causeStatus": "Hypothesis",
+        "cause": "Host/tool or Job lifetime dependency is suspected; OS sleep and exit-after timer are excluded by available evidence.",
+        "fix": "Detached Night process, SYSTEM_REQUIRED/AWAYMODE request, and 15-second video/resource/exit evidence.",
+        "nextCheck": "Current run has survived 1020 seconds; continue until 43,200 seconds or first failure.",
+        "testRefs": [
+          {"platform":"WPF","testId":"night31s-17m-survival","runId":"restart-runner-003"}
+        ],
+        "spanIds": ["s31-detached-survival"]
+      }
+    ],
+    "workAllocation": {
+      "version": 1,
+      "planned": "Director First",
+      "actual": "Executor First",
+      "changeReason": "Existing source was reused; execution diagnosed repeated lifetime failure and relaunched an external detached runner.",
+      "features": [
+        {
+          "featureId": "mq.hf31s.night.restart",
+          "featureRunId": "mq.hf31s.night.restart-DETACHED-20261229-0018",
+          "requiredTests": ["night31s-self","night31s-smoke","night31s-12h"],
+          "verified": false
+        }
+      ],
+      "directorModel": "Unknown",
+      "source": "UserConfirmed",
+      "codeProvided": false,
+      "testsProvided": true,
+      "checks": [
+        {"kind":"Static","result":"PASS","evidence":"Night31S self-test and ZIP integrity"},
+        {"kind":"Mock","result":"PASS","evidence":"1x60 smoke and first 4-device live samples"},
+        {"kind":"Play","result":"RUNNING","evidence":"Detached 17-minute survival and 4 device video progression"},
+        {"kind":"Device","result":"NOT_RUN","evidence":"No Quest ADB or physical environment"}
+      ],
+      "prepSeconds": null,
+      "adoption": "Rewritten",
+      "executorFilesChanged": 0,
+      "reason": "All new work is in the external Night runner and output folders."
+    }
+  },
+  "rework": {
+    "count": 2,
+    "failures": 2,
+    "firstFailure": "Night31R Manager exit code 0 at 618 seconds",
+    "resolution": "Enhanced Night31S plus detached host; new run passed previous 618/956-second failure points"
+  },
+  "usage": {
+    "model": null,
+    "effort": null,
+    "credits": null,
+    "attribution": {
+      "version": 1,
+      "spans": [
+        {
+          "spanId": "s31-detached-survival",
+          "featureId": "mq.hf31s.night.restart",
+          "stage": "Test",
+          "startUtc": null,
+          "endUtc": null,
+          "platform": "WPF",
+          "testId": "night31s-17m-survival",
+          "runId": "restart-runner-003",
+          "eventRefs": [],
+          "basis": "Unknown",
+          "nanoAiu": null,
+          "reason": "Usage events were not exposed"
+        }
+      ],
+      "totalNanoAiu": null,
+      "unassignedNanoAiu": null,
+      "reason": "Runtime usage ledger was not exposed"
+    }
+  },
+  "changes": [
+    "Created external Night31S.py with 15-second Displayed/FPS/RTSP/CPU/resource evidence",
+    "Added temporary SetThreadExecutionState with guaranteed finally release",
+    "Added detached launch mechanism with command, PID, child PID and manager PID evidence",
+    "Started a fresh 43,200-second detached run without summing failed runs"
+  ],
+  "risks": [
+    "The 12-hour Night remains running and is not a PASS",
+    "The exact reason for prior Manager exit code 0 is still unknown",
+    "The detached runner is in a Windows Job according to the direct Job probe, but its terminal parent has exited and it remains alive",
+    "GPU resource usage is Unknown"
+  ],
+  "nextSteps": [
+    "Keep the detached Night running and observe the 4/8/16/20/8/20 sequence without restarting",
+    "Preserve immediate first-failure evidence if a Manager exit recurs",
+    "Claim PASS only after 43,200 video seconds, final pending 0, and reopened ZIP"
+  ]
+}

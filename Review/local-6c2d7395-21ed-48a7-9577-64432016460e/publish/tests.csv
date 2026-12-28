@@ -1,0 +1,9 @@
+testId,result,runCount,expected,observed,classification,notes
+previous-manager-exit,FAIL,2,3600s,618s and 956s code0,PreviousRun,Same failure not merged with new time
+ffmpeg-hash,PASS,1,exact R4.3.12 pair,exact archive and exe hashes,Tool,Gyan cache
+h264-roundtrip,PASS,1,H264 encode probe decode,12 frames,Codec,libx264
+night31s.self,PASS,2,judge rejects bad data,pass,Unit,Enhanced runner
+night31s.smoke,PASS,3,1x60,1300 endMinPictures latest,Integration,2 checkpoints
+night31s.17m-survival,PASS,1,live beyond 956s,1020.26s running,LongStart,4 devices progressing
+night31s.12h,RUNNING,0,43200 seconds,active first segment,LongTest,Not complete
+

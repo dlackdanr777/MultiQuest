@@ -1,0 +1,6 @@
+[Test] HF31S detached Night31S 17분 생존 및 12시간 진행
+
+- 이전 618/956초 Manager exit code 0를 합산하지 않고 detached Night31S 새 실행을 시작했다.
+- 15초 mid-sample, 실제 Displayed/FPS/RTSP, CPU/memory/handles/threads, child exit evidence와 자동 절전 방지를 추가했다.
+- 1,020초 생존 및 4대 실제 영상 증가를 확인했으며 43,200초가 끝나기 전 PASS로 판정하지 않는다.
+
