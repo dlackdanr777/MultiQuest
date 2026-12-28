@@ -33,7 +33,7 @@ public partial class MainWindow
         // All means precisely the rows reviewed, not the set found after closing the dialog.
         if(ClassroomCommandsBlocked || _deviceWindow?.HasActiveCommand==true || !SelectionAgrees() || all!=(_classTargets.Count==0))return false;
         int expected=all?Devices.Count(d=>ClassroomTarget.Eligible(d,Devices)):_classTargets.Count;
-        return snapshot.Length==expected && snapshot.Length is >0 and <=16 &&
+        return snapshot.Length==expected && ClassroomScopeText.CanDispatch(snapshot.Length) &&
             snapshot.Select(t=>t.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count()==snapshot.Length &&
             snapshot.All(t=>t.IsCurrent(Devices) && (all || _classTargets.ContainsKey(t.Row)));
     }

@@ -414,7 +414,12 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
                 <Button Style="{StaticResource Desk}" x:Name="RegistrationButton" Content="등록 설정" Click="OpenSettings_Click" ToolTip="등록 내보내기 · 가져오기 · 백업 복원"/>
             </StackPanel>
             <StackPanel>
+                <WrapPanel VerticalAlignment="Center">
                 <Button HorizontalAlignment="Left" Style="{StaticResource Desk}" Content="콘텐츠 목록" Click="ToggleContent436" x:Name="ContentSwitch436" ToolTip="분류별 앱 화면을 열거나 닫습니다. 일괄 실행에서도 앱을 선택할 수 있어요."/>
+                <TextBlock x:Name="CapacityHint30" Text="PC와 네트워크 확인 중" VerticalAlignment="Center"
+                           Margin="10,3,4,3" TextWrapping="Wrap" Foreground="#BFD3FA" FontSize="13"
+                           ToolTipService.ShowDuration="20000" AutomationProperties.Name="미러링 권장 대수"/>
+                </WrapPanel>
                 <WrapPanel x:Name="ContentRoutes436" Visibility="Collapsed">
                 <Button Style="{StaticResource Desk}" x:Name="BtnMetaDevice" Content="미러링" Background="#685AF7" ToolTip="미러링 화면으로 돌아가기 · 명령 대상 유지" Click="BtnMetaDevice_Click"/>
                 <Button Style="{StaticResource Desk}" x:Name="BtnXrExperience" Content="XR 체험" Click="BtnXrExperience_Click"/>

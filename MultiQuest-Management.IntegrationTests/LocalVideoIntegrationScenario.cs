@@ -13,10 +13,10 @@ internal static partial class Program
         int requestedCount,
         string[] args)
     {
-        if (requestedCount is < 1 or > 16)
+        if (requestedCount is < 1 or > 30)
             throw new ArgumentOutOfRangeException(
                 nameof(requestedCount),
-                "로컬 실제 영상은 1~16대 범위만 지원합니다.");
+                "로컬 실제 영상은 1~30대 범위만 지원합니다.");
 
         int durationMinutes =
             IntOption(

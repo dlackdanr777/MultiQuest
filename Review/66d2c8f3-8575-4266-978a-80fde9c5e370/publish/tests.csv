@@ -1,0 +1,10 @@
+id,target,suite,result,passed,total,evidence,notes
+T01,Package,Check30 posthash/Patch select,PASS,8,8,Check30,READY MQ30-Full then ALREADY_APPLIED
+T02,Manager,Policy checks,PASS,291,291,Policy Check,capacity/stability
+T03,Manager,Boundary/fence reflection,PASS,14,14,temp boundary console,11 dispatch counts + 30 stop targets + coordinator cap
+T04,Manager,Debug/Release,PASS,2,2,isolated build,0 errors 642 warnings
+T05,Manager,Identity/Picture/Wall/Integration,PASS,698,698,console regression,114+32+535+17
+T06,Load,20 devices 180s,PASS,20,20,MQ30 external result,playing/output 20/20; new PLAY/CAPTURE not a named scenario
+T07,Load,30 devices 180s,FAIL,0,30,MQ30 external result,checkpoint 30s device 1 not playing; client 0
+T08,UI,820x500 and 1280x720 DPI,NOT_RUN,0,0,N/A,no physical/UI automation in this field run
+T09,Hardware,real Quest 20/30 command,NOT_RUN,0,0,N/A,device/APK/install/control prohibited

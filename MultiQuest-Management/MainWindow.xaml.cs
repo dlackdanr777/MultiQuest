@@ -193,7 +193,7 @@ namespace MultiQuest_Management
         private int _firstAgentConnectionRecorded;
 
         // 전체 앱 빠른 실행 모드:
-        // 16대에 명령을 동시에 전송하고, UI 결과는 3.8초 안에 반환합니다.
+        // 동시 실행은 16대로 제한합니다. 대기 기기가 있으면 한 차례의 추가 시간을 둡니다.
         // 여기서 Success는 실제 APP_STATE_ACTIVE 완료가 아니라 Agent의 명령 접수(ACCEPTED)입니다.
         private const int FleetLaunchConcurrency = 16;
         private const int FleetLaunchTotalTimeoutMs = 3_800;
@@ -2893,6 +2893,7 @@ namespace MultiQuest_Management
         /// </summary>
         private void QualityInfoTimer_Tick(object? sender, EventArgs e)
         {
+            UpdateCapacity30();
             QueueWall(); // Re-evaluate freshness even if there were no new status notifications.
             try
             {
@@ -3407,6 +3408,7 @@ namespace MultiQuest_Management
                 _cpuUsage = result.CpuPercent.Value;
 
             ApplyProfile(result.Profile);
+            ShowStartupCapacity30(result);
             Debug.WriteLine($"[InitialProfile] {result.Hint} → {result.Profile}");
         }
 
@@ -4778,7 +4780,7 @@ namespace MultiQuest_Management
         /// <summary>
         /// 전체 기기 앱 실행 버튼입니다.
         ///
-        /// 16대에 launch 명령을 동시에 전송하고 3.8초 안에
+        /// 최대 16대씩 launch 명령을 전송하고
         /// Agent 접수 결과를 표시합니다. 실제 APP_STATE_ACTIVE 완료는
         /// 백그라운드 검증에서 확인하므로 이 UI를 지연시키지 않습니다.
         /// </summary>
@@ -4897,8 +4899,9 @@ namespace MultiQuest_Management
                     .CreateLinkedTokenSource(
                         _fleetLaunchCancelSource.Token);
 
-            totalTimeoutCts.CancelAfter(
-                FleetLaunchTotalTimeoutMs);
+            int batchTimeoutMs = FleetLaunchTotalTimeoutMs *
+                (targetDevices.Count > FleetLaunchConcurrency ? 2 : 1);
+            totalTimeoutCts.CancelAfter(batchTimeoutMs);
 
             var results =
                 new ConcurrentBag<DeviceAppLaunchResult>();
@@ -4912,6 +4915,7 @@ namespace MultiQuest_Management
                             candidates,
                             extras,
                             results,
+                            batchTimeoutMs,
                             totalTimeoutCts.Token))
                     .ToArray();
 
@@ -4988,6 +4992,7 @@ namespace MultiQuest_Management
             string[] candidates,
             object extras,
             ConcurrentBag<DeviceAppLaunchResult> results,
+            int batchTimeoutMs,
             CancellationToken cancellationToken)
         {
             Device device=target.Row;
@@ -5020,11 +5025,11 @@ namespace MultiQuest_Management
                         device,
                         "TOTAL_TIMEOUT",
                         $"전체 명령 전송 제한 시간 " +
-                        $"{FleetLaunchTotalTimeoutMs}ms를 " +
+                        $"{batchTimeoutMs}ms를 " +
                         "초과했습니다.",
                         0,
                         elapsedMs:
-                            FleetLaunchTotalTimeoutMs));
+                            batchTimeoutMs));
             }
             catch (Exception ex)
             {
@@ -5160,7 +5165,8 @@ namespace MultiQuest_Management
                 CancellationTokenSource.CreateLinkedTokenSource(
                     _fleetLaunchCancelSource.Token);
 
-            totalCts.CancelAfter(FleetContentTotalTimeoutMs);
+            totalCts.CancelAfter(FleetContentTotalTimeoutMs *
+                (targetDevices.Count > FleetContentConcurrency ? 2 : 1));
 
             var results =
                 new ConcurrentBag<ContentDispatchResult>();
@@ -5481,7 +5487,7 @@ namespace MultiQuest_Management
                         Verified = false,
                         State = "TIMEOUT",
                         Message =
-                            "9초 안에 Agent 콘텐츠 재전송 예약을 확인하지 못했습니다."
+                            "제한 시간 안에 Agent 콘텐츠 재전송 예약을 확인하지 못했습니다."
                     });
             }
             catch (Exception ex)
@@ -6153,7 +6159,7 @@ namespace MultiQuest_Management
             if (disconnected + unverified > 0)
                 summary += $"\n명령 제외 {disconnected + unverified}대  " +
                     $"(연결 확인 {disconnected}대 · 기기 ID 또는 주소 확인 {unverified}대)";
-            if (eligible > 16) summary += "\n한 번에 최대 16대를 선택하세요.";
+            if (eligible > ClassroomScopeText.CommandLimit) summary += $"\n한 번에 최대 {ClassroomScopeText.CommandLimit}대를 선택하세요.";
             return summary;
         }
 

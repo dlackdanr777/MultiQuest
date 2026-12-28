@@ -1,0 +1,5 @@
+id,severity,area,finding,action,status,evidence
+MQ30-F01,high,Load,30-device loopback stopped all clients before the 30s checkpoint.,Preserved evidence and did not retry the same resource-bound condition.,OPEN_HYPOTHESIS,CPU P95 82.09%, 1189 threads, 7726 handles, client 0
+MQ30-F02,info,Selector,An initial Check30 STOP was caused by running from the wrong working directory.,Reran from Manager root and selected MQ30-Full.patch.,RESOLVED,READY MQ30-Full.patch
+MQ30-F03,info,Dispatch,UI command cap 30 and product fast-launch concurrency 16 are different responsibilities.,Verified 30 target fence and retained coordinator cap 16; no silent truncation in product fast path.,VERIFIED,14 boundary checks + source trace
+MQ30-F04,info,UI/DPI,820x500/1280x720 at physical DPI 125/150 was not automated.,Kept not-run; no global display setting changes.,NOT_RUN,field note required

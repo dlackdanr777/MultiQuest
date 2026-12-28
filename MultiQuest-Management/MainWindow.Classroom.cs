@@ -67,6 +67,9 @@ public sealed class ClassroomTarget
 // Render only the already captured scope. Zoom never adds or removes command targets.
 public static class ClassroomScopeText
 {
+    internal const int CommandLimit = 30;
+    internal static bool CanDispatch(int count) => count > 0 && count <= CommandLimit;
+
     public static string Describe(bool valid,bool all,int count,bool zoomed,bool includesZoom)
     {
         if(!valid)return "앱 대상 다시 선택";
@@ -181,7 +184,7 @@ public partial class MainWindow
             ?Devices.Select(d=>ClassroomTarget.Capture(d,Devices)).OfType<ClassroomTarget>().ToArray()
             :_classTargets.Values.ToArray();
         int count=_displayedScope.Length;
-        ClassroomLaunch.IsEnabled=ClassroomStop.IsEnabled=valid && !ScopeBlocked && count is >0 and <=16;
+        ClassroomLaunch.IsEnabled=ClassroomStop.IsEnabled=valid && !ScopeBlocked && ClassroomScopeText.CanDispatch(count);
         ClassroomLaunch.Content=CommandCaption("실행",valid,all,count);
         ClassroomStop.Content=CommandCaption("종료",valid,all,count);
         ScopeText.Text=ClassroomScopeText.Describe(valid,all,count,false,false);
@@ -191,7 +194,7 @@ public partial class MainWindow
         ResetScope.Visibility=all?Visibility.Collapsed:Visibility.Visible;
         RetryScope.Visibility=!valid && _classTargets.Count>0?Visibility.Visible:Visibility.Collapsed;
         ScopeDetail.Text=!valid?"다시 선택하거나 전체로 변경하세요":
-            count>16?"한 번에 최대 16대입니다. 기기를 체크하세요":
+            count>ClassroomScopeText.CommandLimit?$"한 번에 최대 {ClassroomScopeText.CommandLimit}대입니다. 기기를 체크하세요":
             all?(excluded>0?$"{excluded}대 제외 · 이유 보기":"체크하면 선택한 기기에만 적용"):
             string.Join("  ",_displayedScope.Take(3).Select(t=>$"#{t.Row.DisplayNumber:D2}"))+
             (count>3?$" 외 {count-3}대":"")+(excluded>0?$"   ·   제외 {excluded}대":"");
@@ -320,10 +323,10 @@ public partial class MainWindow
             ShowMsg("기기 목록이 바뀌었습니다. 대상을 확인하고 다시 시도하세요.");
             return null;
         }
-        if(shown.Length is 0 or >16)
+        if(!ClassroomScopeText.CanDispatch(shown.Length))
         {
             ShowMsg(shown.Length==0?"연결과 기기 ID가 확인된 기기가 없습니다. 기기 도움에서 상태를 확인하세요.":
-                "최대 16대까지 선택할 수 있습니다. 미러링에서 대상 기기를 체크하세요.");
+                $"최대 {ClassroomScopeText.CommandLimit}대까지 선택할 수 있습니다. 미러링에서 대상 기기를 체크하세요.");
             return null;
         }
         return shown;

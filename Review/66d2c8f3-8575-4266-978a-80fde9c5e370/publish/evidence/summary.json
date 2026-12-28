@@ -1,0 +1,55 @@
+{
+  "correlationId": "66d2c8f3-8575-4266-978a-80fde9c5e370",
+  "featureRunId": "f005016e-1a81-461d-9422-d7a8f9679c70",
+  "managerHead": "544c9074e6328184f6a25401a62358f3517ac694",
+  "agentHead": "b7b1d8b168c5b6b25b11c7815303b3dd9c40e4d4",
+  "patch": {
+    "selected": "MQ30-Full.patch",
+    "check": "PASS",
+    "post": "PASS",
+    "reverse": "PASS"
+  },
+  "shortTests": {
+    "policy": "291/291",
+    "boundaries": "14/14",
+    "build": "Debug+Release",
+    "identity": "114/114",
+    "picture": "32/32",
+    "wall": "535/535",
+    "integration": "17/17"
+  },
+  "load20": {
+    "status": "PASS",
+    "seconds": 219.2942248,
+    "playing": 20,
+    "outputEvidence": 20,
+    "players": "20/0",
+    "media": "20/0",
+    "pendingRecoveries": 0,
+    "lostSum": 51,
+    "lostMax": 5
+  },
+  "load30": {
+    "status": "FAIL",
+    "elapsedSeconds": 93.4413161,
+    "checkpoint": "30s device 1 not playing",
+    "playing": 0,
+    "outputEvidence": 0,
+    "players": "30/0",
+    "media": "30/0",
+    "lostSum": 848,
+    "lostMax": 40,
+    "managerCpuP95": 82.0945822659047,
+    "managerPrivateMaxBytes": 1465503744,
+    "managerWorkingSetMaxBytes": 1106423808,
+    "managerHandleMax": 7726,
+    "managerThreadMax": 1189
+  },
+  "fieldRecommendation": "20-device standalone; 30-device requires separate PC or 10+10/15+15 grouping",
+  "notRun": [
+    "Physical Quest 20/30",
+    "820x500 and 1280x720 WPF physical window",
+    "125/150 percent DPI",
+    "APK install, ADB, permission and firewall changes"
+  ]
+}

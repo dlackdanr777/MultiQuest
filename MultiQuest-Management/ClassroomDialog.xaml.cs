@@ -53,6 +53,7 @@ internal sealed record ClassroomChoice(LessonGroup Group, int Index, int? Unit =
 public partial class ClassroomDialog : Window
 {
     private readonly bool _stop;
+    private readonly bool _validTargetCount;
     private readonly string[] _tabs = { "XR 체험","코딩","영어","스마트팜","액티비티","브레인팝" };
     private static readonly int[] Counts = { 10,28,10,3,6,4 };
     private readonly Dictionary<LessonGroup,Button> _groups = new();
@@ -68,6 +69,7 @@ public partial class ClassroomDialog : Window
         Owner=owner;
         Title=title;
         _stop=stop;
+        _validTargetCount=!listOnly && ClassroomScopeText.CanDispatch(labels.Length);
         var area=SystemParameters.WorkArea;
         if(owner is MainWindow manager)area=manager.DialogWorkArea;
         else if(owner.Owner is MainWindow parent)area=parent.DialogWorkArea;
@@ -100,7 +102,7 @@ public partial class ClassroomDialog : Window
             Back.IsDefault=true;
             Accept.Content=$"앱 종료 · {labels.Length}대";
             Accept.Background=ColorOf("#812D48");
-            Accept.IsEnabled=labels.Length is >0 and <=16;
+            Accept.IsEnabled=_validTargetCount;
             Selection.Text="종료 대상을 확인하세요.";
         }
         else
@@ -198,7 +200,7 @@ public partial class ClassroomDialog : Window
 
     private void UpdateChoice()
     {
-        Accept.IsEnabled=Chosen!=null;
+        Accept.IsEnabled=_validTargetCount && Chosen!=null;
         Selection.Text=Chosen?.Label??"실행할 앱을 선택하세요.";
         foreach(var b in Choices.Children.OfType<Button>())
             if(b.Tag is ClassroomChoice option)
@@ -207,7 +209,7 @@ public partial class ClassroomDialog : Window
 
     private void AcceptClick(object sender,RoutedEventArgs e)
     {
-        if(Accept.IsEnabled && (_stop || Chosen?.Complete==true))DialogResult=true;
+        if(_validTargetCount && Accept.IsEnabled && (_stop || Chosen?.Complete==true))DialogResult=true;
     }
 
     private void ReviewKeyDown(object sender,KeyEventArgs e)
