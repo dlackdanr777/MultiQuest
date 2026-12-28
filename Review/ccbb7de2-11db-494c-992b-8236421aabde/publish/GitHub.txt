@@ -1,7 +1,8 @@
-[Feat] 가변 해상도 412 통합과 8시간 게이트 준비
+[Feat] 가변 해상도 412 통합과 8시간 합성 안정성 검증
 
 - Agent MediaCodec 두 번째 인스턴스와 SPS/PPS/IDR handoff, 실패 rollback 및 세대 무효화를 추가했습니다.
 - Manager가 표시 DPI, CPU, 연결 수, 438/441 health와 lease를 확인해 800/960/1280p 요청을 제한합니다.
 - Agent JVM 172건, Manager Checks 671건, 1/13/16대 SleepGuard와 A/B APK 검증을 통과했습니다.
-- ffprobe 부재로 H264 gate가 실패해 Night412 8시간 본시험은 시작하지 않았습니다.
-- 실기 해상도·화질·전력·PIP와 8시간 합성 PASS는 미검증입니다.
+- 공식 FFmpeg 9.1 ffprobe를 검증해 H264 300회 전환과 3010프레임 검사를 통과했습니다.
+- Night412 8시간 4/8/16/8/4/16/8/16대, 5760틱, 92160행이 SYNTHETIC_PASS했습니다.
+- 실기 해상도·화질·전력·PIP와 실제 Quest 8시간 결과는 미검증입니다.

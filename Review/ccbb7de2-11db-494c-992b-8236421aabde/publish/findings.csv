@@ -1,5 +1,5 @@
 id,severity,area,finding,action,status,evidence
-MQ4312-B01,blocker,Long test,Required ffprobe.exe was unavailable and H264Check failed before any Night412 launch.,Did not install or fake ffprobe. Marked Night412 BLOCKED with no PID/runId.,BLOCKED,external blocked-before-night.json
+MQ4312-B01,blocker,Long test,Required ffprobe.exe was initially unavailable and H264Check failed before any Night412 launch.,"Verified official Gyan Dev essentials SHA-256, extracted externally, reran H264 300/3010, then started Night412 exactly once.",RESOLVED,run caf17b136d4a4485832bd289c6d3f3cd SYNTHETIC_PASS
 MQ4312-F01,info,Preflight,Official preflight posthash first failed under Windows CRLF conversion.,Reran with process-only core.autocrlf=false per LF manifest; all Agent/Manager post/reverse checks passed.,FIXED_TOOL_ENV,Agent 7 OK Manager 3 OK
 MQ4312-F02,info,Android switching,Resolution switch introduces a second codec and rollback path not covered by JVM or WPF local video.,Preserved code; unit/build/static checks pass. Physical codec effect remains unverified.,UNVERIFIED,Resolution412 4/4 and compile only
 MQ4312-F03,info,Manager UI,Poll412/Poll441-driven width path remains disabled in standard Integration mode.,Legacy regressions pass; live Poll path remains for separate approved integration.,NOT_RUN,no purpose-built fake HTTP/clock runner

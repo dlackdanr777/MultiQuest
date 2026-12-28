@@ -2,7 +2,7 @@
 
 - correlation_id: `ccbb7de2-11db-494c-992b-8236421aabde`
 - feature_run_id: `34b7efd2-eec0-4689-8c8b-b4b25672c4e2`
-- 판정: 소스/단기 검증 `COMPLETE`; 8시간 시험 `BLOCKED_BEFORE_START`
+- 판정: 소스/단기/8시간 합성 검증 `COMPLETE`; 실기 `UNVERIFIED`
 - Manager: `HTTP_Test` `bdacc3705ef66332ffb00e871cf0477889ea69d6` (요구 4311 Git `cf0ea348...` 상위 반영 상태)
 - Agent: `main` `35b2bc644943b1230d33e7fe94a82a981a50ce30` (요구 4311 Git `94d4d563...` 상위 반영 상태)
 - 규칙: `065121e32a8242899b4c145473474b158cd949db`, 공통 v1.14.19 / AI v1.9.20
@@ -26,22 +26,23 @@
 ## 단기 검증
 
 - FieldCheck412: `9 checks OK`, `11 replay + 8 boundary cases OK`.
-- Night412 `--self-test`: `8 gate cases OK`; 실제 8시간 본시험은 시작하지 않았다.
+- Night412 `--self-test`: `8 gate cases OK`.
 - Policy fast: 5760 ticks, 92160 rows, 5199 changes, `PASS`.
 - Verify.ps1 AST: PASS.
 - Agent: Resolution412Test 4/4, 전체 JVM 172/172, B JVM/Debug/Release true, A Release false PASS.
 - Manager: Debug/Release 0 오류, Checks/Identity/Picture/Wall/Integration 회귀 PASS.
 - 1대 60초, 13대 SleepGuard 60초, 16대 30초 모두 PASS. SleepGuard player/media 13→13, 신규 PLAY/CAPTURE 0.
 
-## H264와 8시간 차단
+## H264와 8시간 검증
 
 - Python 3.15.3: `C:\Users\PC\AppData\Roaming\uv\python\cpython-3.15.3-windows-x86_64-none\python.exe`
 - Node 18.13.0: `C:\Program Files\Adobe\Adobe Photoshop 2024\node.exe`
-- FFmpeg 4.1: `C:\Program Files\GOM\GOMMixMax\ffmpeg.exe`
-- `ffprobe.exe`: 기존 C/F/Program Files/User Local 범위에서 발견되지 않음.
-- `H264Check.py` 종료 1: `ffmpeg and ffprobe required`.
-- 사용자 지침상 H264 단기 게이트 실패 후 8시간 Night412를 시작할 수 없다. `Night412.py` PID/실행 ID/부모 프로세스는 모두 없음. `blocked-before-night.json`은 `state=BLOCKED_BEFORE_8H`이다.
-- 디스크: F 1,272.12 GB free, C 122.62 GB free. 디스크는 충분했지만 도구 선행조건 때문에 시작하지 않았다.
+- 초기 FFmpeg 4.1에는 `ffprobe.exe`가 없어 H264Check가 종료 1로 차단됐다. 이 기록은 `blocked-before-night.json`에 보존했다.
+- 신뢰 가능한 Gyan Dev Windows release essentials 9.1 ZIP을 공식 게시 SHA-256 `B9BBBB3ACECE000CBEEC994F856649354E52C773807841E78908374B24D658FD`와 대조해 통과했다. ffmpeg `ED8F66CB877087A96F5BBB40A2944F0E764F2AD8870D5CB647360D912E62BC07`, ffprobe `DF0199F606FAA88E9AD192732A7C3987ACFB647663534C297772E17730611A08`를 저장소 외부 `F:\MQ4312-Tools`에 보관했고 libx264 지원을 확인했다.
+- `H264Check.py`는 `H264 PASS 300 transitions 3010 frames`, Night self-test는 `8 gate cases OK`로 통과했다.
+- Night412 runId `caf17b136d4a4485832bd289c6d3f3cd`, Python PID 22932, owner shell PID 32284. 시작 `2026-12-27T15:16:32Z`, smoke 246.495초 PASS 후 8개 3600초 구간을 실행했다.
+- 최종 `SYNTHETIC_PASS`. Wall 29,123.314초(8시간 5분 23.314초), 구간 합계 28,909.807초. 4/8/16/8/4/16/8/16대, 각 720 ticks/11,520 rows, 합계 5,760 ticks/92,160 rows가 모두 PASS했다.
+- 8개 video result와 policy log가 각각 PASS했고 source/binary/policy drift 검사는 통과했다. 결과 SHA-256 `4C5C5AF7340E65A87AEB9B237302202B90BC7B9AC21F2F4F9777FCC47B6218AB`.
 
 ## A/B와 빌드 위치
 
@@ -53,6 +54,6 @@
 
 ## 미검증
 
-- 8시간 5760 ticks/92160 judgments, 4/8/16/8/4/16/8/16대 synthetic run은 실행하지 않았다.
+- 8시간 결과는 합성 loopback+policy 실행이다. 실제 Quest 단일 8시간, 16대 교실, 전력·thermal·무선은 이 시험이 증명하지 않는다.
 - 실제 Quest resolution switch, 2코덱 메모리·펌웨어, rollback, SPS/PPS/IDR, 125/150% DPI, PIP·40초 장면, 화질/배터리/CPU/thermal은 `UNVERIFIED`.
-- H264 ffprobe, 8시간 Night, 실제 A/B FieldLab, ADB/설치/권한/방화벽/프로세스 종료/배포는 수행하지 않았다.
+- 실제 A/B FieldLab, ADB/설치/권한/방화벽/프로세스 종료/배포는 수행하지 않았다.

@@ -2,7 +2,7 @@ id,target,suite,result,passed,total,evidence,notes
 T01,Package,Preflight412 PASS after LF env,PASS,2,2,official preflight,Agent 7 Manager 3
 T02,Node,FieldCheck412,PASS,28,28,Node 18.13,9 checks +11 replay +8 boundary
 T03,Python,Night412 self-test,PASS,8,8,8 gate cases,actual 8-hour run not started
-T04,Python,H264Check,BLOCKED,0,1,ffmpeg and ffprobe required,ffprobe missing
+T04,Python,H264Check,PASS,1,1,FFmpeg 9.1 ffmpeg+ffprobe,300 transitions / 3010 frames
 T05,PowerShell,Verify.ps1 AST,PASS,1,1,FieldLab AST,syntax 0 errors
 T06,Manager,Policy fast,PASS,92160,92160,dotnet Policy fast,5760 ticks 5199 changes
 T07,Agent,Resolution412Test,PASS,4,4,JVM output,stale ttl busy eight-hour virtual
@@ -13,5 +13,5 @@ T11,Manager,Identity/Picture/Wall,PASS,681,681,console runners,114+32+535
 T12,Manager,Integration,PASS,17,17,TestResults/20261227-150143/integration,legacy regression
 T13,WPF,1/13 SleepGuard/16,PASS,3,3,MQ4312 results,players/media unchanged
 T14,Artifact,A/B sign ABI package,PASS,3,3,apksigner+aapt2,identical cert package version arm64
-T15,Long,Night412 8h,NOT_STARTED,0,1,blocked-before-night.json,no PID/runId
+T15,Long,Night412 8h,PASS,8,8,result.json run caf17b136d4a4485832bd289c6d3f3cd,8h05m23s wall / 5760 ticks / 92160 rows
 T16,Hardware,FieldLab A/B,NOT_RUN,0,0,N/A,no installation or device control

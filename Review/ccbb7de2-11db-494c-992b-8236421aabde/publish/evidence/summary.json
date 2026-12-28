@@ -12,7 +12,7 @@
   "shortGates": {
     "fieldCheck": "9 + 11 replay + 8 boundary",
     "nightSelfTest": "8 gate cases",
-    "h264": "BLOCKED: ffprobe.exe unavailable",
+    "h264": "PASS: 300 transitions / 3010 frames",
     "policyFast": "5760 ticks / 92160 rows / PASS",
     "verifyAst": "PASS",
     "agentJvm": "172/172",
@@ -26,12 +26,19 @@
     "loopback16": "PASS"
   },
   "longRun": {
-    "state": "BLOCKED_BEFORE_8H",
-    "pid": null,
-    "runId": null,
-    "startedAtUtc": null,
-    "completedSeconds": 0,
-    "reason": "ffprobe missing and H264Check failed before Night412 launch"
+    "state": "SYNTHETIC_PASS",
+    "pid": 22932,
+    "ownerShellPid": 32284,
+    "runId": "caf17b136d4a4485832bd289c6d3f3cd",
+    "startedAtUtc": "2026-12-27T15:16:32.049Z",
+    "completedUtc": "2026-12-27T23:27:10.212Z",
+    "completedSeconds": 28909.8066242998,
+    "wallSeconds": 29123.314220099943,
+    "smokeElapsedSeconds": 246.49488269991707,
+    "ticks": 5760,
+    "rows": 92160,
+    "resultSha256": "4c5c5af7340e65a87aeb9b237302202b90bc7b9ac21f2f4f9777fcc47b6218ab",
+    "reason": "All eight one-hour phases and policy/video evidence passed after resolving the ffprobe prerequisite."
   },
   "artifacts": {
     "aReleaseSha256": "c4777a3ebd0be602e6253a99f4bdeb07fb43d9faf946a94571bb83bffd3c3a64",
