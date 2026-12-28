@@ -73,14 +73,14 @@ public partial class ClassroomDialog : Window
         var area=SystemParameters.WorkArea;
         if(owner is MainWindow manager)area=manager.DialogWorkArea;
         else if(owner.Owner is MainWindow parent)area=parent.DialogWorkArea;
-        Width=Math.Min(stop||listOnly?565:778,Math.Max(MinWidth,area.Width-36));
-        Height=Math.Min(stop||listOnly?395:635,Math.Max(MinHeight,area.Height-48));
+        Width=Math.Min(stop||listOnly?565:830,Math.Max(MinWidth,area.Width-36));
+        Height=Math.Min(stop||listOnly?430:628,Math.Max(MinHeight,area.Height-48));
         Heading.Text=stop?"수업 앱을 종료할까요?":listOnly?"명령 대상 확인":title;
-        Overview.Text=$"{title} · {labels.Length}대"+(stop?"    헤드셋 전원은 켜져 있습니다.":"");
+        Overview.Text=$"대상 기기  {labels.Length}대"+(stop?"    헤드셋 전원은 켜져 있습니다.":"");
         foreach(var name in labels)
         {
             Roster.Children.Add(new System.Windows.Controls.Border{
-                Background=ColorOf("#252B47"),CornerRadius=new CornerRadius(6),
+                Background=ColorOf("#2A3251"),CornerRadius=new CornerRadius(6),
                 Margin=new Thickness(0,3,5,1),Padding=new Thickness(8,4,8,4),
                 Child=new TextBlock { Text=name, TextWrapping=TextWrapping.Wrap,MaxWidth=220 }
             });
@@ -133,6 +133,18 @@ public partial class ClassroomDialog : Window
         return b;
     }
 
+    private void LayoutChoices31G(object sender, SizeChangedEventArgs e) => FitChoices31G();
+
+    private void FitChoices31G()
+    {
+        double width=Choices.ActualWidth;
+        if(width<100) return;
+        int columns=Math.Clamp((int)(width/135),1,5);
+        double cell=Math.Floor(width/columns)-9;
+        foreach(var b in Choices.Children.OfType<Button>())
+            if(b.Tag is ClassroomChoice {Group:LessonGroup.XR} && b.Width!=cell) b.Width=cell;
+    }
+
     private void ShowGroup(LessonGroup group,ClassroomChoice? initial)
     {
         if(!_groups.ContainsKey(group))return;
@@ -157,7 +169,9 @@ public partial class ClassroomDialog : Window
             button.Tag=option;
             if(group==LessonGroup.XR)
             {
-                button.Width=146;
+                button.Width=140;
+                button.Padding=new Thickness(4,11,4,10);
+                button.FontSize=13;
                 var panel=new StackPanel();
                 try
                 {
@@ -167,7 +181,7 @@ public partial class ClassroomDialog : Window
                     bitmap.CacheOption=BitmapCacheOption.OnLoad;
                     bitmap.UriSource=new Uri($"pack://application:,,,/Images/{ClassroomChoice.Images[i]}.png");
                     bitmap.EndInit();
-                    panel.Children.Add(new Image{Source=bitmap,Height=55,Margin=new Thickness(0,0,0,5)});
+                    panel.Children.Add(new Image{Source=bitmap,Height=71,Width=71,Stretch=System.Windows.Media.Stretch.Uniform,Margin=new Thickness(0,0,0,8)});
                 }
                 catch(Exception ex) when(ex is System.IO.IOException or NotSupportedException or
                     InvalidOperationException or System.UnauthorizedAccessException or ArgumentException or FormatException)
@@ -181,6 +195,7 @@ public partial class ClassroomDialog : Window
             Choices.Children.Add(button);
         }
         UpdateChoice();
+        FitChoices31G();
         ReviewScroll.ScrollToTop();
         if(IsLoaded && Choices.Children.Count>0)
             Choices.Children[detail?1:0].Focus();
@@ -201,10 +216,14 @@ public partial class ClassroomDialog : Window
     private void UpdateChoice()
     {
         Accept.IsEnabled=_validTargetCount && Chosen!=null;
-        Selection.Text=Chosen?.Label??"실행할 앱을 선택하세요.";
+        Selection.Text=Chosen==null?"실행할 앱을 선택하세요.":"선택한 앱   ·   "+Chosen.Label;
         foreach(var b in Choices.Children.OfType<Button>())
             if(b.Tag is ClassroomChoice option)
-                b.Background=ColorOf(option==Chosen?"#524699":"#252A45");
+            {
+                b.Background=ColorOf(option==Chosen?"#373067":"#1B213B");
+                b.BorderBrush=ColorOf(option==Chosen?"#9C8DFF":"#2C3351");
+                AutomationProperties.SetHelpText(b,option==Chosen?"선택됨":"");
+            }
     }
 
     private void AcceptClick(object sender,RoutedEventArgs e)

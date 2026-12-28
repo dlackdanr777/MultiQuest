@@ -1,0 +1,12 @@
+test_id,run_id,platform,target,expected,actual,result,reason
+hf31g.package,hf31g-package,WPF,3 package hashes,exact,all 3 hashes matched,PASS,
+hf31g.apply,hf31g-apply,WPF,HF31G Apply 6 paths,6/6,applied 6/6 then ALREADY_APPLIED 6/6,PASS,
+hf31g.xaml,hf31g-xaml,WPF,ClassroomBar/ClassroomDialog/DeviceWindow XML,parse and compile,new BAML/g.cs generated; 3 XML files parsed,PASS,
+hf31g.build,hf31g-build,WPF,external Release --no-incremental,0 errors,0 errors 642 warnings,PASS,
+hf31g.loopback,hf31g-loopback,WPF,1-device local video,local RTSP pass,1 PASS 76.196s remaining process/port 0,PASS,
+hf31g.classroom.visual,hf31g-classroom-visual,WPF,shared 40 DIP caption and content,observed static/accessibility evidence,black caption 3 controls groups 10 XR options cancel footer disabled accept,PASS,
+hf31g.classroom.actions,hf31g-classroom-actions,WPF,drag resize doubleclick minimize restore X AltF4 cancel command 0,interactive dynamic pass,blocked by Windows Security prompt,NOT_RUN,security prompt not changed or bypassed
+hf31g.dialog.20,hf31g-dialog-20,WPF,20 mock targets and long IDs,layout and target review,not started,NOT_RUN,1-device loopback only; no 20-device rerun
+hf31g.devicewindow.caption,hf31g-device-caption,WPF,DeviceWindow 40 DIP caption and chrome,build/source evidence plus dynamic open,dynamic not started,NOT_RUN,security prompt blocked later UI
+hf31g.presentation,hf31g-presentation,WPF,F11 zero caption drag area HWND restore no extra PLAY,capture evidence,not started,NOT_RUN,security prompt blocked later UI
+hf31g.dpi,hf31g-dpi,WPF,additional DPI,one supported DPI run,not started,NOT_RUN,UI scope blocked

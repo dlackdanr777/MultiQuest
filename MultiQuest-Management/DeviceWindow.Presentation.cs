@@ -149,7 +149,7 @@ public partial class DeviceWindow
 
     private void SetTeacherVisibility(bool teacher)
     {
-        foreach (var item in new FrameworkElement[] { TeacherHeader, TeacherHelp, TeacherFooter436, StatusOverlay })
+        foreach (var item in new FrameworkElement[] { TeacherCaption31G, TeacherHeader, TeacherHelp, TeacherFooter436, StatusOverlay })
         {
             if (teacher)
             {
@@ -184,6 +184,7 @@ public partial class DeviceWindow
         }
     }
 
+    private System.Windows.Shell.WindowChrome? _normalChrome31G;
     private GridLength _teacherWidth;
     private Thickness _teacherMargin;
 
@@ -204,11 +205,16 @@ public partial class DeviceWindow
             _priorResizeMode = ResizeMode;
             IsPresenting = true;
             OnPropertyChanged(nameof(IsPresenting));
+            _normalChrome31G = System.Windows.Shell.WindowChrome.GetWindowChrome(this);
             SetTeacherVisibility(false);
             PART_MirrorHost.Focus();
             WindowState = WindowState.Normal;
             WindowStyle = WindowStyle.None;
             ResizeMode = ResizeMode.NoResize;
+            System.Windows.Shell.WindowChrome.SetWindowChrome(this, new System.Windows.Shell.WindowChrome {
+                CaptionHeight=0, ResizeBorderThickness=new Thickness(0), GlassFrameThickness=new Thickness(0),
+                CornerRadius=new CornerRadius(0), UseAeroCaptionButtons=false
+            });
             ApplyPresentationBounds(screen, screen);
             return true;
         }
@@ -225,6 +231,8 @@ public partial class DeviceWindow
             WindowState = WindowState.Normal;
             ResizeMode = _priorResizeMode;
             WindowStyle = _priorStyle;
+            System.Windows.Shell.WindowChrome.SetWindowChrome(this,_normalChrome31G);
+            _normalChrome31G=null;
             ApplyPresentationBounds(_priorBounds, area);
             WindowState = _priorWindowState;
             SetTeacherVisibility(true);

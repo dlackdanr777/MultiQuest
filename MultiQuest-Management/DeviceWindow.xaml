@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:MultiQuest_Management"
         xmlns:vlc="clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF"
-        Height="760" Width="1216" MinHeight="380" MinWidth="620" WindowStartupLocation="CenterScreen"
+        WindowStyle="None" ResizeMode="CanResize" Height="760" Width="1216" MinHeight="380" MinWidth="620" WindowStartupLocation="CenterScreen"
         PreviewKeyDown="Presentation_PreviewKeyDown" PreviewKeyUp="Presentation_PreviewKeyUp"
         Loaded="FitTeacherWindow" DpiChanged="Presentation_DpiChanged"
         Background="#0B0D1B"
@@ -11,6 +11,10 @@
         TextOptions.TextFormattingMode="Display"
         TextOptions.TextRenderingMode="ClearType">
 
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="40" ResizeBorderThickness="5" GlassFrameThickness="0"
+                      CornerRadius="0" UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
     <Window.Style>
         <Style TargetType="{x:Type Window}">
             <Setter Property="Title">
@@ -31,6 +35,39 @@
 
     <!-- ================== 글로벌 리소스(팔레트/스타일) ================== -->
     <Window.Resources>
+        <Style TargetType="ScrollBar">
+            <Style.Triggers>
+                <Trigger Property="Orientation" Value="Vertical">
+                    <Setter Property="Width" Value="13"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ScrollBar">
+                                <Grid Background="#101427">
+                                    <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="Vertical" Focusable="False">
+                                        <Track.DecreaseRepeatButton>
+                                            <RepeatButton Command="ScrollBar.PageUpCommand" Focusable="False" Opacity="0"/>
+                                        </Track.DecreaseRepeatButton>
+                                        <Track.Thumb>
+                                            <Thumb MinHeight="20" Focusable="False">
+                                                <Thumb.Template>
+                                                    <ControlTemplate TargetType="Thumb">
+                                                        <Border Background="#606886" Margin="3,1" CornerRadius="4"/>
+                                                    </ControlTemplate>
+                                                </Thumb.Template>
+                                            </Thumb>
+                                        </Track.Thumb>
+                                        <Track.IncreaseRepeatButton>
+                                            <RepeatButton Command="ScrollBar.PageDownCommand" Focusable="False" Opacity="0"/>
+                                        </Track.IncreaseRepeatButton>
+                                    </Track>
+                                </Grid>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
         <local:PresentationVideoVisibility x:Key="PresentationVideoVisibility"/>
         <!-- Palette -->
         <SolidColorBrush x:Key="Bg0" Color="#0B0D1B"/>
@@ -129,7 +166,7 @@
 
     <!-- ================== 본문 레이아웃 ================== -->
     <DockPanel>
-        <!-- (상단 메뉴 제거됨) -->
+        <local:ClassroomBar31G x:Name="TeacherCaption31G" DockPanel.Dock="Top" Tag="전체보기   ·   한 대만 제어"/>
 
 
             <!-- ====== Left: Single Mirror ====== -->
@@ -142,14 +179,14 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <Border x:Name="TeacherHeader" Grid.Row="0" Background="#161932" Padding="12,9" DataContext="{Binding CurrentDevice}">
+                <Border x:Name="TeacherHeader" Grid.Row="0" Background="#14182F" Padding="14,7" DataContext="{Binding CurrentDevice}">
                     <DockPanel>
                         <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
                             <Button Content="↻" FontSize="17" AutomationProperties.Name="미러링 새로고침" ToolTip="영상이 멈췄을 때 한 번만 누르세요." Style="{StaticResource NeonMini}" Click="RefreshTile_Click" CommandParameter="{Binding}"/>
                             <Button Content="기기 정보" Style="{StaticResource NeonMini}" Click="DeviceInfo436" ToolTip="연결과 전원 상태, ID 변경 이력"/>
                             <Button Content="도움" Style="{StaticResource NeonMini}" Click="DeviceHelp436"/>
                             <Button x:Name="PresentButton" Content="발표 모드  ·  F11" Style="{StaticResource NeonMini}" Click="Presentation_Click"
-                                Background="#6354EB" BorderBrush="#9388FF" ToolTip="영상만 표시합니다. Esc 또는 F11로 돌아오세요."/>
+                                Background="#685AF7" BorderBrush="#9388FF" ToolTip="영상만 표시합니다. Esc 또는 F11로 돌아오세요."/>
                         </WrapPanel>
                         <DockPanel VerticalAlignment="Center">
                             <StackPanel DockPanel.Dock="Right">
@@ -221,11 +258,11 @@
                 <Border Grid.Row="3" x:Name="TeacherFooter436" Background="#12152A" Padding="12,9">
                     <DockPanel>
                         <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                            <Button x:Name="LaunchOne436" Content="▷  개별 실행" Click="ChooseOne436" Style="{StaticResource NeonButton}" MinHeight="40" Background="#6354EB" BorderBrush="#9388FF"/>
+                            <Button x:Name="LaunchOne436" Content="▷  개별 실행" Click="ChooseOne436" Style="{StaticResource NeonButton}" MinHeight="40" Background="#685AF7" BorderBrush="#9388FF"/>
                             <Button Content="□  개별 종료" Click="StopAppBtn_Click" Style="{StaticResource NeonButton}" Background="#391F36" BorderBrush="#85435F" Foreground="#FFBFCA" Margin="8,0" ToolTip="확인 후 이 기기의 수업 앱만 종료합니다."/>
-                            <Button Content="창 닫기" Click="CloseOne436" Style="{StaticResource NeonButton}" ToolTip="앱을 유지하고 영상을 목록으로 돌려보냅니다."/>
+                            <Button Content="목록으로" Click="CloseOne436" Style="{StaticResource NeonButton}" ToolTip="앱을 유지하고 영상을 목록으로 돌려보냅니다."/>
                         </StackPanel>
-                        <TextBlock VerticalAlignment="Center" Foreground="#C4CCE5" TextTrimming="CharacterEllipsis" ToolTip="{Binding WindowStatus}" Text="이 기기만 제어합니다. 창을 닫으면 영상이 목록으로 돌아갑니다."/>
+                        <TextBlock VerticalAlignment="Center" Foreground="#C4CCE5" TextTrimming="CharacterEllipsis" ToolTip="{Binding WindowStatus}" Text="현재 기기만 제어해요. 목록으로 돌아가도 앱은 계속 실행돼요."/>
                     </DockPanel>
                 </Border>
                 <Grid Grid.Row="2">
@@ -311,7 +348,7 @@
                 </Border>
 
             <!-- ====== Right: 컨트롤 패널 ====== -->
-            <Grid x:Name="TeacherControls" Grid.Column="1" Margin="6,8,10,8" Visibility="Collapsed">
+            <Grid x:Name="TeacherControls" Grid.Column="1" Margin="8,8,10,8" Visibility="Collapsed">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
@@ -319,22 +356,22 @@
                 </Grid.RowDefinitions>
                 <DockPanel Grid.Row="0">
                     <Button DockPanel.Dock="Right" Style="{StaticResource NeonMini}" Content="접기" Click="ChooseOne436"/>
-                    <TextBlock Text="실행할 앱 선택" Foreground="White" FontWeight="Bold" FontSize="16" VerticalAlignment="Center"/>
+                    <TextBlock Text="개별 실행" Foreground="White" FontWeight="Bold" FontSize="16" VerticalAlignment="Center"/>
                 </DockPanel>
                 <!-- 앱 종류 탭 -->
-                <WrapPanel Grid.Row="1"
+                <UniformGrid Grid.Row="1" Columns="3"
                            Margin="0,6,0,8">
 
                     <Button x:Name="DeviceAppsTabButton"
-                            Content="체험"
+                            Content="XR 체험"
 
-                            Margin="2"
+                            Padding="3,5" Margin="2"
                             Click="DeviceAppsTab_Click">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource NeonMini}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding Visibility, ElementName=DeviceExperiencePanel}" Value="Visible">
-                                        <Setter Property="Background" Value="#5947CC"/>
+                                        <Setter Property="Background" Value="#5D50DE"/>
                                         <Setter Property="BorderBrush" Value="#AA9DFF"/>
                                     </DataTrigger>
                                 </Style.Triggers>
@@ -345,13 +382,13 @@
                     <Button x:Name="DeviceCodingTabButton"
                             Content="코딩"
 
-                            Margin="2"
+                            Padding="3,5" Margin="2"
                             Click="DeviceCodingTab_Click">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource NeonMini}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding Visibility, ElementName=DeviceCodingPanel}" Value="Visible">
-                                        <Setter Property="Background" Value="#5947CC"/>
+                                        <Setter Property="Background" Value="#5D50DE"/>
                                         <Setter Property="BorderBrush" Value="#AA9DFF"/>
                                     </DataTrigger>
                                 </Style.Triggers>
@@ -362,13 +399,13 @@
                     <Button x:Name="DeviceEnglishTabButton"
                             Content="영어"
 
-                            Margin="2"
+                            Padding="3,5" Margin="2"
                             Click="DeviceEnglishTab_Click">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource NeonMini}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding Visibility, ElementName=DeviceEnglishPanel}" Value="Visible">
-                                        <Setter Property="Background" Value="#5947CC"/>
+                                        <Setter Property="Background" Value="#5D50DE"/>
                                         <Setter Property="BorderBrush" Value="#AA9DFF"/>
                                     </DataTrigger>
                                 </Style.Triggers>
@@ -379,15 +416,15 @@
                     <Button x:Name="DeviceMindStepTabButton"
                             Content="액티비티"
                             Visibility="Collapsed"
-                            MinWidth="100"
+                            MinWidth="0"
 
-                            Margin="2"
+                            Padding="3,5" Margin="2"
                             Click="DeviceMindStepTab_Click">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource NeonMini}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding Visibility, ElementName=DeviceMindStepPanel}" Value="Visible">
-                                        <Setter Property="Background" Value="#5947CC"/>
+                                        <Setter Property="Background" Value="#5D50DE"/>
                                         <Setter Property="BorderBrush" Value="#AA9DFF"/>
                                     </DataTrigger>
                                 </Style.Triggers>
@@ -396,15 +433,15 @@
                     </Button>
 
                     <Button x:Name="DeviceGardenTabButton"
-                            Content="가든"
+                            Content="스마트팜"
 
-                            Margin="2"
+                            Padding="3,5" Margin="2"
                             Click="DeviceGardenTab_Click">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource NeonMini}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding Visibility, ElementName=DeviceGardenPanel}" Value="Visible">
-                                        <Setter Property="Background" Value="#5947CC"/>
+                                        <Setter Property="Background" Value="#5D50DE"/>
                                         <Setter Property="BorderBrush" Value="#AA9DFF"/>
                                     </DataTrigger>
                                 </Style.Triggers>
@@ -413,26 +450,26 @@
                     </Button>
 
                     <Button x:Name="DeviceBrainTabButton"
-                            Content="두뇌"
+                            Content="브레인팝"
 
-                            Margin="2"
+                            Padding="3,5" Margin="2"
                             Click="DeviceBrainTab_Click">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource NeonMini}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding Visibility, ElementName=DeviceBrainPanel}" Value="Visible">
-                                        <Setter Property="Background" Value="#5947CC"/>
+                                        <Setter Property="Background" Value="#5D50DE"/>
                                         <Setter Property="BorderBrush" Value="#AA9DFF"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
                         </Button.Style>
                     </Button>
-                </WrapPanel>
+                </UniformGrid>
 
                 <!-- 선택 패널 -->
                 <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                <Border MinHeight="510"
+                <Border Padding="4"
                         Style="{StaticResource IconCard}"
                         Margin="0">
 
@@ -514,126 +551,78 @@
                         <Grid x:Name="DeviceExperiencePanel"
                               Visibility="Visible">
 
-                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                            <Grid x:Name="IconButtonGrid"
-                                  Width="190"
-                                  Height="475">
-
-                                <Grid.RowDefinitions>
-                                    <RowDefinition/>
-                                    <RowDefinition/>
-                                    <RowDefinition/>
-                                    <RowDefinition/>
-                                    <RowDefinition/>
-                                </Grid.RowDefinitions>
-
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition/>
-                                    <ColumnDefinition/>
-                                </Grid.ColumnDefinitions>
-
-                                <Button AutomationProperties.Name="영어마을 실행" ToolTip="영어마을 실행" Grid.Row="0" Grid.Column="0"
-                                        Margin="1"
-                                        Click="StartAppBtn_Click"
-                                        Tag="0"
-                                        Background="#00000000"
-                                        BorderBrush="#00707070">
-                                    <Image Source="Images/EnglishTown.png"
-                                           Stretch="UniformToFill"/>
-                                </Button>
-
-                                <Button AutomationProperties.Name="해양탐험 실행" ToolTip="해양탐험 실행" Grid.Row="0" Grid.Column="1"
-                                        Margin="1"
-                                        Click="StartAppBtn_Click"
-                                        Tag="1"
-                                        Background="#00000000"
-                                        BorderBrush="#00707070">
-                                    <Image Source="Images/OceanAdventure.png"
-                                           Stretch="UniformToFill"/>
-                                </Button>
-
-                                <Button AutomationProperties.Name="한국사 실행" ToolTip="한국사 실행" Grid.Row="1" Grid.Column="0"
-                                        Margin="1"
-                                        Click="StartAppBtn_Click"
-                                        Tag="2"
-                                        Background="#00000000"
-                                        BorderBrush="#00707070">
-                                    <Image Source="Images/KoreaHistory.png"
-                                           Stretch="UniformToFill"/>
-                                </Button>
-
-                                <Button AutomationProperties.Name="태양계 실행" ToolTip="태양계 실행" Grid.Row="1" Grid.Column="1"
-                                        Margin="1"
-                                        Click="StartAppBtn_Click"
-                                        Tag="3"
-                                        Background="#00000000"
-                                        BorderBrush="#00707070">
-                                    <Image Source="Images/SolarSystem.png"
-                                           Stretch="UniformToFill"/>
-                                </Button>
-
-                                <Button AutomationProperties.Name="소방안전 실행" ToolTip="소방안전 실행" Grid.Row="2" Grid.Column="0"
-                                        Margin="1"
-                                        Click="StartAppBtn_Click"
-                                        Tag="4"
-                                        Background="#00000000"
-                                        BorderBrush="#00707070">
-                                    <Image Source="Images/FireSafety.png"
-                                           Stretch="UniformToFill"/>
-                                </Button>
-
-                                <Button AutomationProperties.Name="쥬라기공원 실행" ToolTip="쥬라기공원 실행" Grid.Row="2" Grid.Column="1"
-                                        Margin="1"
-                                        Click="StartAppBtn_Click"
-                                        Tag="5"
-                                        Background="#00000000"
-                                        BorderBrush="#00707070">
-                                    <Image Source="Images/Jurassic.png"
-                                           Stretch="UniformToFill"/>
-                                </Button>
-
-                                <Button AutomationProperties.Name="브레인팝 실행" ToolTip="브레인팝 실행" Grid.Row="3" Grid.Column="0"
-                                        Margin="1"
-                                        Click="StartAppBtn_Click"
-                                        Tag="6"
-                                        Background="#00000000"
-                                        BorderBrush="#00707070">
-                                    <Image Source="/BrainPop.png"
-                                           Stretch="UniformToFill"/>
-                                </Button>
-
-                                <Button AutomationProperties.Name="스마트팜 실행" ToolTip="스마트팜 실행" Grid.Row="3" Grid.Column="1"
-                                        Margin="1"
-                                        Click="StartAppBtn_Click"
-                                        Tag="7"
-                                        Background="#00000000"
-                                        BorderBrush="#00707070">
-                                    <Image Source="Images/SmartFarm.png"
-                                           Stretch="UniformToFill"/>
-                                </Button>
-
-                                <Button AutomationProperties.Name="박물관 실행" ToolTip="박물관 실행" Grid.Row="4" Grid.Column="0"
-                                        Margin="1"
-                                        Click="StartAppBtn_Click"
-                                        Tag="8"
-                                        Background="#00000000"
-                                        BorderBrush="#00707070">
-                                    <Image Source="Images/Musium.png"
-                                           Stretch="UniformToFill"/>
-                                </Button>
-
-                                <Button AutomationProperties.Name="세계여행 실행" ToolTip="세계여행 실행" Grid.Row="4" Grid.Column="1"
-                                        Margin="1"
-                                        Click="StartAppBtn_Click"
-                                        Tag="9"
-                                        Background="#00000000"
-                                        BorderBrush="#00707070">
-                                    <Image Source="Images/WorldMap.png"
-                                           Stretch="UniformToFill"/>
-                                </Button>
-
-                            </Grid>
-                            </ScrollViewer>
+                            <UniformGrid x:Name="IconButtonGrid" Columns="2" VerticalAlignment="Top">
+                            <Button AutomationProperties.Name="영어마을 실행" ToolTip="영어마을 실행" Tag="0" Click="StartAppBtn_Click"
+                                    Style="{StaticResource NeonButton}" Background="#202640" BorderBrush="#303755" Margin="3" Padding="2,8">
+                                <StackPanel>
+                                    <Image Source="Images/EnglishTown.png" Width="64" Height="64" Stretch="Uniform"/>
+                                    <TextBlock Text="영어마을" HorizontalAlignment="Center" Margin="0,6,0,0" FontSize="13"/>
+                                </StackPanel>
+                            </Button>
+                            <Button AutomationProperties.Name="해양탐험 실행" ToolTip="해양탐험 실행" Tag="1" Click="StartAppBtn_Click"
+                                    Style="{StaticResource NeonButton}" Background="#202640" BorderBrush="#303755" Margin="3" Padding="2,8">
+                                <StackPanel>
+                                    <Image Source="Images/OceanAdventure.png" Width="64" Height="64" Stretch="Uniform"/>
+                                    <TextBlock Text="해양탐험" HorizontalAlignment="Center" Margin="0,6,0,0" FontSize="13"/>
+                                </StackPanel>
+                            </Button>
+                            <Button AutomationProperties.Name="한국사 실행" ToolTip="한국사 실행" Tag="2" Click="StartAppBtn_Click"
+                                    Style="{StaticResource NeonButton}" Background="#202640" BorderBrush="#303755" Margin="3" Padding="2,8">
+                                <StackPanel>
+                                    <Image Source="Images/KoreaHistory.png" Width="64" Height="64" Stretch="Uniform"/>
+                                    <TextBlock Text="한국사" HorizontalAlignment="Center" Margin="0,6,0,0" FontSize="13"/>
+                                </StackPanel>
+                            </Button>
+                            <Button AutomationProperties.Name="태양계 실행" ToolTip="태양계 실행" Tag="3" Click="StartAppBtn_Click"
+                                    Style="{StaticResource NeonButton}" Background="#202640" BorderBrush="#303755" Margin="3" Padding="2,8">
+                                <StackPanel>
+                                    <Image Source="Images/SolarSystem.png" Width="64" Height="64" Stretch="Uniform"/>
+                                    <TextBlock Text="태양계 탐사" HorizontalAlignment="Center" Margin="0,6,0,0" FontSize="13"/>
+                                </StackPanel>
+                            </Button>
+                            <Button AutomationProperties.Name="소방안전 실행" ToolTip="소방안전 실행" Tag="4" Click="StartAppBtn_Click"
+                                    Style="{StaticResource NeonButton}" Background="#202640" BorderBrush="#303755" Margin="3" Padding="2,8">
+                                <StackPanel>
+                                    <Image Source="Images/FireSafety.png" Width="64" Height="64" Stretch="Uniform"/>
+                                    <TextBlock Text="소방안전" HorizontalAlignment="Center" Margin="0,6,0,0" FontSize="13"/>
+                                </StackPanel>
+                            </Button>
+                            <Button AutomationProperties.Name="쥬라기공원 실행" ToolTip="쥬라기공원 실행" Tag="5" Click="StartAppBtn_Click"
+                                    Style="{StaticResource NeonButton}" Background="#202640" BorderBrush="#303755" Margin="3" Padding="2,8">
+                                <StackPanel>
+                                    <Image Source="Images/Jurassic.png" Width="64" Height="64" Stretch="Uniform"/>
+                                    <TextBlock Text="쥬라기공원" HorizontalAlignment="Center" Margin="0,6,0,0" FontSize="13"/>
+                                </StackPanel>
+                            </Button>
+                            <Button AutomationProperties.Name="브레인팝 실행" ToolTip="브레인팝 실행" Tag="6" Click="StartAppBtn_Click"
+                                    Style="{StaticResource NeonButton}" Background="#202640" BorderBrush="#303755" Margin="3" Padding="2,8">
+                                <StackPanel>
+                                    <Image Source="/BrainPop.png" Width="64" Height="64" Stretch="Uniform"/>
+                                    <TextBlock Text="브레인팝" HorizontalAlignment="Center" Margin="0,6,0,0" FontSize="13"/>
+                                </StackPanel>
+                            </Button>
+                            <Button AutomationProperties.Name="스마트팜 실행" ToolTip="스마트팜 실행" Tag="7" Click="StartAppBtn_Click"
+                                    Style="{StaticResource NeonButton}" Background="#202640" BorderBrush="#303755" Margin="3" Padding="2,8">
+                                <StackPanel>
+                                    <Image Source="Images/SmartFarm.png" Width="64" Height="64" Stretch="Uniform"/>
+                                    <TextBlock Text="스마트팜" HorizontalAlignment="Center" Margin="0,6,0,0" FontSize="13"/>
+                                </StackPanel>
+                            </Button>
+                            <Button AutomationProperties.Name="박물관 실행" ToolTip="박물관 실행" Tag="8" Click="StartAppBtn_Click"
+                                    Style="{StaticResource NeonButton}" Background="#202640" BorderBrush="#303755" Margin="3" Padding="2,8">
+                                <StackPanel>
+                                    <Image Source="Images/Musium.png" Width="64" Height="64" Stretch="Uniform"/>
+                                    <TextBlock Text="박물관" HorizontalAlignment="Center" Margin="0,6,0,0" FontSize="13"/>
+                                </StackPanel>
+                            </Button>
+                            <Button AutomationProperties.Name="세계여행 실행" ToolTip="세계여행 실행" Tag="9" Click="StartAppBtn_Click"
+                                    Style="{StaticResource NeonButton}" Background="#202640" BorderBrush="#303755" Margin="3" Padding="2,8">
+                                <StackPanel>
+                                    <Image Source="Images/WorldMap.png" Width="64" Height="64" Stretch="Uniform"/>
+                                    <TextBlock Text="세계여행" HorizontalAlignment="Center" Margin="0,6,0,0" FontSize="13"/>
+                                </StackPanel>
+                            </Button>
+                        </UniformGrid>
                         </Grid>
 
                         <!-- 코딩 앱 -->

@@ -1,0 +1,21 @@
+{
+  "historyVersion": 1,
+  "correlationId": "63e28814-3387-421b-a912-10b571c5d6e3",
+  "featureId": "mq.hf31g.window",
+  "featureRunId": "39d6e3f9-f67f-4393-b6e9-d95dc425564e",
+  "runCount": 11,
+  "projectKeys": ["local-b09c6f521328be204a6c01ac65a8df4a"],
+  "history": [
+    {"testId":"hf31g.package","runId":"hf31g-package","result":"PASS"},
+    {"testId":"hf31g.apply","runId":"hf31g-apply","result":"PASS"},
+    {"testId":"hf31g.xaml","runId":"hf31g-xaml","result":"PASS"},
+    {"testId":"hf31g.build","runId":"hf31g-build","result":"PASS"},
+    {"testId":"hf31g.loopback","runId":"hf31g-loopback","result":"PASS"},
+    {"testId":"hf31g.classroom.visual","runId":"hf31g-classroom-visual","result":"PASS"},
+    {"testId":"hf31g.classroom.actions","runId":"hf31g-classroom-actions","result":"NOT_RUN"},
+    {"testId":"hf31g.dialog.20","runId":"hf31g-dialog-20","result":"NOT_RUN"},
+    {"testId":"hf31g.devicewindow.caption","runId":"hf31g-device-caption","result":"NOT_RUN"},
+    {"testId":"hf31g.presentation","runId":"hf31g-presentation","result":"NOT_RUN"},
+    {"testId":"hf31g.dpi","runId":"hf31g-dpi","result":"NOT_RUN"}
+  ]
+}

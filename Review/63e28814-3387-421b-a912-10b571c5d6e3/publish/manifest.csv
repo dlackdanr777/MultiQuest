@@ -1,0 +1,13 @@
+repository,path,type,status,sha256
+Manager,MultiQuest-Management/ClassroomBar31G.xaml,source,new,48ba36ed5351073c1dbc4963d837da1d498fc6747205c1adbc4eb6823b861325
+Manager,MultiQuest-Management/ClassroomBar31G.xaml.cs,source,new,11c316a1a88d786e8e25e1290def253783430d9206e2dd5fac06b2818fe592a7
+Manager,MultiQuest-Management/ClassroomDialog.xaml,source,applied,aad127838e59f782582cfd159025ced9340a1fe30f3f31595b1c805885b0e47e
+Manager,MultiQuest-Management/ClassroomDialog.xaml.cs,source,applied,c253866757c921d0b530d12c78a90bca1f1e84c824a2dd2a538029c4408c0751
+Manager,MultiQuest-Management/DeviceWindow.Presentation.cs,source,applied,1ba770764d8564c817494fa82c5415b85123c2321f825a1aea4ffd4061079b85
+Manager,MultiQuest-Management/DeviceWindow.xaml,source,applied,9a1c709074b8da4bd91c352886debd6f258754d71923b5deaf44a6af5b2b1d7f
+Trial,C:\Users\PC\Desktop\MQ20-Field-HF31G-04f68364\MultiQuest-Management.exe,artifact,preserved,B93B79382DF989D00DB9BF7901AC6FE496377D445C82270312658ADCA67E3595
+Trial,C:\Users\PC\Desktop\MQ20-Field-HF31G-04f68364\MultiQuest-Management.dll,artifact,preserved,ECEF8E34D55B1AB27CEE6616D2837956DE19D89FA4CC0B054B7788FECFDBC8D9
+Trial,C:\Users\PC\Desktop\MQ20-Field-HF31G-04f68364\Watch31E\MQWatch.exe,artifact,reused-hash,1A897919AD1B082A33CAE3C91B770F75155AAA40EFC2D71A0EB1067B4EBC8530
+Result,F:\MQ-HF31G-Results\63e28814-3387-421b-a912-10b571c5d6e3\UI-Loopback-1-Results\result.json,evidence,preserved,FA609789A8CC2D494FB8A1C0FCB80FDC85975A49D44A623F27FE226D53F615FC
+Result,F:\MQ-HF31G-Results\63e28814-3387-421b-a912-10b571c5d6e3\UI-Loopback-1-Results\summary.txt,evidence,preserved,354273DD26DD36934E44658728DEB1B081BAB14BFFE77EBEB3878432957A654C
+Result,F:\MQ-HF31G-Results\63e28814-3387-421b-a912-10b571c5d6e3\UI-Loopback-1-Results\local-video-runtime\performance-summary.json,evidence,preserved,F7C8C71CF052B3F44DB7179409FA3BA29E4D29BD8987430A215C54ADB66006BC

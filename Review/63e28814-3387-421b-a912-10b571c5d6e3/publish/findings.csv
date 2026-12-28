@@ -1,0 +1,6 @@
+id,severity,category,status,evidence,action
+HF31G-SECURITY-BLOCK,Medium,UI,Blocked,Windows Security prompt appeared over loopback ClassroomDialog and user prohibited permission/firewall interaction,Do not change the security policy; rerun the remaining UI checks only in an approved isolated environment
+HF31G-DEVICEWINDOW-NOTRUN,Info,UI,Deferred,Loopback ended after the security prompt before DeviceWindow/F11 steps,Verify one-device F11/HWND in the next approved loopback run
+HF31G-20-MOCK-NOTRUN,Info,UI,Deferred,Task prohibited 20-device repetition,Reuse a short approved mock-only UI harness later; do not use source parity as PASS
+HF31G-REMOTE-RULES,Low,Governance,Known,Development-Rules remote main 29c785c6 is ahead of supplied baseline bfcb122e while local rules remain v1.14.23,Record the version gap; no automatic pull
+HF31G-RUNNER-GIT-WARNING,Info,Test,Known,Old loopback runner printed not a git repository but scenario completed with 1 PASS,Keep runner metadata incomplete; do not invent Manager/Agent SHA
