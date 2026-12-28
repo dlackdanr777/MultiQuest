@@ -15,7 +15,14 @@ internal sealed class AutoPulse31N
     private long firstOn = -1;
     private bool armed = true;
     internal int Count { get; private set; }
-    internal AutoPulse31N(long now) { start=now; }
+    internal int Limit { get; }
+    internal bool Armed => armed;
+    internal AutoPulse31N(long now, bool buttonTest=false)
+    {
+        start=now;
+        Limit=buttonTest?1:4;
+        armed=!buttonTest;
+    }
     internal bool Expired(long now) => now < start || now-start >= 180000;
     internal bool Observe(long now, long sample, bool on, bool off)
     {
@@ -28,7 +35,7 @@ internal sealed class AutoPulse31N
             return false;
         }
         firstOn=-1;
-        if (!armed || Count>=4 || (lastPulse>=0 && now-lastPulse<8000)) return false;
+        if (!armed || Count>=Limit || (lastPulse>=0 && now-lastPulse<8000)) return false;
         Count++; lastPulse=now; armed=false;
         return true;
     }
@@ -49,8 +56,9 @@ public partial class MainWindow
             return v.GetString();
         return null;
     }
-    private void ToggleAuto31N()
+    private void ToggleAuto31N(bool buttonTest=false)
     {
+        if (!_paused31P) { ShowMsg("먼저 화면 유지를 중지해 주세요."); return; }
         if (_pulseN!=null) { StopAuto31N("teacher"); return; }
         if (_isShuttingDown || Devices.Count!=1 || _classSession31M?.IsOpen==true ||
             ClassroomCommandsBlocked || IntegrationTestRuntime.IsEnabled)
@@ -63,16 +71,17 @@ public partial class MainWindow
         var target=new SessionTarget31M(d.AgentDeviceId!, d,d.AgentDeviceId,d.AgentHost,
             d.AgentStatusPort>0?d.AgentStatusPort:18080,d.ClassroomRevision,d.DisplayNumber);
         if (System.Windows.MessageBox.Show(this,
-            "이 기기의 화면이 꺼지면 다시 켤까요? 주변 영상이 보일 수 있어요.\n3분 동안 최대 4회 동작해요. 자동 기록을 오른쪽 클릭하면 중지할 수 있어요.\n헤드셋에서 화면 유지 시험을 시작하면 이 기능은 종료돼요.",
+            buttonTest ? "화면이 켜진 상태에서 시작하세요. 상단에 ‘버튼을 눌러 주세요’가 뜨면 전원 버튼을 한 번 짧게 누르세요. 3분 동안 처음 확인한 화면 꺼짐에 한 번만 복귀를 요청해요. 주변 영상이 보일 수 있어요." :
+            "이 기기의 화면이 꺼지면 다시 켤까요? 주변 영상이 보일 수 있어요.\n3분 동안 최대 4회 후 종료돼요. 전원 버튼 시험은 별도로 다시 시작하세요. 자동 기록을 오른쪽 클릭하면 중지할 수 있어요.\n헤드셋에서 화면 유지 시험을 시작하면 이 기능은 종료돼요.",
             "자동 화면 복귀 시험", System.Windows.MessageBoxButton.YesNo,
             System.Windows.MessageBoxImage.Question,System.Windows.MessageBoxResult.No)!=System.Windows.MessageBoxResult.Yes) return;
         if (!target.Matches() || _isShuttingDown || _classSession31M?.IsOpen==true ||
             Devices.Count!=1 || !Devices.Contains(d)) return;
         _boundN=target;
         _cancelN=new CancellationTokenSource();
-        _pulseN=new AutoPulse31N(Environment.TickCount64);
+        _pulseN=new AutoPulse31N(Environment.TickCount64,buttonTest);
         _autoTextN="자동 복귀 시험 · 대기";
-        _mark31K?.Invoke("auto31n=start");
+        _mark31K?.Invoke(buttonTest?"auto31n=start button":"auto31n=start");
         UpdateClassSessionButton31M();
     }
     private void StopAuto31N(string why)
@@ -93,6 +102,12 @@ public partial class MainWindow
         if (_isShuttingDown || g.Expired(now) || _classSession31M?.IsOpen==true ||
             Devices.Count!=1 || !Devices.Contains(d) || !target.Matches() || d.HasIdentityConflict || d.HasIdentityNotice)
         { StopAuto31N("expired_or_changed"); return; }
+        if (g.Count>=g.Limit)
+        {
+            StopAuto31N("limit");
+            UpdateClassSessionButton31M();
+            return;
+        }
         if (s==null || !d.IsConnected || !ClassroomTarget.Connected(d))
         { _autoTextN="자동 복귀 시험 · 연결 대기"; return; }
         if (LabPhase31N(s)!="idle" || ConnectionDiagnosticPolicy.IsManualStop(s) ||
@@ -105,7 +120,8 @@ public partial class MainWindow
             !s.ReportedFields.Contains("interactive")) return;
         bool on=s.Interactive && !s.DeviceIdle && s.MirrorDisplayState==2;
         bool off=!s.Interactive && s.MirrorDisplayState==1 && CanDispatch31N(target);
-        _autoTextN=$"자동 복귀 시험 · 요청 {g.Count}/4";
+        _autoTextN=g.Limit==1 ? (g.Armed?"버튼을 눌러 주세요":"화면 켜짐 확인 중") :
+            $"자동 복귀 시험 · 요청 {g.Count}/{g.Limit}";
         if (!g.Observe(now,s.PowerSampleAtElapsedMs ?? -1,on,off)) return;
         _mark31K?.Invoke($"auto31n=sent n={g.Count}");
         using var budget=CancellationTokenSource.CreateLinkedTokenSource(cancel.Token);

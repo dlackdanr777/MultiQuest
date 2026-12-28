@@ -1,0 +1,357 @@
+{
+  "schemaVersion": 1,
+  "taskId": "local-c16bfbe7-8f68-406f-b61f-ec88df793930",
+  "project": "MultiQuest Manager and Agent",
+  "rulesVersion": "v1.14.26",
+  "status": "UNVERIFIED",
+  "recommended": {
+    "model": "mai-code-2",
+    "effort": "xhigh",
+    "mode": "Precision",
+    "division": "Director First"
+  },
+  "actual": {
+    "model": null,
+    "effort": null,
+    "mode": "Precision",
+    "credits": null,
+    "creditsSource": "Unknown"
+  },
+  "segments": [
+    {
+      "startUtc": "2026-12-28T12:45:31.192Z",
+      "endUtc": "2026-12-28T13:04:05.536664Z",
+      "featureId": "mq.hf31q.connected",
+      "featureRunId": null,
+      "kind": "Observed task"
+    }
+  ],
+  "git": {
+    "managerHead": "b524f3874b5d6b48212184e7c0388a60919986fc",
+    "agentHead": "22d9f2f403de2d1e85284e35233ce5a6cd0f2c07",
+    "agentUpstream": "de02587f9982aafd27ee11f3945e761dd3ddd215",
+    "staged": false,
+    "committed": false,
+    "pushed": false
+  },
+  "timingSeconds": {
+    "observedElapsed": 1114.345,
+    "precision": "user timestamp through report ID creation",
+    "estimated": false
+  },
+  "build": {
+    "managerField": "PASS 0 errors 642 warnings MQField31K=true",
+    "agentRelease": "PASS compileReleaseKotlin compileReleaseJavaWithJavac testReleaseUnitTest 179/179",
+    "agentApk": "NOT_RUN by request"
+  },
+  "tests": {
+    "correlationId": null,
+    "historyVersion": 1,
+    "projectKey": "MultiQuest-Manager-Agent",
+    "runCount": 18,
+    "cadence": {
+      "version": 1,
+      "batches": [
+        {
+          "size": "D4",
+          "changes": 3,
+          "trigger": "Risk",
+          "duplicateSkips": 0
+        }
+      ],
+      "foundIssueIds": [
+        "mq.hf31q.peer-evidence-race",
+        "mq.hf31q.jbr25-unit-report"
+      ]
+    },
+    "history": [
+      {
+        "platform": "WPF",
+        "testId": "hf31q.manager.preflight",
+        "runId": "q31-manager-001",
+        "result": "PASS"
+      },
+      {
+        "platform": "Android",
+        "testId": "hf31q.agent.preflight",
+        "runId": "q31-agent-001",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31q.manager.apply-post",
+        "runId": "q31-manager-002",
+        "result": "PASS"
+      },
+      {
+        "platform": "Android",
+        "testId": "hf31q.agent.apply-post",
+        "runId": "q31-agent-002",
+        "result": "PASS"
+      },
+      {
+        "platform": "Android",
+        "testId": "hf31q.lease.sim8h",
+        "runId": "q31-agent-003",
+        "result": "PASS"
+      },
+      {
+        "platform": "Android",
+        "testId": "hf31q.java.policy",
+        "runId": "q31-agent-004",
+        "result": "PASS"
+      },
+      {
+        "platform": "DotNetConsole",
+        "testId": "hf31q.manager.policy100",
+        "runId": "q31-manager-003",
+        "result": "PASS"
+      },
+      {
+        "platform": "Android",
+        "testId": "hf31q.gradle.jbr25.dryrun",
+        "runId": "q31-agent-005",
+        "result": "FAIL"
+      },
+      {
+        "platform": "Android",
+        "testId": "hf31q.gradle.jbr25.no-daemon",
+        "runId": "q31-agent-006",
+        "result": "FAIL"
+      },
+      {
+        "platform": "Android",
+        "testId": "hf31q.gradle.jdk17.dryrun",
+        "runId": "q31-agent-007",
+        "result": "PASS"
+      },
+      {
+        "platform": "Android",
+        "testId": "hf31q.gradle.jdk17.release",
+        "runId": "q31-agent-008",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31q.manager.build.field",
+        "runId": "q31-manager-004",
+        "result": "PASS"
+      },
+      {
+        "platform": "DotNetConsole",
+        "testId": "hf31q.manager.identity115",
+        "runId": "q31-manager-005",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31q.manager.integration17",
+        "runId": "q31-manager-006",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31q.manager.connected20",
+        "runId": "q31-manager-007",
+        "result": "PASS"
+      },
+      {
+        "platform": "Android",
+        "testId": "hf31q.agent.peer-order-reverify",
+        "runId": "q31-agent-009",
+        "result": "PASS"
+      },
+      {
+        "platform": "DotNetConsole",
+        "testId": "hf31q.replayo3",
+        "runId": "q31-manager-008",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31q.final.report",
+        "runId": "q31-manager-009",
+        "result": "PASS"
+      },
+      {
+        "platform": "Android",
+        "testId": "hf31q.agent.apk",
+        "runId": null,
+        "result": "NOT_RUN"
+      },
+      {
+        "platform": "UnityXR",
+        "testId": "hf31q.quest180",
+        "runId": null,
+        "result": "NOT_RUN"
+      }
+    ],
+    "issuesVersion": 1,
+    "issues": [
+      {
+        "module": "Agent",
+        "featureId": "mq.hf31q.connected",
+        "issueId": "mq.hf31q.peer-evidence-race",
+        "updatedUtc": "2026-12-28T13:01:16.6365525Z",
+        "status": "Verified",
+        "symptom": "Manager could send display31q immediately after status response before Agent peer evidence was recorded.",
+        "causeStatus": "Confirmed",
+        "cause": "markManagerRequest and AutoDisplay31P.seen were called after routeRequest wrote the response.",
+        "fix": "Moved manager evidence marking before routeRequest.",
+        "nextCheck": "Retain order check around manager status and display31q.",
+        "testRefs": [
+          {
+            "platform": "Android",
+            "testId": "hf31q.agent.peer-order-reverify",
+            "runId": "q31-agent-009"
+          }
+        ],
+        "spanIds": [
+          "q31-peer-race-fix"
+        ]
+      },
+      {
+        "module": "Agent Build",
+        "featureId": "mq.hf31q.connected",
+        "issueId": "mq.hf31q.jbr25-unit-report",
+        "updatedUtc": "2026-12-28T13:01:16.6365525Z",
+        "status": "PendingVerification",
+        "symptom": "Android Studio JBR 25 could not configure testReleaseUnitTest because Type T was not present.",
+        "causeStatus": "Confirmed",
+        "cause": "JBR 25 incompatibility with current Gradle/AGP report task; daemon reuse was excluded by no-daemon reproduction.",
+        "fix": "Used installed JDK 17 for no-package Release compile and unit tests.",
+        "nextCheck": "Future Android Studio JBR or AGP update may restore this combination; user Release APK build remains separate.",
+        "testRefs": [
+          {
+            "platform": "Android",
+            "testId": "hf31q.gradle.jbr25.no-daemon",
+            "runId": "q31-agent-006"
+          },
+          {
+            "platform": "Android",
+            "testId": "hf31q.gradle.jdk17.release",
+            "runId": "q31-agent-008"
+          }
+        ],
+        "spanIds": [
+          "q31-jbr-fallback"
+        ]
+      }
+    ],
+    "workAllocation": {
+      "version": 1,
+      "planned": "Director First",
+      "actual": "Executor First",
+      "changeReason": "No live director model was available; exact supplied patches, policy tools and source paths were verified in-place.",
+      "features": [
+        {
+          "featureId": "mq.hf31q.connected",
+          "featureRunId": null,
+          "requiredTests": [
+            "hf31q.lease.sim8h",
+            "hf31q.manager.connected20",
+            "hf31q.gradle.jdk17.release"
+          ],
+          "verified": true
+        }
+      ],
+      "directorModel": "Unknown",
+      "source": "UserConfirmed",
+      "codeProvided": true,
+      "testsProvided": true,
+      "checks": [
+        {
+          "kind": "Static",
+          "result": "PASS",
+          "evidence": "Apply 6+9 exact and diff --check"
+        },
+        {
+          "kind": "Build",
+          "result": "PASS",
+          "evidence": "Manager Field 0 errors and Agent Release 179/179"
+        },
+        {
+          "kind": "Mock",
+          "result": "PASS",
+          "evidence": "Actual linked Manager sender 20 devices 184000ms virtual"
+        },
+        {
+          "kind": "Device",
+          "result": "NOT_RUN",
+          "evidence": "No Quest install ADB permission sensor or physical video"
+        }
+      ],
+      "prepSeconds": null,
+      "adoption": "Modified",
+      "executorFilesChanged": 16,
+      "reason": "HF31Q kit adopted plus one peer evidence order fix and external verification harness."
+    }
+  },
+  "rework": {
+    "count": 3,
+    "failures": 4,
+    "firstFailure": "Android JBR25 AndroidUnitTest report Type T not present",
+    "resolution": "JDK17 no-package compile/test; peer ordering fix; external transport harness corrections"
+  },
+  "usage": {
+    "model": null,
+    "effort": null,
+    "credits": null,
+    "attribution": {
+      "version": 1,
+      "spans": [
+        {
+          "spanId": "q31-peer-race-fix",
+          "featureId": "mq.hf31q.connected",
+          "stage": "Fix",
+          "startUtc": null,
+          "endUtc": null,
+          "platform": "Android",
+          "testId": "hf31q.agent.peer-order-reverify",
+          "runId": "q31-agent-009",
+          "eventRefs": [],
+          "basis": "Unknown",
+          "nanoAiu": null,
+          "reason": "Usage events were not exposed"
+        },
+        {
+          "spanId": "q31-jbr-fallback",
+          "featureId": "mq.hf31q.connected",
+          "stage": "Build",
+          "startUtc": null,
+          "endUtc": null,
+          "platform": "Android",
+          "testId": "hf31q.gradle.jdk17.release",
+          "runId": "q31-agent-008",
+          "eventRefs": [],
+          "basis": "Unknown",
+          "nanoAiu": null,
+          "reason": "Usage events were not exposed"
+        }
+      ],
+      "totalNanoAiu": null,
+      "unassignedNanoAiu": null,
+      "reason": "Runtime usage ledger was not exposed"
+    }
+  },
+  "changes": [
+    "Applied Manager 6-path and Agent 9-path HF31Q source changes",
+    "Removed teacher PC key dependency and retained no-key classroom LAN request flow",
+    "Added 8-second keep 25-second lease 35-second prox renewal and lifecycle stop",
+    "Fixed Manager status peer-evidence response race",
+    "Produced separate Windows field delivery and left APK build to the user"
+  ],
+  "risks": [
+    "Physical Quest 3-minute maintain and normal sleep restoration are NOT_RUN",
+    "Agent process kill can outlive firmware timeout; no guarantee is claimed",
+    "No cryptographic teacher authentication is present; use trusted classroom network only",
+    "Preferred E Android Studio project was absent; F fallback source repository was modified",
+    "Android Studio JBR25 cannot run current UnitTest report task; JDK17 compile/test passed",
+    "An external scratch test PID 38420 remains Access denied; it does not belong to Manager Agent delivery or Gradle"
+  ],
+  "nextSteps": [
+    "Build one Release APK in Android Studio with existing signing configuration and verify APK metadata",
+    "Run one Quest 60/120/180-second maintain and stop/restoration with Field.txt",
+    "Expand only after one physical device returns to normal sleep"
+  ]
+}

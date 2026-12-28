@@ -121,6 +121,10 @@ public partial class MainWindow
         var autoTest = new System.Windows.Controls.MenuItem { Header="자동 화면 복귀 시험 · 3분" };
         autoTest.Click+=(_,_)=>{ if (run!=null && !saving) ToggleAuto31N(); };
         marks.Items.Add(autoTest);
+        var buttonTrial = new System.Windows.Controls.MenuItem { Header="전원 버튼 복귀 시험 · 1회" };
+        buttonTrial.Click+=(_,_)=>{ if (run!=null && !saving && _pulseN==null) ToggleAuto31N(true); };
+        marks.Items.Add(buttonTrial);
+        marks.Opened+=(_,_)=>buttonTrial.IsEnabled=_pulseN==null;
         marks.Opened+=(_,_)=>autoTest.Header=_pulseN==null?"자동 화면 복귀 시험 · 3분":"자동 화면 복귀 시험 중지";
 #endif
         button.ContextMenuOpening+=(_,e)=>{ if (run==null) e.Handled=true; };
@@ -417,7 +421,7 @@ public partial class MainWindow
                     duration412=Number("duration412"), target441=Number("target"),
                     lastAcceptedWidth=offer?.LastWidth,lastAcceptedLimit=offer?.Limit,
                     offerAgeMs=offer==null?(long?)null:now-offer.Sent,
-                    alias=$"Q{num:00}", slot=d.DisplayNumber,known,connected=d.IsConnected,viewer=d.InViewer,
+                    alias=$"Q{num:00}", auto31q=Phase31P(d.LastAgentStatus), slot=d.DisplayNumber,known,connected=d.IsConnected,viewer=d.InViewer,
                     fresh,statusAgeMs=age, responseMs=fresh?(double?)diag.LastResponseMilliseconds:null,
                     idle=d.HasIdleHint, power, asleep=power && (!s!.Interactive || s.MirrorDisplayState==1 || s.DeviceIdle),
                     paused,gen=s?.StreamGeneration,frames=s?.EncodedFrameCount,frameAgeMs=s?.FrameAgeMs,

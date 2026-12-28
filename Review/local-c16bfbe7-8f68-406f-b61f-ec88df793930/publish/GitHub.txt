@@ -1,0 +1,6 @@
+[Fix] HF31Q 연결 기반 자동 화면 유지
+
+- 등록 기기 연결 후 8초 keep, 25초 lease, 35초 prox 갱신과 수동 중지·ID·열·배터리·망 단절 해제를 구현했다.
+- 교사 PC별 키 발급/Windows key/Gradle key 의존성을 제거하고 기존 Manager 헤더, 기기 ID, 같은 peer IP와 네트워크 세대만 사용한다.
+- Manager Field Release, Identity 115/115, Integration 17/17, 20대 184초 fake 전송은 통과했으나 Quest 3분 유지와 정상 절전은 미실행이다.
+
