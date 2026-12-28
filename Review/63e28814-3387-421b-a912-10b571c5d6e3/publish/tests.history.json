@@ -3,7 +3,7 @@
   "correlationId": "63e28814-3387-421b-a912-10b571c5d6e3",
   "featureId": "mq.hf31g.window",
   "featureRunId": "39d6e3f9-f67f-4393-b6e9-d95dc425564e",
-  "runCount": 11,
+  "runCount": 12,
   "projectKeys": ["local-b09c6f521328be204a6c01ac65a8df4a"],
   "history": [
     {"testId":"hf31g.package","runId":"hf31g-package","result":"PASS"},
@@ -16,6 +16,7 @@
     {"testId":"hf31g.dialog.20","runId":"hf31g-dialog-20","result":"NOT_RUN"},
     {"testId":"hf31g.devicewindow.caption","runId":"hf31g-device-caption","result":"NOT_RUN"},
     {"testId":"hf31g.presentation","runId":"hf31g-presentation","result":"NOT_RUN"},
-    {"testId":"hf31g.dpi","runId":"hf31g-dpi","result":"NOT_RUN"}
+    {"testId":"hf31g.dpi","runId":"hf31g-dpi","result":"NOT_RUN"},
+    {"testId":"hf31g.build.requested","runId":"hf31g-build-requested","result":"PASS","actual":"0 errors, 642 warnings, external artifacts output refreshed"}
   ]
 }

@@ -11,3 +11,5 @@ Trial,C:\Users\PC\Desktop\MQ20-Field-HF31G-04f68364\Watch31E\MQWatch.exe,artifac
 Result,F:\MQ-HF31G-Results\63e28814-3387-421b-a912-10b571c5d6e3\UI-Loopback-1-Results\result.json,evidence,preserved,FA609789A8CC2D494FB8A1C0FCB80FDC85975A49D44A623F27FE226D53F615FC
 Result,F:\MQ-HF31G-Results\63e28814-3387-421b-a912-10b571c5d6e3\UI-Loopback-1-Results\summary.txt,evidence,preserved,354273DD26DD36934E44658728DEB1B081BAB14BFFE77EBEB3878432957A654C
 Result,F:\MQ-HF31G-Results\63e28814-3387-421b-a912-10b571c5d6e3\UI-Loopback-1-Results\local-video-runtime\performance-summary.json,evidence,preserved,F7C8C71CF052B3F44DB7179409FA3BA29E4D29BD8987430A215C54ADB66006BC
+Artifact,F:\MQ-HF31G-Results\63e28814-3387-421b-a912-10b571c5d6e3\artifacts\bin\MultiQuest-Management\release\MultiQuest-Management.exe,artifact,rebuild,96B94A9157CBC54F8111C1F16288EEAAB03DA6880ABC5293DBE32FCCFA236CD4
+Artifact,F:\MQ-HF31G-Results\63e28814-3387-421b-a912-10b571c5d6e3\artifacts\bin\MultiQuest-Management\release\MultiQuest-Management.dll,artifact,rebuild,14C40531D768507FE2B7A9A657C7EDCB0D9E7530FB85E445A4BFE13BE3ED5C08

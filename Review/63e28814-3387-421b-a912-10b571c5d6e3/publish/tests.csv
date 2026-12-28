@@ -10,3 +10,4 @@ hf31g.dialog.20,hf31g-dialog-20,WPF,20 mock targets and long IDs,layout and targ
 hf31g.devicewindow.caption,hf31g-device-caption,WPF,DeviceWindow 40 DIP caption and chrome,build/source evidence plus dynamic open,dynamic not started,NOT_RUN,security prompt blocked later UI
 hf31g.presentation,hf31g-presentation,WPF,F11 zero caption drag area HWND restore no extra PLAY,capture evidence,not started,NOT_RUN,security prompt blocked later UI
 hf31g.dpi,hf31g-dpi,WPF,additional DPI,one supported DPI run,not started,NOT_RUN,UI scope blocked
+hf31g.build.requested,hf31g-build-requested,WPF,requested final Release build,0 errors,0 errors 642 warnings; external output refreshed,PASS,user-requested final rebuild

@@ -4,6 +4,8 @@
 - 실행 EXE: `C:\Users\PC\Desktop\MQ20-Field-HF31G-04f68364\MultiQuest-Management.exe`
 - 자동 기록 만료 KST: `2026-12-29 13:28:30` — 기존 HF31F 플래그를 그대로 복사했고 연장하지 않았다.
 - Release evidence: `F:\MQ-HF31G-Results\63e28814-3387-421b-a912-10b571c5d6e3\artifacts\bin\MultiQuest-Management\release`
+- 최종 재빌드 EXE: `F:\MQ-HF31G-Results\63e28814-3387-421b-a912-10b571c5d6e3\artifacts\bin\MultiQuest-Management\release\MultiQuest-Management.exe` — SHA-256 `96B94A9157CBC54F8111C1F16288EEAAB03DA6880ABC5293DBE32FCCFA236CD4`
+- 최종 재빌드 DLL SHA-256: `14C40531D768507FE2B7A9A657C7EDCB0D9E7530FB85E445A4BFE13BE3ED5C08`
 - Loopback result: `F:\MQ-HF31G-Results\63e28814-3387-421b-a912-10b571c5d6e3\UI-Loopback-1-Results\result.json`
 
 - 기준: Manager HEAD/upstream `0bbb27d93c3fe7e9b67eaafb5f0ee04db6d1793a`, 작업 트리 clean. 회사 규칙은 v1.14.23이며 원격 Development-Rules main은 작성 기준 `bfcb122e`에서 `29c785c6`로 앞서 있어 조회만 기록했다.
@@ -24,3 +26,4 @@
 - stage, commit, Push, PR, 설치, 배포, 방화벽/권한 변경, 프로세스 강제 종료를 실행하지 않았다.
 - 실제 모델, 노력 수준, 비용은 세션에서 노출되지 않아 Unknown/null이다.
 - Tracker: `C:\Users\PC\AppData\Local\CopilotUsageTracker\reports\20261228T045937063Z-94ee047a-c7ac-4a19-a594-6c8ddd575edf.json`
+- 재빌드 Tracker: `C:\Users\PC\AppData\Local\CopilotUsageTracker\reports\20261228T050810790Z-4629c2f4-8d31-4867-a27b-bbf965d1c836.json`
