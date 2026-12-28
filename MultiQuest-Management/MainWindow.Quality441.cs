@@ -105,6 +105,22 @@ public partial class MainWindow
             x.At=now; x.Stamp=stamp; x.Lost=lost; x.Buffer=info.BufferingCount; x.Slow=slow; x.Errors=errors;
             x.Votes=good ? Math.Min(2,x.Votes+1) : 0;
             int limit=QualityBudget441.Limit(count,cpu,x.Votes==2,viewer,width);
+            // Never spend the 960-wide bonus while changing size. A 1.6M ceiling
+            // authorizes only the Agent's local 1.35M detail tier on 800-wide tiles.
+            if (active == 800)
+            {
+                bool supported = c.Adaptive441 is System.Text.Json.JsonElement raw &&
+                    raw.ValueKind==System.Text.Json.JsonValueKind.Object &&
+                    raw.TryGetProperty("detail800", out var flag) &&
+                    flag.ValueKind==System.Text.Json.JsonValueKind.True;
+                limit = supported && width412==800 && !viewer && count is >=1 and <=30 &&
+                    x.Votes==2 && cpu is >=0 and <55 && width>0 ? 1600000 : QualityBudget441.Base;
+            }
+            else if (width412!=0 && width412!=active || active==1280)
+                limit=QualityBudget441.Base;
+            else if (count is >=17 and <=30 && viewer && width>=640 &&
+                x.Votes==2 && cpu is >=0 and <55 && c.Width==960)
+                limit=1850000;
             bool needSize=width412!=0 && (width412!=960 || active!=960 || x.LastWidth is 800 or 1280);
             if (!needSize) width412=0;
             if (x.Busy || (x.Limit==limit && x.Viewer==viewer && now-x.Sent<9000 && x.LastWidth==width412) ||

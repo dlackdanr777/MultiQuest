@@ -1,0 +1,10 @@
+test_id,run_id,platform,target,expected,actual,result,reason
+mq20.apply.preflight,mq20-preflight,WPF+Android,Apply.py preflight,READY,Manager verified 10 pending 3; Agent verified 3 pending 3; READY (no writes),PASS,
+mq20.apply,mq20-apply,WPF+Android,Apply.py --apply,13/13,APPLIED 13/13 files written 6,PASS,
+mq20.hash.final,mq20-hash,WPF+Android,13 manifest posthashes,13/13 pending 0,ALREADY_APPLIED 13/13,PASS,
+mq20.diff-check,mq20-diff,WPF+Android,git diff --check,no whitespace errors,no output and exit 0 in both repositories,PASS,
+mq20.manager.release,mq20-manager-release,WPF,Manager net8.0-windows Release,0 errors,0 errors and 642 warnings,PASS,
+mq20.agent.release,mq20-agent-release,Android,Agent assembleRelease,build successful,BUILD SUCCESSFUL in 46s,PASS,
+mq20.apk.compat,mq20-apk-compat,Android,package version ABI signature,match prior MQ4312 B,51/0.1.50 arm64-v8a certificate SHA-256 identical,PASS,
+mq20.recorder.storage,mq20-recorder-storage,WPF,10-second UI recorder archive,ZIP and 3 JSON evidence,not started,NOT_RUN,9 operational Manager processes were active
+mq20.field,mq20-field,WPF+Android,physical 20-device field run,separate device evidence,not started,NOT_RUN,field-device operation and installation excluded

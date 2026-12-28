@@ -1,0 +1,58 @@
+{
+  "historyVersion": 1,
+  "correlationId": "6451ff0b-c8e3-4a45-ac72-05fa1e401b12",
+  "featureId": "MQ-08ABCDE",
+  "featureRunId": "355e9988-bf0f-461e-8fc7-485694c3c071",
+  "runCount": 9,
+  "projectKeys": [
+    "local-b09c6f521328be204a6c01ac65a8df4a",
+    "local-0590ecb1281679815150db6fc845b2a6"
+  ],
+  "history": [
+    {
+      "testId": "mq20.apply.preflight",
+      "runId": "mq20-preflight",
+      "result": "PASS"
+    },
+    {
+      "testId": "mq20.apply",
+      "runId": "mq20-apply",
+      "result": "PASS"
+    },
+    {
+      "testId": "mq20.hash.final",
+      "runId": "mq20-hash",
+      "result": "PASS"
+    },
+    {
+      "testId": "mq20.diff-check",
+      "runId": "mq20-diff",
+      "result": "PASS"
+    },
+    {
+      "testId": "mq20.manager.release",
+      "runId": "mq20-manager-release",
+      "result": "PASS"
+    },
+    {
+      "testId": "mq20.agent.release",
+      "runId": "mq20-agent-release",
+      "result": "PASS"
+    },
+    {
+      "testId": "mq20.apk.compat",
+      "runId": "mq20-apk-compat",
+      "result": "PASS"
+    },
+    {
+      "testId": "mq20.recorder.storage",
+      "runId": "mq20-recorder-storage",
+      "result": "NOT_RUN"
+    },
+    {
+      "testId": "mq20.field",
+      "runId": "mq20-field",
+      "result": "NOT_RUN"
+    }
+  ]
+}
