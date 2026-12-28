@@ -4,6 +4,12 @@
 
 부분 완료 / `MORNING_READY_NIGHT_BLOCKED`. Release/Debug 아침 전달본, HF31S 소스 적용, Agent compile/JVM, 1/20대 회귀는 완료했다. 야간 12시간 loopback는 필수 `ffprobe.exe` 부재로 시작하지 않았고 완료/성공으로 판정하지 않는다.
 
+### 야간 재개
+
+기존 `MORNING_READY_NIGHT_BLOCKED` 기록은 보존했다. 이후 R4.3.12 공식 Gyan Dev essentials 9.1 pair를 `F:\MQ4312-Tools\ffmpeg-9.1\ffmpeg-9.1-essentials_build\bin`에서 찾아 ZIP SHA `B9BBBB...658FD`, ffmpeg SHA `ED8F66...BC07`, ffprobe SHA `DF0199...1A08`를 재대조했다. `libx264` encode → `ffprobe` H264 320×180 12 frames → FFmpeg decode가 PASS했다.
+
+새 Night 폴더는 `C:\Users\PC\Downloads\MQ-HF31S-READY-20261228-2302\Night-RUNNING-20261228-232427`이다. Python runner PID 44156, 첫 구간 child PID 14224, 시작 2026-12-28 23:24:27 KST, 예상 최조 2026-12-29 11:25:27, 추정 종료 11:33:27이다. smoke 1대 60초, 2 checkpoints, endMinPictures 1306이 PASS했고 4대 3600초 첫 정규 구간이 `RUNNING`이다. 12시간 완료 전 `NIGHT_RUNNING`이며 최종 PASS가 아니다.
+
 ## 아침 전달본
 
 - 전체 폴더: `C:\Users\PC\Downloads\MQ-HF31S-READY-20261228-2302`
@@ -44,15 +50,14 @@
 
 - `F:\MQ-HF31S-Work\night-build` IntegrationTests Release build: 0 errors.
 - adjacent Manager EXE/DLL 확인, F: free disk 1,252.57GB, dotnet/ffmpeg 및 libx264 확인.
-- `ffprobe.exe`가 PATH와 고정 GOM 경로/Program Files/Downloads에 없어 `Night31R.py` 정식 프로세스는 시작하지 않았다.
-- 상태: `C:\Users\PC\Downloads\MQ-HF31S-READY-20261228-2302\Night-BLOCKED-20261228-2330\progress.json`
-- state `BLOCKED_PREFLIGHT`, PID null, videoSeconds 0. `03-야간시험-progress.lnk`가 해당 파일을 연다.
+- 최초 `ffprobe.exe` 조회는 PATH/GOM 경로에서 실패해 `Night-BLOCKED-20261228-2330`를 `BLOCKED_PREFLIGHT`, PID null로 보존했다.
+- 이후 R4.3.12 pair를 복구해 새 `Night-RUNNING-20261228-232427`에서 정식 실행했다. `03-야간시험-progress.lnk`는 현재 running progress를 가리킨다.
 
 ## 환경/실패
 
 - 공유 `obj\Release` WPF BAML missing이 계속 다른 파일로 이동해 Release build 2회 실패했다. `--artifacts-path`로 Release/Debug obj를 완전 분리해 해결했다.
 - Agent 원본 Debug는 기존 VS Code Gradle `R.jar` lock으로 실패했고 PID를 종료하지 않았다. 동일 HEAD+HF31S 2파일 외부 clone에서 Debug/Release compile + JVM 179/179가 통과했다.
-- `ffprobe` 부재는 설치/복사로 우회하지 않았다. 12시간 결과를 합성 PASS 처리하지 않았다.
+- `ffprobe` 부재는 설치/복사로 우회하지 않았다. 기존 검증 pair가 확인된 뒤 새 경로에서만 시작했고 12시간 결과는 아직 미완료다.
 
 ## 미실행
 

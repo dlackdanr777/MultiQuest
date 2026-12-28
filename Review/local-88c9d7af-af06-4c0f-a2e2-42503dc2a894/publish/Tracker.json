@@ -3,7 +3,7 @@
   "taskId": "local-88c9d7af-af06-4c0f-a2e2-42503dc2a894",
   "project": "MultiQuest Manager and Agent",
   "rulesVersion": "v1.14.26",
-  "status": "PARTIAL",
+  "status": "NIGHT_RUNNING",
   "recommended": {
     "model": "mai-code-2",
     "effort": "xhigh",
@@ -20,7 +20,7 @@
   "segments": [
     {
       "startUtc": "2026-12-28T13:59:20.341Z",
-      "endUtc": "2026-12-28T14:16:29.524714Z",
+      "endUtc": "2026-12-28T14:29:24.225046Z",
       "featureId": "mq.hf31s.night",
       "featureRunId": null,
       "kind": "Observed task"
@@ -34,7 +34,7 @@
     "pushed": false
   },
   "timingSeconds": {
-    "observedElapsed": 1029.184,
+    "observedElapsed": 1803.884,
     "precision": "user timestamp through report ID creation",
     "estimated": false
   },
@@ -42,13 +42,13 @@
     "managerRelease": "PASS 0 errors 644 warnings MQField31K=false",
     "managerDebug": "PASS 0 errors 644 warnings MQField31K=true",
     "agent": "Debug/Release compile PASS Release JVM 179/179 in external clone",
-    "night": "BLOCKED_PREFLIGHT ffprobe.exe missing PID null"
+    "night": "RUNNING PID 44156 child 14224 first segment 4x3600"
   },
   "tests": {
     "correlationId": null,
     "historyVersion": 1,
     "projectKey": "MultiQuest-Manager-Agent",
-    "runCount": 21,
+    "runCount": 22,
     "cadence": {
       "version": 1,
       "batches": [
@@ -66,6 +66,21 @@
         "mq.hf31s.ffprobe-missing"
       ]
     },
+    "activeRuns": [
+      {
+        "testId": "hf31s.night12h",
+        "runId": "s31-night-002",
+        "state": "RUNNING",
+        "pid": 44156,
+        "childPid": 14224,
+        "nightPath": "C:\\Users\\PC\\Downloads\\MQ-HF31S-READY-20261228-2302\\Night-RUNNING-20261228-232427",
+        "progressPath": "C:\\Users\\PC\\Downloads\\MQ-HF31S-READY-20261228-2302\\Night-RUNNING-20261228-232427\\progress.json",
+        "expectedEarliest": "2026-12-29T11:25:27.4017729+09:00",
+        "estimatedEnd": "2026-12-29T11:33:27.4047759+09:00",
+        "smoke": "PASS 1x60 2 checkpoints endMinPictures 1306",
+        "firstSegment": "RUNNING 4 devices 3600 seconds"
+      }
+    ],
     "history": [
       {
         "platform": "WPF",
@@ -189,6 +204,12 @@
       },
       {
         "platform": "WPF",
+        "testId": "hf31s.night.resume-start",
+        "runId": "s31-night-002-start",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
         "testId": "hf31s.delivery.verify",
         "runId": "s31-manager-014",
         "result": "PASS"
@@ -300,17 +321,22 @@
         "featureId": "mq.hf31s.night",
         "issueId": "mq.hf31s.ffprobe-missing",
         "updatedUtc": "2026-12-28T14:12:45.8549899Z",
-        "status": "Deferred",
+        "status": "Verified",
         "symptom": "Night31R preflight requires ffprobe.exe and runner could not start.",
         "causeStatus": "Confirmed",
         "cause": "ffmpeg.exe exists at GOM fixed path but no ffprobe.exe was found in process PATH or installed/fixed locations.",
-        "fix": null,
-        "nextCheck": "Provide verified ffprobe.exe without PATH mutation and rerun using a new Night path; do not resume as complete.",
+        "fix": "Reused R4.3.12 official Gyan Dev essentials 9.1 pair after exact archive and executable hash verification and H264 round trip.",
+        "nextCheck": "Existing Night run must finish 43,200 video seconds; no completion claim before final progress.",
         "testRefs": [
           {
             "platform": "WPF",
             "testId": "hf31s.night.preflight",
             "runId": "s31-night-001"
+          },
+          {
+            "platform": "WPF",
+            "testId": "hf31s.night.resume-start",
+            "runId": "s31-night-002-start"
           }
         ],
         "spanIds": [
@@ -454,16 +480,17 @@
     "Added Debug-only physical test window and Recorder markers",
     "Replaced start/end class button with HF31S hold status and stop/restart menu",
     "Fixed WPF worker-thread state access in hold sender",
-    "Recorded Night BLOCKED_PREFLIGHT instead of starting without ffprobe"
+    "Preserved initial Night BLOCKED_PREFLIGHT and resumed only after the prior verified ffprobe pair was restored",
+    "Started Night PID 44156 with child 14224; smoke PASS and first 4-device segment RUNNING"
   ],
   "risks": [
-    "12-hour night loopback was not started and has zero video seconds",
+    "12-hour Night is running but not complete; status is not a completion claim",
     "Quest UI sensor maintain wake restore and Recorder 3-minute physical tests are NOT_RUN",
     "Agent APK was not packaged or signed",
-    "Night progress has PID null until a verified ffprobe path is supplied"
+    "Night progress remains active and must be checked after the estimated end"
   ],
   "nextSteps": [
-    "Provide a verified ffprobe.exe path and launch Night31R.py to a new Night directory",
+    "Observe the active Night progress and preserve final result or failure evidence",
     "Run 1-device physical Debug protocol after Android APK is signed by the user",
     "Do not treat synthetic loopback as Quest sensor or 12-hour physical proof"
   ]

@@ -14,6 +14,7 @@ manager.integration20,PASS,1,17/17,17/17,Integration,Twenty-device input
 manager.connected20,PASS,1,20*184s exact,480 keep 20 end,Integration,Dispatcher-safe sender
 agent.compile,PASS,1,Debug/Release compile,success JVM179,Build,External clone due R.jar lock
 night.preflight,FAIL_ENV,1,ffmpeg ffprobe 5GB,ffprobe missing,Environment,No 12h start
+night.resume-start,PASS,1,smoke and segment1,1x60 smoke then 4x3600 RUNNING,LongStart,PID44156 child14224
+night.12h,RUNNING,0,43200 video seconds,videoSeconds 0 running segment1,LongTest,Not complete
 ui.runtime,NOT_RUN,0,Recorder lab DPI,none,DeviceBlocked,No safe UI isolation after current task
-night.12h,NOT_RUN,0,43200 video seconds,0,Blocked,ffprobe missing
 
