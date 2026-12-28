@@ -459,14 +459,16 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
                             IsEnabled="False" Click="AllDeviceStopAppBtn_Click" ToolTip="수업 앱을 종료합니다. 헤드셋 전원은 유지됩니다."/>
                 </StackPanel>
                 <WrapPanel VerticalAlignment="Center">
-                    <Button Style="{StaticResource Desk}" x:Name="ClassSessionButton31M"
-                            AutomationProperties.AutomationId="ClassSessionButton31M"
-                            Content="수업 시작" Background="#26856F" Foreground="#EEFFF9"
-                            Click="ClassSession31M_Click"
-                            ToolTip="수업 대상의 화면만 확인하고 필요한 기기를 한 번씩 깨웁니다. 앱 종료나 화면 유지 센서는 실행하지 않습니다."/>
-                    <TextBlock x:Name="ClassSessionStatus31M" VerticalAlignment="Center"
+                    <TextBlock x:Name="ClassSessionStatus31M" VerticalAlignment="Center" Focusable="True"
                                Foreground="#BFEBDD" FontSize="13" MaxWidth="360" Margin="8,0"
-                               TextWrapping="Wrap" Text="수업 시작 전"/>
+                               TextWrapping="Wrap" Text="HF31S · 연결 확인 중">
+                        <TextBlock.ContextMenu>
+                            <ContextMenu Background="#15192F" BorderBrush="#39405E" Padding="5">
+                                <MenuItem x:Name="HoldMenu31S" Style="{StaticResource TileMenu31H}"
+                                          Header="자동 화면 유지 중지" Click="ToggleHold31S"/>
+                            </ContextMenu>
+                        </TextBlock.ContextMenu>
+                    </TextBlock>
                     <Button x:Name="ScopeRoster" Style="{StaticResource Desk}" Padding="9,4" Background="#2A284A" Click="ShowClassroomRoster"
                             AutomationProperties.Name="{Binding Text,ElementName=ScopeText}">
                         <StackPanel>

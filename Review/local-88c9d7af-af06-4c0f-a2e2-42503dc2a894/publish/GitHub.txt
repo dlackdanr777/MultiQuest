@@ -1,0 +1,6 @@
+[Fix] HF31S 아침 Release/Debug와 자동 유지 야간 준비
+
+- 수업 시작 버튼을 제거하고 HF31S 상태·Shift/우클릭 유지 중지/재개와 dark 앱 종료 결과창을 추가했다.
+- Release와 Debug 전용 Lab UI를 분리하고 Recorder에 reason31s/holds/wakes/remaining/visual markers를 연결했다.
+- Release/Debug 빌드, Identity 115/115, 1/20대 Integration 17/17는 통과했으나 ffprobe 부재로 12시간 Night 본시험은 시작하지 않았다.
+

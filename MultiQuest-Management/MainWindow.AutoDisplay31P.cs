@@ -26,23 +26,33 @@ public partial class MainWindow
         internal int Port;
         internal long At,Next;
         internal bool Busy,Cancelled;
+        internal string Reply="요청 준비";
     }
+    private sealed record Dispatch31P(string Device,string Host,int Port,string Boot,string Session,long At);
 
     private bool Eligible31P(Device d,out string boot,out long at,out string phase)
     {
         boot=phase=""; at=0;
         var s=d.LastAgentStatus;
         var stamp=d.ConnectionDiagnostic.Snapshot.LastStatusResponseUtc;
-        if(ClassroomCommandsBlocked || s==null || !d.IsConnected || !ClassroomTarget.Connected(d) || d.HasIdentityConflict || d.HasIdentityNotice ||
-            !stamp.HasValue || (DateTimeOffset.UtcNow-stamp.Value).TotalMilliseconds is <0 or >=7000 ||
-            !AgentIdentity.IsValidDeviceId(d.AgentDeviceId) ||
+        if(ScopeBlocked || IntegrationTestRuntime.ReceiveIsolation){phase="검색 또는 격리 중";return false;}
+        if(s==null || !ClassroomTarget.Connected(d)){phase="기기 응답 대기";return false;}
+        if(!stamp.HasValue || (DateTimeOffset.UtcNow-stamp.Value).TotalMilliseconds is <0 or >=7000){
+            phase="최신 상태 대기";return false;}
+        if(d.HasIdentityConflict || d.HasIdentityNotice || !AgentIdentity.IsValidDeviceId(d.AgentDeviceId) ||
             !string.Equals(d.AgentDeviceId,s.DeviceId,StringComparison.OrdinalIgnoreCase) ||
-            Devices.Count(x=>string.Equals(x.AgentDeviceId,d.AgentDeviceId,StringComparison.OrdinalIgnoreCase))!=1 ||
-            !IPAddress.TryParse(d.AgentHost,out var ip) || ip.AddressFamily!=System.Net.Sockets.AddressFamily.InterNetwork ||
-            IPAddress.IsLoopback(ip) || d.AgentStatusPort is <1 or >65535 ||
-            !s.CommandTargetValidationSupported || s.ManagementNetworkAvailable==false ||
-            s.ThermalStatus is >=3 || s.BatterySampleValid!=true || s.BatterySampleAgeMs is not (>=0 and <30000) ||
-            s.Battery is <15 or >100 || ConnectionDiagnosticPolicy.IsManualStop(s) ||
+            Devices.Count(x=>string.Equals(x.AgentDeviceId,d.AgentDeviceId,StringComparison.OrdinalIgnoreCase))!=1){
+            phase="기기 등록 확인";return false;}
+        if(!IPAddress.TryParse(d.AgentHost,out var ip) || ip.AddressFamily!=System.Net.Sockets.AddressFamily.InterNetwork ||
+           IPAddress.IsLoopback(ip) || d.AgentStatusPort is <0 or >65535 || s.ManagementNetworkAvailable==false){
+            phase="주소 또는 네트워크 확인";return false;}
+        if(!s.CommandTargetValidationSupported){phase="Agent 업데이트 확인";return false;}
+        if(s.ThermalStatus>=3){phase="발열로 보류";return false;}
+        if(s.BatterySampleValid!=true || s.BatterySampleAgeMs is not (>=0 and <30000) ||
+           s.Battery is <15 or >100){phase="배터리 확인";return false;}
+        if(ConnectionDiagnosticPolicy.IsManualStop(s)){phase="기기에서 화면 공유 중지됨";return false;}
+        phase="Agent 자동 유지 지원 확인";
+        if(
             s.ClassroomDisplay is not JsonElement cd || cd.ValueKind!=JsonValueKind.Object ||
             !cd.TryGetProperty("auto31q",out var info) || info.ValueKind!=JsonValueKind.Object ||
             !info.TryGetProperty("configured",out var config) || config.ValueKind!=JsonValueKind.True ||
@@ -50,27 +60,46 @@ public partial class MainWindow
             !Guid.TryParseExact(b.GetString(),"D",out _) ||
             !info.TryGetProperty("at",out var ts) || ts.ValueKind!=JsonValueKind.Number || !ts.TryGetInt64(out at) || at<0 ||
             !info.TryGetProperty("phase",out var st) || st.ValueKind!=JsonValueKind.String)return false;
-        boot=b.GetString()!; phase=st.GetString()!;
+        if(info.TryGetProperty("blocked",out var flag) && flag.ValueKind==JsonValueKind.True){
+            phase="Agent에서 화면 유지 중지됨";return false;}
+        boot=b.GetString()!; phase=Phase31P(s) ?? "unknown";
         return true;
     }
 
+    private static int Port31S(Device d)=>d.AgentStatusPort==0?18080:d.AgentStatusPort;
+    private readonly Dictionary<Device,string> _reason31S=new();
     private void Tick31P()
     {
         _requested31P=_supported31P=0;
+        _reason31S.Clear();
         if (_paused31P || _ending31P || _isShuttingDown || IntegrationTestRuntime.IsEnabled) return;
         long now=Environment.TickCount64;
         var live=new HashSet<Device>();
         foreach(var d in Devices.ToArray())
         {
-            if(!Eligible31P(d,out var boot,out long at,out var phase))continue;
+            if(!Eligible31P(d,out var boot,out long at,out var phase)){_reason31S[d]=phase;continue;}
             if(_holds31P.TryGetValue(d,out var h) &&
-                (h.Boot!=boot || h.Host!=d.AgentHost || h.Id!=d.AgentDeviceId || h.Port!=d.AgentStatusPort))continue;
+                (h.Boot!=boot || h.Host!=d.AgentHost || h.Id!=d.AgentDeviceId || h.Port!=Port31S(d)))continue;
             if(h==null)
             {
-                h=new Hold31P{Id=d.AgentDeviceId!,Host=d.AgentHost!,Port=d.AgentStatusPort,Boot=boot,Session=_session31P};
+                h=new Hold31P{Id=d.AgentDeviceId!,Host=d.AgentHost!,Port=Port31S(d),Boot=boot,Session=_session31P};
                 _holds31P.Add(d,h);
             }
             live.Add(d);
+            _reason31S[d]=phase switch {
+                "waking"=>"화면 깨우는 중",
+                "wake_limit" or "release_requested_wake_limit"=>"기기를 다시 착용해 주세요",
+                "local_stop"=>"기기에서 유지 중지",
+                "guard" or "release_requested_guard"=>"배터리·온도 확인",
+                "release_error" or "storage_error"=>"기기 설정 확인",
+                "sharing" or "release_requested_sharing"=>"화면 공유 상태 확인",
+                "requested"=>"유지 요청 중",
+                "link" or "release_requested_link"=>"교사 PC와 연결 확인",
+                "expired" or "release_requested_expired"=>"유지 요청 만료",
+                "power" or "release_requested_power"=>"전원 상태 확인",
+                "error" or "release_requested_error"=>"기기에서 유지 요청 실패",
+                _=>h.Reply
+            };
             _supported31P++;
             if(phase=="requested")_requested31P++;
             if(at<h.At)continue;
@@ -92,22 +121,64 @@ public partial class MainWindow
     {
         string action=end?"end":"keep";
         await _send31P.WaitAsync();
+        string? feedback=null;
         try
         {
-            if(!end && (h.Cancelled || _paused31P || _isShuttingDown))return;
-            string device=h.Id, boot=h.Boot, session=h.Session;
-            long at=h.At;
-            var uri=new UriBuilder("http",h.Host,h.Port,"/command/target/"+Uri.EscapeDataString(device)+"/display31q").Uri;
+            Dispatch31P request31P;
+            if(!end)
+            {
+                if(Dispatcher.HasShutdownStarted)return;
+                Dispatch31P? current=await Dispatcher.InvokeAsync(() =>
+                {
+                    if(h.Cancelled || _paused31P || _isShuttingDown || IntegrationTestRuntime.IsEnabled)return null;
+                    var row=_holds31P.FirstOrDefault(pair=>ReferenceEquals(pair.Value,h)).Key;
+                    if(row==null || !Devices.Contains(row) ||
+                       !Eligible31P(row,out var currentBoot,out var currentAt,out _) ||
+                       currentBoot!=h.Boot || row.AgentHost!=h.Host || row.AgentDeviceId!=h.Id ||
+                       Port31S(row)!=h.Port || currentAt<h.At)return null;
+                    h.At=currentAt;
+                    return new Dispatch31P(h.Id,h.Host,h.Port,h.Boot,h.Session,currentAt);
+                });
+                if(current==null)return;
+                request31P=current;
+            }
+            else request31P=new(h.Id,h.Host,h.Port,h.Boot,h.Session,h.At);
+            string device=request31P.Device, boot=request31P.Boot, session=request31P.Session;
+            long at=request31P.At;
+            var uri=new UriBuilder("http",request31P.Host,request31P.Port,"/command/target/"+Uri.EscapeDataString(device)+"/display31q").Uri;
             using var request=new HttpRequestMessage(HttpMethod.Post,uri);
             request.Headers.Add("X-MultiQuest-Expected-DeviceId",device);
             request.Headers.Add("X-MultiQuest-Manager","MultiQuest-1");
             request.Content=new StringContent(JsonSerializer.Serialize(new {device,boot,at,session,action}),Encoding.UTF8,"application/json");
             using var reply=await DisplayHttp31P.SendAsync(request);
+            if(!end)feedback=reply.IsSuccessStatusCode?"Agent 반영 대기":$"요청 거절 HTTP {(int)reply.StatusCode}";
             if(!reply.IsSuccessStatusCode)
                 System.Diagnostics.Debug.WriteLine("[31P] "+action+" "+reply.StatusCode);
         }
-        catch(Exception e){System.Diagnostics.Debug.WriteLine("[31P] "+action+" "+e.GetType().Name);}
-        finally { if(!end)h.Busy=false; _send31P.Release(); }
+        catch(Exception e)
+        {
+            if(!end)feedback="기기 응답 없음";
+            System.Diagnostics.Debug.WriteLine("[31P] "+action+" "+e.GetType().Name);
+        }
+        finally
+        {
+            if(!end && !Dispatcher.HasShutdownStarted)
+            {
+                try
+                {
+                    await Dispatcher.InvokeAsync(() =>
+                    {
+                        h.Busy=false;
+                        if(feedback!=null)h.Reply=feedback;
+                    });
+                }
+                catch(Exception e)
+                {
+                    System.Diagnostics.Debug.WriteLine("[31P] state "+e.GetType().Name);
+                }
+            }
+            _send31P.Release();
+        }
     }
 
     private async Task End31P()
@@ -143,17 +214,28 @@ public partial class MainWindow
         if(s?.ClassroomDisplay is JsonElement cd && cd.ValueKind==JsonValueKind.Object &&
            cd.TryGetProperty("auto31q",out var t) && t.ValueKind==JsonValueKind.Object &&
            t.TryGetProperty("phase",out var v) && v.ValueKind==JsonValueKind.String)
-           return v.GetString();
+           {
+            var phase=v.GetString();
+            return phase is "waiting" or "requested" or "waking" or "wake_limit" or "guard" or
+                "release_error" or "storage_error" or "local_stop" or "link" or "expired" or "sharing" or
+                "error" or "service" or "teacher" or "power" or "storage" or "reopen" or
+                "release_requested_service" or "release_requested_local_stop" or "release_requested_link" or
+                "release_requested_guard" or "release_requested_expired" or "release_requested_teacher" or
+                "release_requested_wake_limit" or "release_requested_sharing" or "release_requested_error" or
+                "release_requested_reopen" or "release_requested_power" ? phase : "unknown";
+        }
         return null;
     }
 
     private void Paint31P()
     {
-        ClassSessionButton31M.Content=_paused31P?"화면 유지 재개":"화면 유지 중지";
-        ClassSessionButton31M.ToolTip="등록 기기가 연결되면 벗어 둔 기기에도 주변 영상이 보일 수 있어요. 중지하면 유지 해제를 요청합니다.";
-        ClassSessionButton31M.IsEnabled=!_ending31P;
-        ClassSessionStatus31M.Text=
-            _paused31P?"유지 중지 · 기기 절전 확인":$"화면 유지 요청 {_requested31P}/{Devices.Count}대 · 영상 {Devices.Count(IsClassSessionReady31M)}대";
-        ClassSessionStatus31M.ToolTip=$"자동 유지 지원 및 준비 {_supported31P}대. 요청 수는 센서 확인 결과가 아닙니다. 수업 후 화면 유지를 중지하세요.";
+        if(HoldMenu31S!=null){
+            HoldMenu31S.Header=_paused31P?"자동 화면 유지 재개":"자동 화면 유지 중지";
+            HoldMenu31S.IsEnabled=!_ending31P;
+        }
+        string hint=_reason31S.Count==1?_reason31S.Values.First():$"화면 유지 요청 {_requested31P}/{Devices.Count}대";
+        ClassSessionStatus31M.Text="HF31S · "+(_paused31P?"화면 유지 중지":hint);
+        ClassSessionStatus31M.ToolTip="연결 시 자동 요청 · 우클릭으로 중지 또는 재개 · 실제 영상은 직접 확인하세요.\n"+
+            string.Join("\n",_reason31S.Select(x=>$"#{x.Key.DisplayNumber}  {x.Value}"));
     }
 }

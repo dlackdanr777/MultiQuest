@@ -6065,11 +6065,12 @@ namespace MultiQuest_Management
                         .Concat(failed.Select(x => "[실패] " + x))
                         .OrderBy(x => x));
 
-                ShowMsg(
-                    "앱 종료 요청 결과\n" +
-                    $"접수 {accepted}대 · 확인 필요 {uncertain.Count}대 · 실패 {failed.Count}대\n" +
-                    "종료 여부는 기기에서 확인하세요." +
-                    (details.Length == 0 ? "" : $"\n\n{details}"));
+                // Restore polling and release the fleet command guard before opening the result.
+                Dispatcher.BeginInvoke(DispatcherPriority.Normal,new Action(() =>
+                {
+                    if (!_isShuttingDown && IsVisible)
+                        ShowStopResult31S(accepted,uncertain.Count,failed.Count,details);
+                }));
             }
             finally
             {

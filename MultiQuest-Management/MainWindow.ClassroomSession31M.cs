@@ -65,56 +65,9 @@ public partial class MainWindow
         UpdateClassSessionButton31M();
     }
 
-    private void ClassSession31M_Click(
-        object sender,
-        RoutedEventArgs e)
+    private void ToggleHold31S(object sender,RoutedEventArgs e)
     {
-        if (_isShuttingDown)
-            return;
-        if (!IntegrationTestRuntime.IsEnabled) { Toggle31P(); return; }
-        if (_classSession31M?.IsOpen == true)
-        {
-            if (!IntegrationTestRuntime.IsEnabled &&
-                System.Windows.MessageBox.Show(
-                    this,
-                    "수업 준비 세션을 종료할까요?\n기기의 앱 종료나 화면 공유 중지는 실행하지 않습니다.",
-                    "수업 종료",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Question,
-                    MessageBoxResult.No) != MessageBoxResult.Yes)
-                return;
-            EndClassSession31M("teacher_end");
-            return;
-        }
-
-        if (Devices.Count == 0)
-        {
-            ShowMsg("등록된 수업 기기가 없습니다. 기기를 먼저 등록해 주세요.");
-            return;
-        }
-
-        int ready = Devices.Count(IsClassSessionReady31M);
-        int offline = Devices.Count(device =>
-            !ClassroomTarget.Connected(device));
-        int invalid = Devices.Count(device =>
-            !AgentIdentity.IsValidDeviceId(device.AgentDeviceId));
-        if (!IntegrationTestRuntime.IsEnabled &&
-            System.Windows.MessageBox.Show(
-                this,
-                $"등록 {Devices.Count}대 중 현재 영상 확인 {ready}대입니다.\n" +
-                $"연결 미확인 {offline}대 · ID 미확인 {invalid}대도 준비 대상에서 제외하지 않습니다.\n\n" +
-                "잠든 기기에 화면 켜기를 요청할까요? 배터리 15% 미만이거나 잔량이 불확실하면 요청하지 않아요.\n" +
-                "벗어 두면 다시 잠들 수 있어요. 화면 유지 시험은 헤드셋에서 따로 시작하세요.",
-                "수업 시작",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Question,
-                MessageBoxResult.No) != MessageBoxResult.Yes)
-            return;
-
-#if MQ_FIELD_31K
-        StopAuto31N("class");
-#endif
-        BeginClassSession31M();
+        if (!_isShuttingDown && !IntegrationTestRuntime.IsEnabled) Toggle31P();
     }
 
     private void BeginClassSession31M()
@@ -380,59 +333,19 @@ public partial class MainWindow
 
     private void UpdateClassSessionButton31M()
     {
-        if (ClassSessionButton31M == null)
+        if(ClassSessionStatus31M==null)return;
+        if(IntegrationTestRuntime.IsEnabled){
+            ClassSessionStatus31M.Text="HF31S · 격리 시험 · 실제 기기 제어 꺼짐";
+            if(HoldMenu31S!=null)HoldMenu31S.IsEnabled=false;
             return;
+        }
 #if MQ_FIELD_31K
-        if (_pulseN!=null)
-        {
-            ClassSessionButton31M.IsEnabled=false;
-            if (ClassSessionStatus31M!=null) ClassSessionStatus31M.Text=_autoTextN;
+        if(_pulseN!=null){
+            ClassSessionStatus31M.Text="HF31S · "+_autoTextN;
             return;
         }
 #endif
-        if (!IntegrationTestRuntime.IsEnabled) { Paint31P(); return; }
-        ClassroomSession31M? session = _classSession31M;
-        if (session?.IsOpen != true)
-        {
-            ClassSessionButton31M.Content = "수업 시작";
-            ClassSessionButton31M.ToolTip =
-                "현재 등록 기기를 준비 상태로 확인합니다. 화면 유지 센서는 실행하지 않습니다.";
-            ClassSessionButton31M.IsEnabled =
-                Devices.Count > 0 &&
-                !ClassroomCommandsBlocked;
-            if (ClassSessionStatus31M != null)
-            {
-                string status =
-                    "수업 시작 전 · 영상 " +
-                    Devices.Count(IsClassSessionReady31M) +
-                    "/" + Devices.Count + "대";
-#if MQ_FIELD_31K
-                status = TrialCaption31N() ?? status;
-#endif
-                ClassSessionStatus31M.Text = status;
-            }
-            return;
-        }
-
-        string phase = session.Phase ==
-            ClassroomSessionPhase31M.Preparing
-            ? "수업 준비 중"
-            : "수업 중";
-        int attention =
-            Math.Max(0, session.TargetCount - session.ReadyCount);
-        string progress =
-            $"{phase} · 영상 {session.ReadyCount}/" +
-            $"{session.TargetCount}대 · 확인 필요 {attention}대";
-        ClassSessionButton31M.Content =
-            session.Phase == ClassroomSessionPhase31M.Preparing
-                ? "수업 준비 취소"
-                : "수업 종료";
-        ClassSessionButton31M.IsEnabled =
-            !ClassroomCommandsBlocked || attention > 0;
-        ClassSessionStatus31M.Text = progress;
-        ClassSessionStatus31M.ToolTip = attention > 0
-            ? "잠든 기기는 한 번만 깨워요. 영상이 보이지 않으면 헤드셋을 쓰고 화면 공유를 확인하세요."
-            : "학생 화면이 움직이는지 확인하세요. 화면 유지 시험은 헤드셋에서 시작해요.";
+        Paint31P();
     }
 
     internal object? ClassSessionSnapshot31M() =>

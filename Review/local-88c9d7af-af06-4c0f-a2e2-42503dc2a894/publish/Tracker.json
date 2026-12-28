@@ -1,0 +1,470 @@
+{
+  "schemaVersion": 1,
+  "taskId": "local-88c9d7af-af06-4c0f-a2e2-42503dc2a894",
+  "project": "MultiQuest Manager and Agent",
+  "rulesVersion": "v1.14.26",
+  "status": "PARTIAL",
+  "recommended": {
+    "model": "mai-code-2",
+    "effort": "xhigh",
+    "mode": "Precision",
+    "division": "Director First"
+  },
+  "actual": {
+    "model": null,
+    "effort": null,
+    "mode": "Precision",
+    "credits": null,
+    "creditsSource": "Unknown"
+  },
+  "segments": [
+    {
+      "startUtc": "2026-12-28T13:59:20.341Z",
+      "endUtc": "2026-12-28T14:16:29.524714Z",
+      "featureId": "mq.hf31s.night",
+      "featureRunId": null,
+      "kind": "Observed task"
+    }
+  ],
+  "git": {
+    "managerHead": "6b245dec9030d0efd296f994938ff98bb325d8ea",
+    "agentHead": "ccdec8aa35e2e66c7111be22956f3c408d5809af",
+    "staged": false,
+    "committed": false,
+    "pushed": false
+  },
+  "timingSeconds": {
+    "observedElapsed": 1029.184,
+    "precision": "user timestamp through report ID creation",
+    "estimated": false
+  },
+  "build": {
+    "managerRelease": "PASS 0 errors 644 warnings MQField31K=false",
+    "managerDebug": "PASS 0 errors 644 warnings MQField31K=true",
+    "agent": "Debug/Release compile PASS Release JVM 179/179 in external clone",
+    "night": "BLOCKED_PREFLIGHT ffprobe.exe missing PID null"
+  },
+  "tests": {
+    "correlationId": null,
+    "historyVersion": 1,
+    "projectKey": "MultiQuest-Manager-Agent",
+    "runCount": 21,
+    "cadence": {
+      "version": 1,
+      "batches": [
+        {
+          "size": "D4",
+          "changes": 3,
+          "trigger": "Risk",
+          "duplicateSkips": 0
+        }
+      ],
+      "foundIssueIds": [
+        "mq.hf31s.wpf-worker-ui-guard",
+        "mq.hf31s.bg1002-shared-obj",
+        "mq.hf31s.gradle-r-jar-lock",
+        "mq.hf31s.ffprobe-missing"
+      ]
+    },
+    "history": [
+      {
+        "platform": "WPF",
+        "testId": "hf31s.running.check",
+        "runId": "s31-manager-001",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31s.manager.preflight",
+        "runId": "s31-manager-002",
+        "result": "PASS"
+      },
+      {
+        "platform": "Android",
+        "testId": "hf31s.agent.preflight",
+        "runId": "s31-agent-001",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31s.manager.apply-post",
+        "runId": "s31-manager-003",
+        "result": "PASS"
+      },
+      {
+        "platform": "Android",
+        "testId": "hf31s.agent.apply-post",
+        "runId": "s31-agent-002",
+        "result": "PASS"
+      },
+      {
+        "platform": "Android",
+        "testId": "hf31s.lease12h",
+        "runId": "s31-agent-003",
+        "result": "PASS"
+      },
+      {
+        "platform": "Android",
+        "testId": "hf31s.java.policy",
+        "runId": "s31-agent-004",
+        "result": "PASS"
+      },
+      {
+        "platform": "DotNetConsole",
+        "testId": "hf31s.manager.policy100",
+        "runId": "s31-manager-004",
+        "result": "PASS"
+      },
+      {
+        "platform": "DotNetConsole",
+        "testId": "hf31s.night.self",
+        "runId": "s31-manager-005",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31s.manager.release.shared-obj",
+        "runId": "s31-manager-006",
+        "result": "FAIL"
+      },
+      {
+        "platform": "Android",
+        "testId": "hf31s.agent.debug.rjar-lock",
+        "runId": "s31-agent-005",
+        "result": "FAIL"
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31s.manager.release.stale-retry",
+        "runId": "s31-manager-007",
+        "result": "FAIL"
+      },
+      {
+        "platform": "Android",
+        "testId": "hf31s.agent.clone.compile",
+        "runId": "s31-agent-006",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31s.manager.release.isolated",
+        "runId": "s31-manager-008",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31s.manager.debug.isolated",
+        "runId": "s31-manager-009",
+        "result": "PASS"
+      },
+      {
+        "platform": "DotNetConsole",
+        "testId": "hf31s.identity115",
+        "runId": "s31-manager-010",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31s.integration1",
+        "runId": "s31-manager-011",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31s.integration20",
+        "runId": "s31-manager-012",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31s.connected20",
+        "runId": "s31-manager-013",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31s.night.preflight",
+        "runId": "s31-night-001",
+        "result": "BLOCKED"
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31s.delivery.verify",
+        "runId": "s31-manager-014",
+        "result": "PASS"
+      },
+      {
+        "platform": "Android",
+        "testId": "hf31s.agent.apk",
+        "runId": null,
+        "result": "NOT_RUN"
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31s.night12h",
+        "runId": null,
+        "result": "NOT_RUN"
+      },
+      {
+        "platform": "UnityXR",
+        "testId": "hf31s.quest.ui.sensor",
+        "runId": null,
+        "result": "NOT_RUN"
+      }
+    ],
+    "issuesVersion": 1,
+    "issues": [
+      {
+        "module": "Manager",
+        "featureId": "mq.hf31s.night",
+        "issueId": "mq.hf31s.wpf-worker-ui-guard",
+        "updatedUtc": "2026-12-28T14:12:45.8549899Z",
+        "status": "Verified",
+        "symptom": "S patch revalidated Devices and Hold state on a worker continuation after semaphore wait.",
+        "causeStatus": "Confirmed",
+        "cause": "UI-owned collection and Reply/Busy fields were read and written outside Dispatcher.",
+        "fix": "Snapshot and guard on Dispatcher before HTTP, then dispatch Reply/Busy completion state.",
+        "nextCheck": "Retain fake 20-device exact-source transport and WPF thread ownership review.",
+        "testRefs": [
+          {
+            "platform": "WPF",
+            "testId": "hf31s.connected20",
+            "runId": "s31-manager-013"
+          },
+          {
+            "platform": "WPF",
+            "testId": "hf31s.manager.debug.isolated",
+            "runId": "s31-manager-009"
+          }
+        ],
+        "spanIds": [
+          "s31-dispatch-fix"
+        ]
+      },
+      {
+        "module": "Manager Build",
+        "featureId": "mq.hf31s.night",
+        "issueId": "mq.hf31s.bg1002-shared-obj",
+        "updatedUtc": "2026-12-28T14:12:45.8549899Z",
+        "status": "Verified",
+        "symptom": "Shared Release obj missed changing BAML files on two builds.",
+        "causeStatus": "Confirmed",
+        "cause": "Shared WPF obj generation under the repository was unstable for the no-incremental output build.",
+        "fix": "Built Release and Debug with fully separate --artifacts-path directories then copied completed output.",
+        "nextCheck": "Do not mix Release/Debug obj or use shared project obj for night delivery.",
+        "testRefs": [
+          {
+            "platform": "WPF",
+            "testId": "hf31s.manager.release.shared-obj",
+            "runId": "s31-manager-006"
+          },
+          {
+            "platform": "WPF",
+            "testId": "hf31s.manager.release.isolated",
+            "runId": "s31-manager-008"
+          }
+        ],
+        "spanIds": [
+          "s31-manager-artifacts"
+        ]
+      },
+      {
+        "module": "Agent Build",
+        "featureId": "mq.hf31s.night",
+        "issueId": "mq.hf31s.gradle-r-jar-lock",
+        "updatedUtc": "2026-12-28T14:12:45.8549899Z",
+        "status": "Verified",
+        "symptom": "Debug processDebugResources could not delete R.jar.",
+        "causeStatus": "Confirmed",
+        "cause": "Existing VS Code Gradle/Kotlin daemons held generated output.",
+        "fix": "Built exact HEAD plus S two-file external clone with JDK17; no PID termination.",
+        "nextCheck": "Keep release/debug output isolated from shared editor daemons.",
+        "testRefs": [
+          {
+            "platform": "Android",
+            "testId": "hf31s.agent.debug.rjar-lock",
+            "runId": "s31-agent-005"
+          },
+          {
+            "platform": "Android",
+            "testId": "hf31s.agent.clone.compile",
+            "runId": "s31-agent-006"
+          }
+        ],
+        "spanIds": [
+          "s31-agent-clone"
+        ]
+      },
+      {
+        "module": "Night",
+        "featureId": "mq.hf31s.night",
+        "issueId": "mq.hf31s.ffprobe-missing",
+        "updatedUtc": "2026-12-28T14:12:45.8549899Z",
+        "status": "Deferred",
+        "symptom": "Night31R preflight requires ffprobe.exe and runner could not start.",
+        "causeStatus": "Confirmed",
+        "cause": "ffmpeg.exe exists at GOM fixed path but no ffprobe.exe was found in process PATH or installed/fixed locations.",
+        "fix": null,
+        "nextCheck": "Provide verified ffprobe.exe without PATH mutation and rerun using a new Night path; do not resume as complete.",
+        "testRefs": [
+          {
+            "platform": "WPF",
+            "testId": "hf31s.night.preflight",
+            "runId": "s31-night-001"
+          }
+        ],
+        "spanIds": [
+          "s31-night-block"
+        ]
+      }
+    ],
+    "workAllocation": {
+      "version": 1,
+      "planned": "Director First",
+      "actual": "Executor First",
+      "changeReason": "No live director model; exact kit and source reviews were completed in-place.",
+      "features": [
+        {
+          "featureId": "mq.hf31s.night",
+          "featureRunId": null,
+          "requiredTests": [
+            "hf31s.manager.build.release.isolated",
+            "hf31s.manager.build.debug.isolated",
+            "hf31s.agent.clone.compile",
+            "hf31s.night12h"
+          ],
+          "verified": false
+        }
+      ],
+      "directorModel": "Unknown",
+      "source": "UserConfirmed",
+      "codeProvided": true,
+      "testsProvided": true,
+      "checks": [
+        {
+          "kind": "Static",
+          "result": "PASS",
+          "evidence": "7+2 patch exact and diff check"
+        },
+        {
+          "kind": "Build",
+          "result": "PASS",
+          "evidence": "Release Debug Agent compile"
+        },
+        {
+          "kind": "Mock",
+          "result": "PASS",
+          "evidence": "Identity Integration 1/20 and exact sender 20"
+        },
+        {
+          "kind": "Play",
+          "result": "NOT_RUN",
+          "evidence": "Physical UI isolation and Recorder not run"
+        },
+        {
+          "kind": "Device",
+          "result": "NOT_RUN",
+          "evidence": "No Quest ADB LAN sensor operation"
+        }
+      ],
+      "prepSeconds": null,
+      "adoption": "Modified",
+      "executorFilesChanged": 9,
+      "reason": "HF31S kit adopted plus one WPF Dispatcher ownership fix; night runner blocked before start."
+    }
+  },
+  "rework": {
+    "count": 3,
+    "failures": 4,
+    "firstFailure": "Release shared-obj BG1002 missing BAML",
+    "resolution": "Isolated artifacts, isolated Agent clone and blocked Night without ffprobe workarounds"
+  },
+  "usage": {
+    "model": null,
+    "effort": null,
+    "credits": null,
+    "attribution": {
+      "version": 1,
+      "spans": [
+        {
+          "spanId": "s31-dispatch-fix",
+          "featureId": "mq.hf31s.night",
+          "stage": "Fix",
+          "startUtc": null,
+          "endUtc": null,
+          "platform": "WPF",
+          "testId": "hf31s.connected20",
+          "runId": "s31-manager-013",
+          "eventRefs": [],
+          "basis": "Unknown",
+          "nanoAiu": null,
+          "reason": "Usage events were not exposed"
+        },
+        {
+          "spanId": "s31-manager-artifacts",
+          "featureId": "mq.hf31s.night",
+          "stage": "Build",
+          "startUtc": null,
+          "endUtc": null,
+          "platform": "WPF",
+          "testId": "hf31s.manager.release.isolated",
+          "runId": "s31-manager-008",
+          "eventRefs": [],
+          "basis": "Unknown",
+          "nanoAiu": null,
+          "reason": "Usage events were not exposed"
+        },
+        {
+          "spanId": "s31-agent-clone",
+          "featureId": "mq.hf31s.night",
+          "stage": "Build",
+          "startUtc": null,
+          "endUtc": null,
+          "platform": "Android",
+          "testId": "hf31s.agent.clone.compile",
+          "runId": "s31-agent-006",
+          "eventRefs": [],
+          "basis": "Unknown",
+          "nanoAiu": null,
+          "reason": "Usage events were not exposed"
+        },
+        {
+          "spanId": "s31-night-block",
+          "featureId": "mq.hf31s.night",
+          "stage": "Test",
+          "startUtc": null,
+          "endUtc": null,
+          "platform": "WPF",
+          "testId": "hf31s.night.preflight",
+          "runId": "s31-night-001",
+          "eventRefs": [],
+          "basis": "Unknown",
+          "nanoAiu": null,
+          "reason": "Usage events were not exposed"
+        }
+      ],
+      "totalNanoAiu": null,
+      "unassignedNanoAiu": null,
+      "reason": "Runtime usage ledger was not exposed"
+    }
+  },
+  "changes": [
+    "Applied HF31S Manager 7-path and Agent 2-path changes",
+    "Prepared separate morning Release and Debug delivery folders",
+    "Added Debug-only physical test window and Recorder markers",
+    "Replaced start/end class button with HF31S hold status and stop/restart menu",
+    "Fixed WPF worker-thread state access in hold sender",
+    "Recorded Night BLOCKED_PREFLIGHT instead of starting without ffprobe"
+  ],
+  "risks": [
+    "12-hour night loopback was not started and has zero video seconds",
+    "Quest UI sensor maintain wake restore and Recorder 3-minute physical tests are NOT_RUN",
+    "Agent APK was not packaged or signed",
+    "Night progress has PID null until a verified ffprobe path is supplied"
+  ],
+  "nextSteps": [
+    "Provide a verified ffprobe.exe path and launch Night31R.py to a new Night directory",
+    "Run 1-device physical Debug protocol after Android APK is signed by the user",
+    "Do not treat synthetic loopback as Quest sensor or 12-hour physical proof"
+  ]
+}

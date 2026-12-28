@@ -117,7 +117,7 @@ public partial class MainWindow
             mark.Click+=(_,_)=>run?.Mark(label);
             marks.Items.Add(mark);
         }
-#if MQ_FIELD_31K
+#if MQ_FIELD_31K && DEBUG
         var autoTest = new System.Windows.Controls.MenuItem { Header="자동 화면 복귀 시험 · 3분" };
         autoTest.Click+=(_,_)=>{ if (run!=null && !saving) ToggleAuto31N(); };
         marks.Items.Add(autoTest);
@@ -212,6 +212,11 @@ public partial class MainWindow
             catch(Exception ex) { await Finish("sample_error_"+ex.GetType().Name); }
         }
         timer.Tick+=async (_,_)=>await Tick();
+#if DEBUG
+        InstallLab31R(()=>run!=null && !saving && !run.Failed,
+            ()=>run==null?"기록 꺼짐":$"표본 {run.Samples}  ·  누락 {run.Drops}  ·  기기 {run.LastCount}대",
+            code=>run!=null && !saving && !run.Failed && run.MarkLab31R(code));
+#endif
         bool started31K=false;
         async void StartAutomatic(object? sender,EventArgs e)
         {
@@ -315,6 +320,13 @@ public partial class MainWindow
         internal bool Automatic31D;
         internal int Drops, Samples, LastCount;
         private readonly List<object> marks=new();
+        private int sentMarks31R;
+#if DEBUG
+        internal bool MarkLab31R(string label){
+            if(marks.Count>=1000)return false;
+            Mark(label);return true;
+        }
+#endif
         internal void Mark(string label)
         {
             if(marks.Count<1000)marks.Add(new {ms=Elapsed,label});
@@ -336,6 +348,9 @@ public partial class MainWindow
             long stamp=Interlocked.Read(ref window._cpuAt441);
             double load=window._lastCpuSample;
             double? cpu=stamp>0 && now-stamp is >=0 and <5000 && load is >=0 and <=100 ? load:null;
+#if DEBUG
+            var lab=window._lab31R==null ? null : new StringBuilder();
+#endif
             var rows=new List<object>();
             var unique=window.Devices.Where(x=>!string.IsNullOrEmpty(x.AgentDeviceId))
                 .GroupBy(x=>x.AgentDeviceId,StringComparer.OrdinalIgnoreCase)
@@ -413,7 +428,26 @@ public partial class MainWindow
                         Math.Abs(at-prior.At)>=250)
                         last[key]=(t.PlayerSessionGeneration,at,pic,bytes,lost);
                 }
+                JsonElement? hold=s?.ClassroomDisplay is JsonElement root31 && root31.ValueKind==JsonValueKind.Object &&
+                    root31.TryGetProperty("auto31q",out var q31) && q31.ValueKind==JsonValueKind.Object ? q31:null;
+                long? Counter(string name)=>hold is JsonElement h && h.TryGetProperty(name,out var x) &&
+                    x.ValueKind==JsonValueKind.Number && x.TryGetInt64(out var n) && n>=0 ? n:null;
+                string? stage=Phase31P(s);
+#if DEBUG
+                string show=stage switch {
+                    "requested"=>"유지 요청", "wake_limit" or "release_requested_wake_limit"=>"깨우기 제한", "waking"=>"깨우는 중",
+                    "local_stop"=>"직접 중지", "release_error"=>"해제 오류", "storage_error"=>"저장 오류",
+                    "waiting"=>"대기", null=>fresh?"정보 없음":"응답 대기",
+                    _ when stage.StartsWith("release_requested_")=>"해제 요청", _=>"유지 보류"
+                };
+                string screen=!power?"미확인":s?.Interactive==true && s.MirrorDisplayState!=1 && !s.DeviceIdle?"켜짐":"꺼짐·절전";
+                lab?.AppendLine($"Q{num:00}  ·  #{d.DisplayNumber}    {show}    전원 {screen}    공유 {s?.StreamState ?? "—"}")
+                   .AppendLine($"표시 {displayFps?.ToString("0.0") ?? "—"} fps   수신 {rxMbps?.ToString("0.00") ?? "—"} Mbps   유지 {Counter("holds")?.ToString() ?? "—"}회   깨우기 {Counter("wakes")?.ToString() ?? "—"}회   남은 시간 {Counter("remaining")/1000}초");
+#endif
                 rows.Add(new {
+                    reason31s=window._reason31S.TryGetValue(d,out var why31s)?why31s:null,
+                    holdCount31R=Counter("holds"),wakeCount31R=Counter("wakes"),releaseCount31R=Counter("ends"),
+                    holdAge31R=Counter("holdAge"),remaining31R=Counter("remaining"),
                     displayFps,rxMbps,lostDelta,intervalMs,
                     detail800=Flag("detail800"),build412=Flag("build412"), resize412=Flag("resize412"), enabled441=Flag("enabled"),
                     lease441=Flag("lease"), width412=Number("width412"), want412=Number("want412"),
@@ -421,7 +455,7 @@ public partial class MainWindow
                     duration412=Number("duration412"), target441=Number("target"),
                     lastAcceptedWidth=offer?.LastWidth,lastAcceptedLimit=offer?.Limit,
                     offerAgeMs=offer==null?(long?)null:now-offer.Sent,
-                    alias=$"Q{num:00}", auto31q=Phase31P(d.LastAgentStatus), slot=d.DisplayNumber,known,connected=d.IsConnected,viewer=d.InViewer,
+                    alias=$"Q{num:00}", auto31q=stage, slot=d.DisplayNumber,known,connected=d.IsConnected,viewer=d.InViewer,
                     fresh,statusAgeMs=age, responseMs=fresh?(double?)diag.LastResponseMilliseconds:null,
                     idle=d.HasIdleHint, power, asleep=power && (!s!.Interactive || s.MirrorDisplayState==1 || s.DeviceIdle),
                     paused,gen=s?.StreamGeneration,frames=s?.EncodedFrameCount,frameAgeMs=s?.FrameAgeMs,
@@ -443,13 +477,18 @@ public partial class MainWindow
                     cacheMs=t?.NetworkCaching,hwRequested=t?.HardwareDecodingRequested
                 });
             }
+#if DEBUG
+            window._latest31R=rows.Count==0?"연결된 기기를 기다리는 중":lab?.ToString() ?? "다음 표본 대기";
+            window._stamp31R=Environment.TickCount64;
+#endif
             LastCount=rows.Count;
             if(pipe.Writer.TryWrite(new {
                 ms,utc,cpu,rows,
+                marks31r=marks.Count>sentMarks31R ? marks.Skip(sentMarks31R).ToArray() : null,
                 capacity=window._record31F,
                 initialProbe=window._initial31F,
                 classroom31M=window.ClassSessionSnapshot31M()
-            })) Samples++; else Drops++;
+            })) {Samples++; sentMarks31R=marks.Count;} else Drops++;
         }
 
         private static readonly JsonSerializerOptions Json=new() {

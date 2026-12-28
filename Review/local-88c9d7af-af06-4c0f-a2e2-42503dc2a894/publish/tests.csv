@@ -1,0 +1,19 @@
+testId,result,runCount,expected,observed,classification,notes
+running.check,PASS,1,active Manager 0,0 active 10 stale CIM,Environment,No R/night process
+manager.preflight,PASS,3,7 exact paths,pre/post/reverse ALREADY,Static,Base not FromR
+agent.preflight,PASS,3,2 exact paths,pre/post/reverse ALREADY,Static,Root Agent
+lease12h,PASS,1,5400 keep 1235 due,exact,Unit,12h policy
+java.policy,PASS,1,1568 and 61,exact,Unit,JDK17
+manager.policy100,PASS,1,100 clocks,100 clocks,Unit,Wake/picture/session
+night.self,PASS,1,judge bad cases reject,self-test OK,Unit,No video
+manager.build.release,PASS,3,0 errors,0 644 warnings,Build,Shared BAML obj two failures then isolated artifacts
+manager.build.debug,PASS,1,0 errors,0 644 warnings,Build,Isolated artifacts
+manager.identity115,PASS,1,115/115,115/115,Unit,Power STOP identity
+manager.integration1,PASS,1,17/17,17/17,Integration,One device
+manager.integration20,PASS,1,17/17,17/17,Integration,Twenty-device input
+manager.connected20,PASS,1,20*184s exact,480 keep 20 end,Integration,Dispatcher-safe sender
+agent.compile,PASS,1,Debug/Release compile,success JVM179,Build,External clone due R.jar lock
+night.preflight,FAIL_ENV,1,ffmpeg ffprobe 5GB,ffprobe missing,Environment,No 12h start
+ui.runtime,NOT_RUN,0,Recorder lab DPI,none,DeviceBlocked,No safe UI isolation after current task
+night.12h,NOT_RUN,0,43200 video seconds,0,Blocked,ffprobe missing
+
