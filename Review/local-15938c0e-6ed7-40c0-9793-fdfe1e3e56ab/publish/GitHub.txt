@@ -1,0 +1,6 @@
+[Feat] HF31M 수업 시작과 종료 세션 통합
+
+- 수업 시작/종료 버튼과 고정 대상 분모, 1/10/20/30대 세션 정책 및 익명 Recorder 스냅샷을 추가했다.
+- 최대 2회 wake, 10초 후 보조 시도, 동시성 4, 90초 lease, stale response와 tombstone, 수동 중지 보호를 적용했다.
+- WPF 1대, Identity 115/115, 1/10/20대 loopback는 통과했으나 30대는 첫 45초 준비에서 timeout했고 실제 Recorder/Quest/20대 실기는 미실행이다.
+

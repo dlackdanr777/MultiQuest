@@ -165,6 +165,7 @@ public partial class MainWindow
     private void UpdateWall()
     {
         foreach(var device in Devices)device.ReadClassroomState();
+        UpdateClassSessionButton31M();
         var issues=Devices.Where(d=>d.Wall.Attention)
             .OrderBy(d=>PerfMath.Sort(d.WallLabel),StringComparer.Ordinal)
             .ThenBy(d=>d.AgentDeviceId,StringComparer.Ordinal).ToArray();

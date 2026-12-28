@@ -412,7 +412,12 @@ public partial class MainWindow
                 });
             }
             LastCount=rows.Count;
-            if(pipe.Writer.TryWrite(new {ms,utc,cpu,rows,capacity=window._record31F,initialProbe=window._initial31F})) Samples++; else Drops++;
+            if(pipe.Writer.TryWrite(new {
+                ms,utc,cpu,rows,
+                capacity=window._record31F,
+                initialProbe=window._initial31F,
+                classroom31M=window.ClassSessionSnapshot31M()
+            })) Samples++; else Drops++;
         }
 
         private static readonly JsonSerializerOptions Json=new() {

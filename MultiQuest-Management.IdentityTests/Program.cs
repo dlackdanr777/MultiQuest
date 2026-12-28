@@ -132,6 +132,8 @@ internal static class Program
         ("등록 수동 재확인 관리자 헤더 미전송", ManualRegisteredRetryHasNoManagerEvidence),
         ("수동 검색 16대 응답 지연", ManualDiscoveryWithSlowTargets),
         ("기본 시험 검색 네트워크 격리", DefaultDiscoveryNetworkIsolation)
+        ,
+        ("HF31M 수업 세션 wake 예산과 tombstone", ClassroomSession31MWakeBudget)
     ];
 
     private static readonly List<(string Name, Func<Task> Run)>
@@ -172,6 +174,128 @@ internal static class Program
                 0);
         }
         return await RunTestsAsync(selected);
+    }
+
+    private static Task ClassroomSession31MWakeBudget()
+    {
+        foreach (int size in new[] { 1, 10, 20, 30 })
+        {
+            string[] keys = Enumerable.Range(1, size)
+                .Select(index => "slot-" + index)
+                .ToArray();
+            var session = new ClassroomSession31M(keys, 0);
+            Require(
+                session.TargetCount == size &&
+                    session.ReadyCount == 0 &&
+                    session.Phase ==
+                        ClassroomSessionPhase31M.Preparing,
+                $"HF31M targets {size}");
+            foreach (string key in keys)
+            {
+                session.Observe(
+                    key,
+                    0,
+                    validIdentity: true,
+                    endpointAvailable: true,
+                    commandGuardSupported: true,
+                    ready: false,
+                    manualStop: false,
+                    offline: false,
+                    hot: false);
+                Require(
+                    session.TryReserveWake(
+                        key,
+                        0,
+                        canWake: true,
+                        out ClassroomSessionWakeToken31M first),
+                    $"HF31M first wake {size}/{key}");
+                Require(
+                    !session.TryReserveWake(
+                        key,
+                        0,
+                        canWake: true,
+                        out _),
+                    $"HF31M duplicate wake {size}/{key}");
+                Require(
+                    session.RecordWakeResponse(
+                        first,
+                        accepted: true,
+                        "accepted"),
+                    $"HF31M accepted wake {size}/{key}");
+                Require(
+                    !session.TryReserveWake(
+                        key,
+                        9_999,
+                        canWake: true,
+                        out _),
+                    $"HF31M retry too soon {size}/{key}");
+                Require(
+                    session.TryReserveWake(
+                        key,
+                        10_000,
+                        canWake: true,
+                        out ClassroomSessionWakeToken31M second),
+                    $"HF31M retry {size}/{key}");
+                Require(
+                    session.RecordWakeResponse(
+                        second,
+                        accepted: false,
+                        "timeout"),
+                    $"HF31M retry response {size}/{key}");
+                Require(
+                    !session.TryReserveWake(
+                        key,
+                        20_000,
+                        canWake: true,
+                        out _),
+                    $"HF31M third wake {size}/{key}");
+                session.Observe(
+                    key,
+                    20_001,
+                    validIdentity: true,
+                    endpointAvailable: true,
+                    commandGuardSupported: true,
+                    ready: true,
+                    manualStop: false,
+                    offline: false,
+                    hot: false);
+            }
+            session.Renew(30_000);
+            Require(
+                session.ReadyCount == size &&
+                    session.Phase == ClassroomSessionPhase31M.Active,
+                $"HF31M ready phase {size}");
+            session.Observe(
+                keys[0],
+                30_001,
+                validIdentity: true,
+                endpointAvailable: true,
+                commandGuardSupported: true,
+                ready: false,
+                manualStop: true,
+                offline: false,
+                hot: false);
+            Require(
+                !session.TryReserveWake(
+                    keys[0],
+                    30_001,
+                    canWake: true,
+                    out _),
+                $"HF31M manual stop {size}");
+            session.End("teacher_end", 30_002);
+            Require(
+                !session.RecordWakeResponse(
+                    new(
+                        session.SessionId,
+                        session.Sequence - 1,
+                        keys[0],
+                        1,
+                        0),
+                    accepted: true,
+                    "late"),
+                $"HF31M tombstone {size}");
+        }
+        return Task.CompletedTask;
     }
 
     private static async Task<int> RunTestsAsync(

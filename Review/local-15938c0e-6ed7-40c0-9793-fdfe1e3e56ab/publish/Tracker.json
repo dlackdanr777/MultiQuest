@@ -1,0 +1,262 @@
+{
+  "schemaVersion": 1,
+  "taskId": "local-15938c0e-6ed7-40c0-9793-fdfe1e3e56ab",
+  "project": "MultiQuest Manager and Agent",
+  "rulesVersion": "v1.14.25",
+  "status": "UNVERIFIED",
+  "recommended": {
+    "model": "mai-code-2",
+    "effort": "xhigh",
+    "mode": "Precision",
+    "division": "Director First"
+  },
+  "actual": {
+    "model": null,
+    "effort": null,
+    "mode": "Precision",
+    "credits": null,
+    "creditsSource": "Unknown"
+  },
+  "segments": [
+    {
+      "startUtc": "2026-12-28T08:26:03.4094621Z",
+      "endUtc": "2026-12-28T08:47:50.359885Z",
+      "featureId": "mq.hf31m.classroom",
+      "kind": "Observed artifacts"
+    }
+  ],
+  "git": {
+    "head": "12f5e1a9a5cf653d83ae2670e80f47e88746aeff",
+    "upstream": "e365f0e5f3295dac2ee5ba09ee76516926509ada",
+    "staged": false,
+    "committed": false,
+    "pushed": false
+  },
+  "timingSeconds": {
+    "observedElapsed": 1306.95,
+    "precision": "artifact timestamp range",
+    "estimated": false
+  },
+  "build": {
+    "normalRelease": "PASS",
+    "fieldRelease": "PASS",
+    "errors": 0,
+    "artifactsPath": "F:\\MQ-HF31M-Results\\product\\artifacts"
+  },
+  "tests": {
+    "correlationId": null,
+    "historyVersion": 1,
+    "runCount": 15,
+    "cadence": {
+      "version": 1,
+      "batches": [
+        {
+          "size": "D4",
+          "changes": 2,
+          "trigger": "Feature",
+          "duplicateSkips": 0
+        }
+      ],
+      "foundIssueIds": [
+        "mq.hf31m.loopback30.timeout"
+      ]
+    },
+    "history": [
+      {
+        "testId": "manager.release.normal",
+        "runId": "m31m-001",
+        "result": "PASS"
+      },
+      {
+        "testId": "manager.release.field",
+        "runId": "m31m-002",
+        "result": "PASS"
+      },
+      {
+        "testId": "manager.identity115",
+        "runId": "m31m-003",
+        "result": "PASS"
+      },
+      {
+        "testId": "manager.wpf.session1",
+        "runId": "m31m-004",
+        "result": "PASS"
+      },
+      {
+        "testId": "manager.loopback1",
+        "runId": "m31m-005",
+        "result": "PASS"
+      },
+      {
+        "testId": "manager.loopback10",
+        "runId": "m31m-006",
+        "result": "PASS"
+      },
+      {
+        "testId": "manager.loopback20",
+        "runId": "m31m-007",
+        "result": "PASS"
+      },
+      {
+        "testId": "manager.loopback30",
+        "runId": "m31m-008",
+        "result": "FAIL_BOUNDARY"
+      },
+      {
+        "testId": "replay.previous3",
+        "runId": "m31m-009",
+        "result": "PASS"
+      },
+      {
+        "testId": "recorder.real25",
+        "runId": null,
+        "result": "NOT_RUN"
+      },
+      {
+        "testId": "quest.wake.restore",
+        "runId": null,
+        "result": "NOT_RUN"
+      },
+      {
+        "testId": "quest.field20",
+        "runId": null,
+        "result": "NOT_RUN"
+      },
+      {
+        "testId": "agent.preflight",
+        "runId": "a31m-001",
+        "result": "PASS"
+      },
+      {
+        "testId": "agent.apply",
+        "runId": "a31m-002",
+        "result": "PASS"
+      },
+      {
+        "testId": "agent.jvm179",
+        "runId": "a31m-003",
+        "result": "PASS"
+      },
+      {
+        "testId": "agent.assemble.debug",
+        "runId": "a31m-004",
+        "result": "PASS"
+      },
+      {
+        "testId": "agent.assemble.release",
+        "runId": "a31m-005",
+        "result": "PASS"
+      },
+      {
+        "testId": "agent.apk.metadata",
+        "runId": "a31m-006",
+        "result": "PASS"
+      },
+      {
+        "testId": "agent.proximity60",
+        "runId": null,
+        "result": "NOT_RUN"
+      }
+    ],
+    "issuesVersion": 1,
+    "issues": [
+      {
+        "issueId": "mq.hf31m.loopback30.timeout",
+        "causeStatus": "Observed",
+        "cause": "45-second local-video baseline readiness timeout; 30 players created but only 11 live-evidence rows",
+        "testRefs": [
+          "m31m-008"
+        ]
+      }
+    ],
+    "workAllocation": {
+      "version": 1,
+      "planned": "Director First",
+      "actual": "Executor First",
+      "changeReason": "No live director handoff beyond the supplied command; implementation and verification completed in-place.",
+      "features": [
+        {
+          "featureId": "mq.hf31m.classroom",
+          "featureRunId": null,
+          "requiredTests": [
+            "manager.identity115",
+            "manager.wpf.session1",
+            "manager.loopback30"
+          ],
+          "verified": false
+        }
+      ],
+      "directorModel": "Unknown",
+      "source": "AssumedFromPrompt",
+      "codeProvided": false,
+      "testsProvided": false,
+      "checks": [
+        {
+          "kind": "Static",
+          "result": "PASS",
+          "evidence": "git diff --check"
+        },
+        {
+          "kind": "Build",
+          "result": "PASS",
+          "evidence": "normal and field Release 0 errors"
+        },
+        {
+          "kind": "Play",
+          "result": "PASS",
+          "evidence": "isolated WPF 1-device session UI"
+        },
+        {
+          "kind": "Device",
+          "result": "NOT_RUN",
+          "evidence": "physical Quest prohibited and unavailable"
+        }
+      ],
+      "prepSeconds": null,
+      "adoption": "Rewritten",
+      "executorFilesChanged": 7,
+      "reason": "The supplied kit was a lab model; Manager product session logic was implemented directly."
+    }
+  },
+  "rework": {
+    "count": 0,
+    "failures": 1,
+    "firstFailure": "30-device 45-second readiness timeout",
+    "resolution": "Preserved as boundary failure; not retried"
+  },
+  "usage": {
+    "model": null,
+    "effort": null,
+    "credits": null,
+    "attribution": {
+      "featureId": "mq.hf31m.classroom",
+      "testIds": [
+        "manager.identity115",
+        "manager.loopback1",
+        "manager.loopback10",
+        "manager.loopback20",
+        "manager.loopback30"
+      ],
+      "attributed": false,
+      "unattributedReason": "Runtime usage and credits were not exposed"
+    }
+  },
+  "changes": [
+    "Added fixed-target classroom session state and tombstone policy",
+    "Added WPF start/end session UI and bounded wake orchestration",
+    "Added anonymous classroom Recorder snapshot",
+    "Extended Identity policy tests",
+    "Built separate Agent product Release and Debug-only AgentLab APK without changing the Agent product tree"
+  ],
+  "risks": [
+    "30-device 45-second local-video readiness timeout is unresolved",
+    "Physical Quest wake, direct stop, permission and state restoration are NOT_RUN",
+    "LostPictures were nonzero in 1/10/20 runs",
+    "No 25-second real Recorder ZIP was created for this task"
+  ],
+  "nextSteps": [
+    "Verify on one real Quest through start, screen wake, sharing consent, end and restoration",
+    "Run 20-device field expansion only after one-device restoration passes",
+    "Investigate the 30-device baseline separately without treating 20-device PASS as 30-device proof"
+  ]
+}

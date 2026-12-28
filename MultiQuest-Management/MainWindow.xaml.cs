@@ -594,6 +594,7 @@ namespace MultiQuest_Management
                 Title = "MultiQuest Management [TEST MODE]";
             StartupTimeline.Record("main-window-initializecomponent-complete");
             if (!IntegrationTestRuntime.IsEnabled) InstallFieldRecorder();
+            InstallClassSession31M();
 
             // WindowState는 Window_Loaded에서 설정
             DataContext = this;

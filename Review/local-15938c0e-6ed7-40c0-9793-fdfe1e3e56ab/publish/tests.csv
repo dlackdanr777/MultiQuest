@@ -1,0 +1,14 @@
+testId,result,runCount,expected,observed,classification,notes
+manager.release.normal,PASS,1,0 compile errors,0 errors,Build,Release no-incremental external artifacts
+manager.release.field,PASS,1,0 compile errors,0 errors,Build,MQField31K=true
+manager.identity115,PASS,1,115/115,115/115,Unit,HF31M wake budget session sequence lease tombstone
+manager.wpf.session1,PASS,1,start active end idle,1/1 ready then idle UI,UI,No app-stop command in session route
+manager.loopback1,PASS,1,player and live evidence,1/1 and LostPictures 5,Integration,Not zero-loss
+manager.loopback10,PASS,1,player and live evidence,10/10 and LostPictures 18,Integration,Not zero-loss
+manager.loopback20,PASS,1,player and live evidence,20/20 and LostPictures 15,Integration,Not zero-loss
+manager.loopback30,FAIL_BOUNDARY,1,30 ready within 45s,11 evidence 27 displayed 224 lost,Integration,One failure no retry
+replay.previous3,PASS,1,read-only parse,no output changed,Analysis,52 61 87 samples and no wake records
+recorder.real25,NOT_RUN,0,25s real WPF and ZIP,none,DeviceBlocked,No isolated physical-LAN process
+quest.wake.restore,NOT_RUN,0,screen wake and restore proof,none,DeviceBlocked,No physical Quest or ADB
+quest.field20,NOT_RUN,0,20-device field pass,none,DeviceBlocked,No physical classroom run
+
