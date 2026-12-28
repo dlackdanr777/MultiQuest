@@ -1,0 +1,6 @@
+[Fix] HF31N 1대 자동 화면 복귀 감독 검증판
+
+- Field Manager에 동일 OFF 1회, 8초 간격, 3분·4회 상한, 재접속/수동 중지/고열/ID 변경 보호를 적용했다.
+- Agent Lab은 Debug-only 60초 진단 상태를 전달하고 일반 Release에서는 시험 UI와 trial telemetry를 노출하지 않는다.
+- Manager 3종 빌드, Identity 115/115, Integration 17/17, 1대 WPF Recorder ZIP과 2대 차단은 통과했으나 실제 Quest 전원·센서 원복은 미실행이다.
+

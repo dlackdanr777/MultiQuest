@@ -121,7 +121,7 @@ internal sealed class ClassroomSession31M
             SessionId,
             Sequence,
             key,
-            ++requestSequence,
+            target.RequestId = ++requestSequence,
             nowMs);
         return true;
     }
@@ -135,10 +135,12 @@ internal sealed class ClassroomSession31M
             token.SessionId != SessionId ||
             token.SessionSequence != Sequence ||
             !targets.TryGetValue(token.TargetKey, out Target? target) ||
-            token.RequestSequence > requestSequence)
+            token.RequestSequence != target.RequestId || !target.WakeInFlight ||
+            token.ReservedAtMs != target.LastWakeRequestAtMs)
             return false;
         target.WakeInFlight = false;
         target.LastWakeAccepted = accepted;
+        if (accepted) target.AcceptCount++;
         target.LastWakeResult = result;
         return true;
     }
@@ -218,13 +220,14 @@ internal sealed class ClassroomSession31M
             ready = ReadyCount,
             needsAttention = TargetCount - ReadyCount,
             wakeRequests = WakeRequests,
+            acceptedRequests31N = targets.Sum(x => x.Value.AcceptCount),
             wakeAccepted = targets.Count(item =>
                 item.Value.LastWakeAccepted == true),
             targets = targets.Values
                 .OrderBy(item => item.Key, StringComparer.Ordinal)
-                .Select(item => new
+                .Select((item, index) => new
                 {
-                    key = item.Key,
+                    key = "T" + (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
                     ready = item.Ready,
                     offline = item.Offline,
                     manualStop = item.ManualStop,
@@ -259,6 +262,8 @@ internal sealed class ClassroomSession31M
         internal bool ManualStop { get; set; }
         internal bool Offline { get; set; } = true;
         internal bool Hot { get; set; }
+        internal long RequestId { get; set; }
+        internal int AcceptCount { get; set; }
         internal int WakeAttempts { get; set; }
         internal bool WakeInFlight { get; set; }
         internal long NextWakeAtMs { get; set; }

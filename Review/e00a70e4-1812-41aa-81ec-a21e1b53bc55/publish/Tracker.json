@@ -1,0 +1,451 @@
+{
+  "schemaVersion": 1,
+  "taskId": "local-e00a70e4-1812-41aa-81ec-a21e1b53bc55",
+  "project": "MultiQuest Manager and Agent",
+  "rulesVersion": "v1.14.26",
+  "status": "UNVERIFIED",
+  "recommended": {
+    "model": "mai-code-2",
+    "effort": "xhigh",
+    "mode": "Precision",
+    "division": "Director First",
+    "directorVersion": "1.9.27"
+  },
+  "actual": {
+    "model": null,
+    "effort": null,
+    "mode": "Precision",
+    "credits": null,
+    "creditsSource": "Unknown"
+  },
+  "segments": [
+    {
+      "startUtc": "2026-12-28T09:34:33.962Z",
+      "endUtc": "2026-12-28T10:07:28.087820Z",
+      "featureId": "mq.hf31n.verify",
+      "featureRunId": "6d68ee71-ae45-428c-8efb-6924532bfe18",
+      "kind": "Observed task"
+    }
+  ],
+  "git": {
+    "managerHead": "8a4318f430768e78c266aa86317b1a5daea5ca84",
+    "agentHead": "5350766a00c5f669d272cdc8ede5867adcfb5938",
+    "staged": false,
+    "committed": false,
+    "pushed": false
+  },
+  "timingSeconds": {
+    "observedElapsed": 1974.126,
+    "precision": "user task timestamp through final 2-device runner",
+    "estimated": false
+  },
+  "build": {
+    "manager": {
+      "debug": "PASS 0 errors 642 warnings",
+      "release": "PASS 0 errors 642 warnings",
+      "field": "PASS MQField31K=true 0 errors 642 warnings"
+    },
+    "agent": {
+      "debugLab": "PASS in external exact-source clone",
+      "release": "PASS in external exact-source clone",
+      "jdk": "17.0.21.1"
+    }
+  },
+  "tests": {
+    "correlationId": "e00a70e4-1812-41aa-81ec-a21e1b53bc55",
+    "historyVersion": 1,
+    "projectKey": "MultiQuest-Manager-Agent",
+    "runCount": 31,
+    "cadence": {
+      "version": 1,
+      "batches": [
+        {
+          "size": "D4",
+          "changes": 4,
+          "trigger": "Dependency",
+          "duplicateSkips": 0
+        }
+      ],
+      "foundIssueIds": [
+        "mq.hf31n.normal-trial-ui",
+        "mq.hf31n.gradle-r-jar-lock"
+      ]
+    },
+    "history": [
+      {
+        "platform": "WPF",
+        "testId": "hf31n.manager.preflight",
+        "runId": "n31-manager-001",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31n.manager.apply",
+        "runId": "n31-manager-002",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31n.manager.post",
+        "runId": "n31-manager-003",
+        "result": "PASS"
+      },
+      {
+        "platform": "DotNetConsole",
+        "testId": "hf31n.manager.policy100",
+        "runId": "n31-manager-004",
+        "result": "PASS"
+      },
+      {
+        "platform": "DotNetConsole",
+        "testId": "hf31n.analyzer",
+        "runId": "n31-manager-005",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31n.manager.build.debug.initial",
+        "runId": "n31-manager-006",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31n.manager.build.release.initial",
+        "runId": "n31-manager-007",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31n.manager.build.field.initial",
+        "runId": "n31-manager-008",
+        "result": "PASS"
+      },
+      {
+        "platform": "DotNetConsole",
+        "testId": "hf31n.identity.initial",
+        "runId": "n31-manager-009",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31n.integration17",
+        "runId": "n31-manager-010",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31n.ui.adapter.build1",
+        "runId": "n31-manager-011",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31n.ui.no-recorder",
+        "runId": "n31-manager-012",
+        "result": "BLOCKED"
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31n.ui.adapter.build2",
+        "runId": "n31-manager-013",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31n.ui.partial-save",
+        "runId": "n31-manager-014",
+        "result": "PARTIAL"
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31n.ui.adapter.build-final",
+        "runId": "n31-manager-015",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31n.ui.one-record",
+        "runId": "n31-manager-016",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31n.ui.two-block",
+        "runId": "n31-manager-017",
+        "result": "PASS"
+      },
+      {
+        "platform": "DotNetConsole",
+        "testId": "hf31n.analyze.delivery",
+        "runId": "n31-manager-018",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31n.manager.build.debug.final",
+        "runId": "n31-manager-019",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31n.manager.build.release.final",
+        "runId": "n31-manager-020",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31n.manager.build.field.final",
+        "runId": "n31-manager-021",
+        "result": "PASS"
+      },
+      {
+        "platform": "DotNetConsole",
+        "testId": "hf31n.identity.final",
+        "runId": "n31-manager-022",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31n.binary.normal-ui-gate",
+        "runId": "n31-manager-023",
+        "result": "PASS"
+      },
+      {
+        "platform": "Android",
+        "testId": "hf31n.agent.preflight",
+        "runId": "n31-agent-001",
+        "result": "PASS"
+      },
+      {
+        "platform": "Android",
+        "testId": "hf31n.agent.apply",
+        "runId": "n31-agent-002",
+        "result": "PASS"
+      },
+      {
+        "platform": "Android",
+        "testId": "hf31n.agent.post",
+        "runId": "n31-agent-003",
+        "result": "PASS"
+      },
+      {
+        "platform": "Android",
+        "testId": "hf31n.agent.java-policy",
+        "runId": "n31-agent-004",
+        "result": "PASS"
+      },
+      {
+        "platform": "Android",
+        "testId": "hf31n.agent.gradle-debug.lock",
+        "runId": "n31-agent-005",
+        "result": "FAIL"
+      },
+      {
+        "platform": "Android",
+        "testId": "hf31n.agent.gradle-debug.isolated",
+        "runId": "n31-agent-006",
+        "result": "PASS"
+      },
+      {
+        "platform": "Android",
+        "testId": "hf31n.agent.gradle-release.isolated",
+        "runId": "n31-agent-007",
+        "result": "PASS"
+      },
+      {
+        "platform": "Android",
+        "testId": "hf31n.agent.apk-metadata",
+        "runId": "n31-agent-008",
+        "result": "PASS"
+      },
+      {
+        "platform": "Android",
+        "testId": "hf31n.agent.trial.physical",
+        "runId": null,
+        "result": "NOT_RUN"
+      },
+      {
+        "platform": "UnityXR",
+        "testId": "hf31n.quest.screen-wake",
+        "runId": null,
+        "result": "NOT_RUN"
+      }
+    ],
+    "issuesVersion": 1,
+    "issues": [
+      {
+        "module": "Manager",
+        "featureId": "mq.hf31n.verify",
+        "issueId": "mq.hf31n.normal-trial-ui",
+        "updatedUtc": "2026-12-28T10:00:09.2167361Z",
+        "status": "Verified",
+        "symptom": "Trial caption method was compiled into normal Release and could display HF31N wording if a Lab status arrived.",
+        "causeStatus": "Confirmed",
+        "cause": "TrialCaption31N and its call were outside MQ_FIELD_31K preprocessor guards.",
+        "fix": "Field-gated both declaration and call, then rebuilt Debug Release Field and checked DLL strings.",
+        "nextCheck": "Retain binary string check on future normal builds.",
+        "testRefs": [
+          {
+            "platform": "WPF",
+            "testId": "hf31n.manager.build.release.final",
+            "runId": "n31-manager-020"
+          },
+          {
+            "platform": "WPF",
+            "testId": "hf31n.binary.normal-ui-gate",
+            "runId": "n31-manager-023"
+          }
+        ],
+        "spanIds": [
+          "hf31n-fix-normal-ui"
+        ]
+      },
+      {
+        "module": "Agent",
+        "featureId": "mq.hf31n.verify",
+        "issueId": "mq.hf31n.gradle-r-jar-lock",
+        "updatedUtc": "2026-12-28T10:00:09.2167361Z",
+        "status": "Verified",
+        "symptom": "processDebugResources could not delete R.jar in the working Agent tree.",
+        "causeStatus": "Confirmed",
+        "cause": "Existing VS Code Gradle/Kotlin daemons held generated output; PID termination was prohibited.",
+        "fix": "Built an exact HEAD plus HF31N four-file external clone with JDK 17.",
+        "nextCheck": "Do not kill shared daemons; use isolated output/copy for subsequent Windows lock.",
+        "testRefs": [
+          {
+            "platform": "Android",
+            "testId": "hf31n.agent.gradle-debug.lock",
+            "runId": "n31-agent-005"
+          },
+          {
+            "platform": "Android",
+            "testId": "hf31n.agent.gradle-debug.isolated",
+            "runId": "n31-agent-006"
+          }
+        ],
+        "spanIds": [
+          "hf31n-agent-lock"
+        ]
+      }
+    ],
+    "workAllocation": {
+      "version": 1,
+      "planned": "Director First",
+      "actual": "Executor First",
+      "changeReason": "No live director model was available; supplied kit and exact HEADs were verified and completed in-place.",
+      "features": [
+        {
+          "featureId": "mq.hf31n.verify",
+          "featureRunId": "6d68ee71-ae45-428c-8efb-6924532bfe18",
+          "requiredTests": [
+            "agent.java.policy",
+            "manager.policy100",
+            "manager.ui.one",
+            "manager.recorder.zip"
+          ],
+          "verified": true
+        }
+      ],
+      "directorModel": "Unknown",
+      "source": "UserConfirmed",
+      "codeProvided": true,
+      "testsProvided": true,
+      "checks": [
+        {
+          "kind": "Static",
+          "result": "PASS",
+          "evidence": "Apply 4+4 pre/post/reverse and git diff --check"
+        },
+        {
+          "kind": "Build",
+          "result": "PASS",
+          "evidence": "Manager 3 variants and Agent Debug/Release"
+        },
+        {
+          "kind": "Mock",
+          "result": "PASS",
+          "evidence": "1/2-device WPF and HTTP simulators"
+        },
+        {
+          "kind": "Play",
+          "result": "PASS",
+          "evidence": "CUA actual Field UI start/cancel/Recorder save"
+        },
+        {
+          "kind": "Device",
+          "result": "NOT_RUN",
+          "evidence": "No Quest install ADB permission or sensor operation"
+        }
+      ],
+      "prepSeconds": null,
+      "adoption": "Modified",
+      "executorFilesChanged": 9,
+      "reason": "HF31N kit adopted; one normal UI guard fixed and an external UI adapter added without changing product guard."
+    }
+  },
+  "rework": {
+    "count": 3,
+    "failures": 3,
+    "firstFailure": "Agent R.jar output lock",
+    "resolution": "External exact-source build; Field recorder UI adapter; normal Release UI guard fix"
+  },
+  "usage": {
+    "model": null,
+    "effort": null,
+    "credits": null,
+    "attribution": {
+      "version": 1,
+      "spans": [
+        {
+          "spanId": "hf31n-fix-normal-ui",
+          "featureId": "mq.hf31n.verify",
+          "stage": "Fix",
+          "startUtc": null,
+          "endUtc": null,
+          "platform": "WPF",
+          "testId": "hf31n.binary.normal-ui-gate",
+          "runId": "n31-manager-023",
+          "eventRefs": [],
+          "basis": "Unknown",
+          "nanoAiu": null,
+          "reason": "Usage events were not exposed"
+        },
+        {
+          "spanId": "hf31n-agent-lock",
+          "featureId": "mq.hf31n.verify",
+          "stage": "Build",
+          "startUtc": null,
+          "endUtc": null,
+          "platform": "Android",
+          "testId": "hf31n.agent.gradle-debug.isolated",
+          "runId": "n31-agent-006",
+          "eventRefs": [],
+          "basis": "Unknown",
+          "nanoAiu": null,
+          "reason": "Usage events were not exposed"
+        }
+      ],
+      "totalNanoAiu": null,
+      "unassignedNanoAiu": null,
+      "reason": "Runtime usage ledger was not exposed"
+    }
+  },
+  "changes": [
+    "Applied bounded one-device AutoPulse31N wake policy",
+    "Added Field Recorder trial31N JSON evidence",
+    "Added Debug-only Agent 60-second trial policy and guards",
+    "Separated normal Release UI from Field experiment",
+    "Produced separate Field and Normal desktop deliveries"
+  ],
+  "risks": [
+    "Actual Quest screen wake and power-button behavior are NOT_RUN",
+    "Real prox_close/settings restoration and firmware expiry are NOT_RUN",
+    "One mock wake produced screen_ms and flow_ms null; no physical success claim",
+    "Manager and Agent HF31N source changes are uncommitted"
+  ],
+  "nextSteps": [
+    "Use Field.txt on one approved Quest and record automatic return, power-button return and 60-second release separately",
+    "Stop expansion after one failure; do not treat mock HTTP or ZIP counters as physical sensor proof",
+    "Expand only after 1-device field ZIP review and normal sleep restoration"
+  ]
+}

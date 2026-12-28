@@ -1,0 +1,16 @@
+testId,result,runCount,expected,observed,classification,notes
+manager.preflight,PASS,2,4 exact pre/post,4/4 post and reverse,Static,One preflight and one already-applied check
+manager.policy100,PASS,1,100 clocks,MANAGER_POLICY_PASS,Unit,TTL arm cap stale response
+analyzer.policy,PASS,1,baseline/adverse/overlap,1/750/60 plus missing sleep,Unit,No physical interpretation
+manager.build.debug,PASS,2,0 errors,0 errors 642 warnings,Build,Initial and after normal UI review fix
+manager.build.release,PASS,2,0 errors,0 errors 642 warnings,Build,Normal binary lacks HF31N UI strings
+manager.build.field,PASS,2,0 errors,0 errors 642 warnings,Build,Field binary contains HF31N UI strings
+manager.identity115,PASS,2,115/115,115/115 both runs,Unit,Power STOP Identity Recorder-adjacent policies
+manager.integration17,PASS,1,17/17,17/17,Integration,Loopback wake stop reconnect stale guard
+manager.ui.one,PASS,1,request once and stop,0 to 1 one OFF then menu stop,UI,Default No CUA click path
+manager.ui.two,PASS,1,2 devices blocked,one-device-only notice,UI,No auto state created
+manager.recorder.zip,PASS,1,valid ZIP drop0,79 samples drop0 one pulse,Integration,screen and flow null preserved
+manager.binary.normal,PASS,1,trial UI absent,HF31N strings absent,Artifact,Debug and Release
+physical.quest.one,NOT_RUN,0,screen wake and power restore,none,DeviceBlocked,ADB install permissions prohibited
+physical.trial60,NOT_RUN,0,60s sensor restore,none,DeviceBlocked,No physical Agent
+

@@ -117,6 +117,12 @@ public partial class MainWindow
             mark.Click+=(_,_)=>run?.Mark(label);
             marks.Items.Add(mark);
         }
+#if MQ_FIELD_31K
+        var autoTest = new System.Windows.Controls.MenuItem { Header="자동 화면 복귀 시험 · 3분" };
+        autoTest.Click+=(_,_)=>{ if (run!=null && !saving) ToggleAuto31N(); };
+        marks.Items.Add(autoTest);
+        marks.Opened+=(_,_)=>autoTest.Header=_pulseN==null?"자동 화면 복귀 시험 · 3분":"자동 화면 복귀 시험 중지";
+#endif
         button.ContextMenuOpening+=(_,e)=>{ if (run==null) e.Handled=true; };
         button.ContextMenu=marks;
         _mark31K=label=>run?.Mark(label);
@@ -132,6 +138,9 @@ public partial class MainWindow
         {
             if (run==null || saving) return;
             saving=true;
+#if MQ_FIELD_31K
+            StopAuto31N("recorder");
+#endif
             timer.Stop();
             var finished=run;
             run=null;
@@ -341,6 +350,22 @@ public partial class MainWindow
                 bool fresh=known && d.IsConnected && age is >=0 and <=9000 &&
                     s!=null && string.Equals(s.DeviceId,d.AgentDeviceId,StringComparison.OrdinalIgnoreCase);
                 if (!fresh) s=null;
+                JsonElement? trial=null;
+                if (s?.ClassroomDisplay is JsonElement cd && cd.ValueKind==JsonValueKind.Object &&
+                    cd.TryGetProperty("trial31N", out var node) && node.ValueKind==JsonValueKind.Object)
+                    trial=node;
+                long? TNumber(string name) => trial is JsonElement j &&
+                    j.TryGetProperty(name,out var n) && n.ValueKind==JsonValueKind.Number &&
+                    n.TryGetInt64(out var number) ? number : null;
+                string? TCode(string name) => trial is JsonElement j &&
+                    j.TryGetProperty(name,out var n) && n.ValueKind==JsonValueKind.String ?
+                    n.GetString() switch {
+                        "idle" or "blocked" or "requested" or "release_requested" or "release_error" or
+                        "storage_error" or "none" or "clock" or "timeout" or "manual" or "thermal" or
+                        "screen_off" or "service" or "link" or "power" or "guard" or "viewer" or
+                        "storage" or "denied" or "send_error" or "button" or "reopen" => n.GetString(),
+                        _ => "unknown"
+                    } : null;
                 var c=s?.EncoderCadence;
                 if (c?.Generation!=s?.StreamGeneration) c=null;
                 JsonElement? adaptive=c?.Adaptive441;
@@ -403,6 +428,9 @@ public partial class MainWindow
                     battery=s?.BatterySampleValid==true?(int?)s.Battery:null,
                     tempC=s?.Temperature/10.0,thermal=s?.ThermalStatusName is {Length:>0} ? (int?)s.ThermalStatus:null,
                     tile=t==null?0:Key(t),session=t?.PlayerSessionGeneration,playing=t?.IsPlaying,
+                    trial31N=TNumber("id"), phase31N=TCode("phase"), reason31N=TCode("reason"),
+                    elapsed31N=TNumber("elapsed"), pause31N=TNumber("pauseAt"),
+                    display31N=s?.MirrorDisplayState, interactive31N=s?.Interactive,
                     dark31K=t?.DarkOutput, sourceFresh31K=d.HasFreshSource, verified31K=d.Wall.Video,
                     issue31K=d.Issue31K, stream31K=s?.StreamState switch { "RUNNING" => "RUNNING", "STOPPED" => "STOPPED", "FROZEN" => "FROZEN", "STARTING" => "STARTING", "ERROR" => "ERROR", _ => "unknown" }, capture31K=s?.CaptureServiceAlive,
                     frozen=t?.IsFrozen,receiving=t?.Receiving436,displaying=t?.DisplayRecent436,

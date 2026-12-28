@@ -33,6 +33,9 @@ public partial class MainWindow
             _classSessionTicking31M = true;
             try
             {
+#if MQ_FIELD_31K
+                await TickAuto31N();
+#endif
                 await UpdateClassSession31MAsync();
             }
             catch (OperationCanceledException)
@@ -53,6 +56,9 @@ public partial class MainWindow
         Closed += (_, _) =>
         {
             _classSessionTimer31M?.Stop();
+#if MQ_FIELD_31K
+            StopAuto31N("closed");
+#endif
             EndClassSession31M("window_closed");
         };
         UpdateClassSessionButton31M();
@@ -95,14 +101,17 @@ public partial class MainWindow
                 this,
                 $"등록 {Devices.Count}대 중 현재 영상 확인 {ready}대입니다.\n" +
                 $"연결 미확인 {offline}대 · ID 미확인 {invalid}대도 준비 대상에서 제외하지 않습니다.\n\n" +
-                "기기 화면을 한 번만 깨워 준비 상태를 확인할까요?\n" +
-                "화면 유지·가상 착용 센서 제어는 실행하지 않습니다.",
+                "지금 잠든 기기에 한 번만 화면을 켜 달라고 요청할까요?\n" +
+                "벗어 두면 다시 잠들 수 있어요. 화면 유지 시험은 헤드셋에서 따로 시작하세요.",
                 "수업 시작",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Question,
                 MessageBoxResult.No) != MessageBoxResult.Yes)
             return;
 
+#if MQ_FIELD_31K
+        StopAuto31N("class");
+#endif
         BeginClassSession31M();
     }
 
@@ -160,7 +169,7 @@ public partial class MainWindow
     private async Task UpdateClassSession31MAsync()
     {
         ClassroomSession31M? session = _classSession31M;
-        if (session == null)
+        if (session == null || !session.IsOpen)
         {
             UpdateClassSessionButton31M();
             return;
@@ -169,6 +178,7 @@ public partial class MainWindow
         if (!session.Renew(now) && session.Phase ==
             ClassroomSessionPhase31M.Ended)
         {
+            _classSessionCancellation31M?.Cancel();
             _mark31K?.Invoke("classroom31m=expired");
             UpdateClassSessionButton31M();
             return;
@@ -199,7 +209,7 @@ public partial class MainWindow
             bool hot =
                 status?.ThermalStatus is >= 3 ||
                 status?.ThermalHeadroom is <= 0;
-            bool ready = IsClassSessionReady31M(device);
+            bool ready = identityStable && !offline && !manualStop && IsClassSessionReady31M(device);
             session.Observe(
                 key,
                 now,
@@ -211,14 +221,11 @@ public partial class MainWindow
                 offline,
                 hot);
 
-            bool canWake =
-                endpointAvailable &&
-                status is { } current &&
-                (!current.Interactive ||
-                 current.DeviceIdle ||
-                 current.MirrorDisplayState is 0 or 1 ||
-                 current.LastScreenEvent == "SCREEN_OFF") &&
-                !ready;
+            // Only the initial observation may trigger a pulse. A later removal is intentional.
+            bool canWake = !target.StartChecked && !ready &&
+                now - session.StartedAtMs is >= 0 and < 3000 &&
+                CanDispatch31N(target);
+            target.StartChecked = true;
             if (!target.InFlight &&
                 session.TryReserveWake(
                     key,
@@ -234,6 +241,32 @@ public partial class MainWindow
         await Task.CompletedTask;
     }
 
+    private bool CanDispatch31N(SessionTarget31M target)
+    {
+        var d = target.Row;
+        var s = d.LastAgentStatus;
+        DateTimeOffset? polled = d.ConnectionDiagnostic.Snapshot.LastStatusResponseUtc;
+        if (s?.ClassroomDisplay is System.Text.Json.JsonElement cd &&
+            cd.ValueKind == System.Text.Json.JsonValueKind.Object &&
+            cd.TryGetProperty("trial31N", out var t) &&
+            t.ValueKind == System.Text.Json.JsonValueKind.Object &&
+            t.TryGetProperty("phase", out var stage) && stage.ValueKind == System.Text.Json.JsonValueKind.String &&
+            stage.GetString() is "requested" or "release_error" or "storage_error") return false;
+        return !_isShuttingDown && !ClassroomCommandsBlocked &&
+            Devices.Contains(d) && target.Matches() && !d.HasIdentityNotice &&
+            !d.HasIdentityConflict && AgentIdentity.IsValidDeviceId(target.Id) &&
+            Devices.Count(x => string.Equals(x.AgentDeviceId, target.Id, StringComparison.OrdinalIgnoreCase)) == 1 &&
+            ClassroomTarget.Connected(d) && polled.HasValue &&
+            (DateTimeOffset.UtcNow - polled.Value).TotalMilliseconds is >= 0 and < 7000 &&
+            s != null && string.Equals(s.DeviceId, target.Id, StringComparison.OrdinalIgnoreCase) &&
+            s.CommandTargetValidationSupported == true && s.ManagementNetworkAvailable != false &&
+            s.PowerSampleValid == true && s.PowerSampleAgeMs is >= 0 and < 7000 &&
+            s.ReportedFields.Contains("interactive") && !s.Interactive &&
+            s.MirrorDisplayState == 1 && !ConnectionDiagnosticPolicy.IsManualStop(s) &&
+            !(s.ThermalStatus is >= 3 || s.ThermalHeadroom is <= 0) &&
+            !IsClassSessionReady31M(d);
+    }
+
     private async Task SendClassWake31MAsync(
         SessionTarget31M target,
         ClassroomSessionWakeToken31M token)
@@ -247,13 +280,21 @@ public partial class MainWindow
             await _classWakeGate31M.WaitAsync(cancellationToken);
             acquired = true;
             ClassroomSession31M? session = _classSession31M;
-            if (session == null ||
+            if (session == null || session.SessionId != token.SessionId ||
+                !session.IsOpen || session.Sequence != token.SessionSequence) return;
+            long dispatchAt = Environment.TickCount64;
+            if (dispatchAt - token.ReservedAtMs is < 0 or >= 7000 ||
+                dispatchAt >= session.LeaseExpiresAtMs || cancellationToken.IsCancellationRequested ||
                 !_classTargets31M.TryGetValue(
                     token.TargetKey,
                     out SessionTarget31M? current) ||
                 !ReferenceEquals(current, target) ||
-                !target.Matches())
+                !CanDispatch31N(target))
+            {
+                session.RecordWakeResponse(token, false, "guard_changed");
                 return;
+            }
+            _mark31K?.Invoke($"wake31n=sent slot={target.DisplayNumber}");
             AgentCommandReply reply =
                 await AgentApi.WakeScreenDetailedAsync(
                     target.Host!,
@@ -267,12 +308,14 @@ public partial class MainWindow
             await Dispatcher.InvokeAsync(
                 () =>
                 {
-                    session.RecordWakeResponse(
+                    bool recorded = session.RecordWakeResponse(
                         token,
                         reply.IsAcceptedSuccess,
                         reply.IsAcceptedSuccess
                             ? "accepted"
-                            : reply.Error ?? "failed");
+                            : "failed");
+                    if (recorded)
+                        _mark31K?.Invoke($"wake31n=reply slot={target.DisplayNumber} accepted={reply.IsAcceptedSuccess}");
                     UpdateClassSessionButton31M();
                 });
         }
@@ -290,9 +333,9 @@ public partial class MainWindow
         }
         finally
         {
-            target.InFlight = false;
-            if (acquired)
-                _classWakeGate31M.Release();
+            if (acquired) _classWakeGate31M.Release();
+            if (!Dispatcher.HasShutdownStarted)
+                _ = Dispatcher.BeginInvoke(new Action(() => target.InFlight = false));
         }
     }
 
@@ -303,10 +346,47 @@ public partial class MainWindow
             Wall.Video: true
         };
 
+#if MQ_FIELD_31K
+    private string? TrialCaption31N()
+    {
+        if (Devices.Count != 1) return null;
+        var d = Devices.First();
+        var s = d.LastAgentStatus;
+        DateTimeOffset? stamp = d.ConnectionDiagnostic.Snapshot.LastStatusResponseUtc;
+        if (!stamp.HasValue || (DateTimeOffset.UtcNow - stamp.Value).TotalMilliseconds is < 0 or > 7000 ||
+            !d.IsConnected || d.HasIdentityConflict || d.HasIdentityNotice ||
+            !AgentIdentity.IsValidDeviceId(d.AgentDeviceId) ||
+            !string.Equals(s?.DeviceId, d.AgentDeviceId, StringComparison.OrdinalIgnoreCase) ||
+            s?.ClassroomDisplay is not System.Text.Json.JsonElement cd ||
+            cd.ValueKind != System.Text.Json.JsonValueKind.Object ||
+            !cd.TryGetProperty("trial31N", out var trial) ||
+            trial.ValueKind != System.Text.Json.JsonValueKind.Object ||
+            !trial.TryGetProperty("phase", out var stage) ||
+            stage.ValueKind != System.Text.Json.JsonValueKind.String) return null;
+        return stage.GetString() switch
+        {
+            "idle" => "HF31N · 시험 준비",
+            "requested" => "화면 유지 시험 중",
+            "release_requested" => "시험 종료 요청 · 절전 확인",
+            "blocked" => "시험 대기 · 헤드셋 확인",
+            "release_error" or "storage_error" => "해제 오류 · 기기 확인",
+            _ => null
+        };
+    }
+#endif
+
     private void UpdateClassSessionButton31M()
     {
         if (ClassSessionButton31M == null)
             return;
+#if MQ_FIELD_31K
+        if (_pulseN!=null)
+        {
+            ClassSessionButton31M.IsEnabled=false;
+            if (ClassSessionStatus31M!=null) ClassSessionStatus31M.Text=_autoTextN;
+            return;
+        }
+#endif
         ClassroomSession31M? session = _classSession31M;
         if (session?.IsOpen != true)
         {
@@ -317,10 +397,16 @@ public partial class MainWindow
                 Devices.Count > 0 &&
                 !ClassroomCommandsBlocked;
             if (ClassSessionStatus31M != null)
-                ClassSessionStatus31M.Text =
+            {
+                string status =
                     "수업 시작 전 · 영상 " +
                     Devices.Count(IsClassSessionReady31M) +
                     "/" + Devices.Count + "대";
+#if MQ_FIELD_31K
+                status = TrialCaption31N() ?? status;
+#endif
+                ClassSessionStatus31M.Text = status;
+            }
             return;
         }
 
@@ -340,8 +426,9 @@ public partial class MainWindow
         ClassSessionButton31M.IsEnabled =
             !ClassroomCommandsBlocked || attention > 0;
         ClassSessionStatus31M.Text = progress;
-        ClassSessionStatus31M.ToolTip =
-            session.Snapshot();
+        ClassSessionStatus31M.ToolTip = attention > 0
+            ? "잠든 기기는 한 번만 깨워요. 영상이 보이지 않으면 헤드셋을 쓰고 화면 공유를 확인하세요."
+            : "학생 화면이 움직이는지 확인하세요. 화면 유지 시험은 헤드셋에서 시작해요.";
     }
 
     internal object? ClassSessionSnapshot31M() =>
@@ -374,6 +461,7 @@ public partial class MainWindow
         internal int Port { get; }
         internal long ClassroomRevision { get; }
         internal int DisplayNumber { get; }
+        internal bool StartChecked { get; set; }
         internal bool InFlight { get; set; }
 
         internal bool Matches() =>
@@ -386,8 +474,6 @@ public partial class MainWindow
                 Row.AgentHost,
                 Host,
                 StringComparison.OrdinalIgnoreCase) &&
-            Row.AgentStatusPort > 0
-                ? Row.AgentStatusPort == Port
-                : Port == 18080;
+            (Row.AgentStatusPort > 0 ? Row.AgentStatusPort : 18080) == Port;
     }
 }
