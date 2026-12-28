@@ -27,7 +27,7 @@ internal sealed class MirrorCapacity30
 
     internal string Observe(long now, int n, double cpu, bool continuous, bool loss, int limit)
     {
-        if (n <= 0) { Reset(); return $"권장 시작 {Start}대 · 연결 후 재평가"; }
+        if (n <= 0) { Reset(); return $"연결 후 안정 대수 확인"; }
         if (n > limit) { Reset(); return $"일괄 최대 {limit}대 · 나눠 선택하세요"; }
         if (!double.IsFinite(cpu) || cpu < 0 || cpu > 100)
         { Reset(); return "CPU 확인 중 · 증설 판단 보류"; }
@@ -45,9 +45,6 @@ internal sealed class MirrorCapacity30
         peak = Math.Max(peak,cpu);
         if (now-since < 30000) return $"{n}대 관찰 중 · {(now-since)/1000}/30초";
         Stable = n;
-        int step = peak >= 50 ? 0 : peak >= 40 ? 1 : peak >= 30 ? 2 : 4;
-        int next = Math.Min(limit, n + Math.Min(step,n));
-        return next == n ? $"{n}대 30초 안정 · 현재 유지" :
-            $"{n}대 30초 안정 · 다음 시험 {next}대";
+        return $"{n}대 안정 확인 · 최근 30초";
     }
 }

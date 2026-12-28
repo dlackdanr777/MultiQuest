@@ -15,7 +15,11 @@ namespace MultiQuest_Management
         internal sealed record Result(
             RtspOperationProfile Profile,
             double? CpuPercent,
-            string Hint);
+            string Hint)
+        {
+            internal double? SpareMbps { get; init; }
+            internal bool MultipleLinks { get; init; }
+        }
 
         internal static Result Fallback => new(
             Environment.ProcessorCount <= 4
@@ -152,7 +156,13 @@ namespace MultiQuest_Management
                     ? $"링크 {linkMbps:F0}Mbps · 수신 {receivedMbps:F1}Mbps"
                     : "네트워크 측정 불가";
                 return new Result(profile, cpuPercent,
-                    $"초기 추정 · 논리 CPU {processors}개 · {cpuHint}\n{networkHint}");
+                    $"초기 추정 · 논리 CPU {processors}개 · {cpuHint}\n{networkHint}")
+                {
+                    MultipleLinks = adapterCount > 1,
+                    SpareMbps = networkAvailable && adapter != null && linkMbps > 0
+                        ? Math.Max(0, linkMbps * ((adapter.NetworkInterfaceType == NetworkInterfaceType.Ethernet
+                            ? 0.65 : 0.30) - utilizationPercent / 100)) : null
+                };
             }
             finally
             {

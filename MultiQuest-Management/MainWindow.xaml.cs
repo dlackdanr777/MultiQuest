@@ -1428,6 +1428,10 @@ namespace MultiQuest_Management
                                 ? "--verbose=2"
                                 : "--verbose=-1"
                         };
+                // Isolated load experiment only. Production keeps its previous decoder settings.
+                if (IntegrationTestRuntime.IsEnabled &&
+                    Environment.GetEnvironmentVariable("MQ_HF31_AVCODEC2") == "1")
+                    libVlcOptions.Add("--avcodec-threads=2");
                 (LibVLC LibVlc, RtspQualityManager Manager) components =
                     await Task.Run(() =>
                     {
@@ -9385,6 +9389,7 @@ namespace MultiQuest_Management
             _ = StartupTimeline.FlushAsync();
             _ = EnsureRtspComponentsAsync();
             _ = InitializeCpuSamplingAsync();
+            _ = ShowCapacityGuide31Async();
 
             _automaticDiscoveryUiTimer = new DispatcherTimer
             {

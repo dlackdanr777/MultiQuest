@@ -276,6 +276,36 @@ internal static partial class Program
                             ref lastResourceUtc,
                             ref lastManagerCpu,
                             lastEncoderCpu));
+                    if (requestedCount >= 20 && elapsed <= 60)
+                    {
+                        object sample31;
+                        try
+                        {
+                            var snap31 = ReadManagerSnapshot(managerRoot);
+                            var rows31 = ReadDeviceSnapshots(snap31);
+                            sample31 = new {
+                                delayMs=snap31.GetProperty("DispatcherDelayMs").GetDouble(),
+                                pending=snap31.GetProperty("PendingRecoveries").GetInt32(),
+                                rows=rows31.Select(row=>new {
+                                    id=row.GetProperty("DeviceId").GetString(),
+                                    playing=row.GetProperty("IsPlaying").GetBoolean(),
+                                    clients=row.TryGetProperty("StatusRtspClientCount",out var cc) ? cc.GetInt32() : -1,
+                                    shown=row.GetProperty("DisplayedPictures").GetInt64(),
+                                    decoded=row.GetProperty("DecodedVideoBlocks").GetInt64(),
+                                    lost=row.GetProperty("LostPictures").GetInt64()
+                                }).ToArray()
+                            };
+                        }
+                        catch(Exception error31) { sample31=new { missing=error31.GetType().Name }; }
+                        await File.AppendAllTextAsync(Path.Combine(scenarioRoot,"hf31.jsonl"),
+                            JsonSerializer.Serialize(new {
+                                elapsed, utc=DateTime.UtcNow, pid=manager.Id,
+                                requestedThreads2=Environment.GetEnvironmentVariable("MQ_HF31_AVCODEC2")=="1",
+                                resource=resourceSamples[^1], snapshot=sample31,
+                                sources=fleet.Agents.Select(a=>new {id=a.State.DeviceId,
+                                    frames=a.State.EncodedFrameCount,play=a.RtspPlayRequestCount}).ToArray()
+                            })+Environment.NewLine);
+                    }
                     nextResourceSample += 5;
                 }
                 if (sleepGuard)

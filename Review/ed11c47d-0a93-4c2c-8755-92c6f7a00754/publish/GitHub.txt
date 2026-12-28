@@ -1,0 +1,5 @@
+[Feat] MQ-08 HF31B 시작 안내 및 부하 계측 통합
+
+- HF31B 14개 경로를 검증하고 CP949 StartupProfileProbe 의미 동등 병합과 EOL 보존으로 Manager 8개 경로를 적용했습니다.
+- Manager Release 빌드와 시작 안내, 자동 종료, 상단 권고, Recorder threads/handles 저장 및 정상 종료를 검증했습니다.
+- Agent 소스는 기존 postimage와 같아 APK를 재사용했으며 20/30대 실기와 장시간 부하는 실행하지 않았습니다.

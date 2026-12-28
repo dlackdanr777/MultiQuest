@@ -1,0 +1,25 @@
+{
+  "historyVersion": 1,
+  "correlationId": "ed11c47d-0a93-4c2c-8755-92c6f7a00754",
+  "featureId": "mq.hf31.capacity",
+  "featureRunId": "254e488a-c10c-41d0-9303-eceba8c6f380",
+  "runCount": 12,
+  "projectKeys": [
+    "local-b09c6f521328be204a6c01ac65a8df4a",
+    "local-0590ecb1281679815150db6fc845b2a6"
+  ],
+  "history": [
+    {"testId":"hf31.preflight.direct","runId":"hf31-preflight","result":"BLOCKED"},
+    {"testId":"hf31.startup.encoding","runId":"hf31-encoding","result":"PASS"},
+    {"testId":"hf31.apply.isolated","runId":"hf31-apply","result":"PASS"},
+    {"testId":"hf31.hash.final","runId":"hf31-final-hash","result":"PASS"},
+    {"testId":"hf31.diff-check","runId":"hf31-diff","result":"PASS"},
+    {"testId":"hf31.manager.release","runId":"hf31-manager-release","result":"PASS"},
+    {"testId":"hf31.agent.release-reused","runId":"hf31-agent-reused","result":"PASS_REUSED"},
+    {"testId":"hf31.startup-guide","runId":"hf31-guide","result":"PASS"},
+    {"testId":"hf31.recorder.resources","runId":"hf31-recorder","result":"PASS"},
+    {"testId":"hf31.manager.exit","runId":"hf31-manager-exit","result":"PASS"},
+    {"testId":"hf31.field.20","runId":"hf31-field-20","result":"NOT_RUN"},
+    {"testId":"hf31.load.30","runId":"hf31-load-30","result":"NOT_RUN"}
+  ]
+}

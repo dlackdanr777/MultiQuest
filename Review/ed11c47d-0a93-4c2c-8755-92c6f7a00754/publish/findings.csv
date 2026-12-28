@@ -1,0 +1,6 @@
+id,severity,category,status,evidence,action
+HF31-STARTUP-ENCODING,Medium,Integration,Resolved,Raw StartupProfileProbe LF hash 73a92aae did not match UTF-8 route; CP949-to-UTF-8 hash exactly matched ec4bb616,Apply in isolated clone then transfer verified postimage and preserve CP949/173 CRLF
+HF31-GUIDE-INITIAL-CAPTURE,Info,UI,Partial,Accessibility capture began after the 1.2-second wait and observed the estimate-deferred state,Keep source proof for loading text; add a capture-specific test only if future approval requests it
+HF31-20-FIELD-NOTRUN,Info,Physical,Deferred,No field test or Quest control requested,Validate startup estimate and streaming behavior during the user's 20-device field run
+HF31-30-LOAD-NOTRUN,Info,Performance,Deferred,No long 30-device trial or MQ_HF31_AVCODEC2 experiment requested,Keep 30-device root cause unconfirmed and run only as a separately approved isolated experiment
+HF31-AGENT-REUSED,Info,Build,Resolved,Agent posthash 3/3 and no source diff; existing package/version/signature/ABI APK remained valid,Reuse existing APK and do not rebuild needlessly

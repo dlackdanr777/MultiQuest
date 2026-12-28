@@ -1,0 +1,13 @@
+test_id,run_id,platform,target,expected,actual,result,reason
+hf31.preflight.direct,hf31-preflight,WPF+Android,Apply.py no-write,READY or ALREADY_APPLIED,STOP unknown StartupProfileProbe source,BLOCKED,CP949 bytes differed from package UTF-8 route hash
+hf31.startup.encoding,hf31-encoding,WPF,StartupProfileProbe semantic equivalence,CP949 to UTF-8 hash matches route ec4bb616...,matched exact and 173 CRLF preserved,PASS,isolated manual-merge prerequisite
+hf31.apply.isolated,hf31-apply,WPF+Android,Apply.py --apply in isolated clones,14/14,APPLIED 14/14 files written 8 then ALREADY_APPLIED,PASS,Agent pending 0
+hf31.hash.final,hf31-final-hash,WPF+Android,original 14 postimages,14/14,Manager 11 pending 0; Agent 3 pending 0,PASS,Startup hash normalized CP949 to UTF-8
+hf31.diff-check,hf31-diff,WPF+Android,git diff --check,no errors,no output and exit 0 in both repositories,PASS,
+hf31.manager.release,hf31-manager-release,WPF,Manager net8.0-windows Release,0 errors,0 errors and 642 warnings,PASS,
+hf31.agent.release-reused,hf31-agent-reused,Android,existing matching Agent APK,package/version/signature/ABI match,reused SHA256 666417BE... and no Agent source change,PASS_REUSED,no unnecessary rebuild
+hf31.startup-guide,hf31-guide,WPF,guide and persistent hint,no 8-device start prompt and no blocked discovery,estimate-deferred guide plus persistent top hint; 2 connections remained,PASS,intermediate loading text exists in source but AX capture began after transition
+hf31.recorder.resources,hf31-recorder,WPF,10-second Recorder storage,ZIP 3 entries and threads/handles,24.356s 25 sample 0 drop; 5 pc rows; threads 35..39; handles 1217..1293,PASS,
+hf31.manager.exit,hf31-manager-exit,WPF,normal process exit,PID and Mutex disappear,PID 21132 absent from Process/CIM; target path 0; Mutex absent,PASS,
+hf31.field.20,hf31-field-20,WPF+Android,physical 20-device test,separate real field evidence,not started,NOT_RUN,field-device operation excluded
+hf31.load.30,hf31-load-30,WPF+Android,30-device/long load test,separate approved experiment,not started,NOT_RUN,no long load in this task

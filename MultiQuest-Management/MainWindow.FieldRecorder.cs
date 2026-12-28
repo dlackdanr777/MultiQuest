@@ -251,7 +251,10 @@ public partial class MainWindow
                 }
                 catch(Exception){errors++;}
                 var usage=gpu.Read();
-                pc.WriteLine(JsonSerializer.Serialize(new {ms,cores=Environment.ProcessorCount,
+                int? threads=null,handles=null;
+                try { threads=process.Threads.Count; handles=process.HandleCount; }
+                catch(Exception) { errors++; }
+                pc.WriteLine(JsonSerializer.Serialize(new {ms,threads,handles,cores=Environment.ProcessorCount,
                     managerCpuMs=process.TotalProcessorTime.TotalMilliseconds,privateBytes=process.PrivateMemorySize64,
                     workingSet=process.WorkingSet64,gpuBusy=usage.busy,gpuDecode=usage.decode,nets,errors,
                     costMs=Elapsed-ms},Json));
