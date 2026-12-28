@@ -1,0 +1,11 @@
+repository,path,type,status,sha256
+Manager,MultiQuest-Management/MainWindow.FieldRecorder.cs,source,patched-plus-fix,977fada395254104a09cf11f670642f094934fa39c6fce74dfefc0d7705eb22a
+Manager,MultiQuest-Management/MainWindow.xaml.cs,source,applied,e80f82f90a7b2c45aee8c66ac0682f2448e3b7500c0f4dfa99320344f7223436
+Trial,C:\Users\PC\Desktop\MQ20-Field-ed944f94\MultiQuest-Management.exe,artifact,preserved,28C35057B252D946FBFD97F88BB351DC38C8B6697A6B697256C8AD9E9A7C4E95
+Trial,C:\Users\PC\Desktop\MQ20-Field-ed944f94\MultiQuest-Management.dll,artifact,preserved,2328CC8521882DBCE41F35306F6DBC00F1B5C95FF3EA9F1D925276380412DFAB
+Trial,C:\Users\PC\Desktop\MQ20-Field-ed944f94\Watch31E\MQWatch.exe,artifact,preserved,1A897919AD1B082A33CAE3C91B770F75155AAA40EFC2D71A0EB1067B4EBC8530
+Result,F:\MQ-HF31E-Results\39a6af2d-646e-4511-b08a-d055a6e285d8\LoadCheck-2269ac1da7d2415eba9a0e7a20f6bd3d\results.json,evidence,preserved,B4A8303714FB69AEAE593751DE04D970262506F4D8E7692F355272AE56767208
+Evidence,C:\Users\PC\AppData\Local\MultiQuest Management\FieldRuns\MQ-20261228-120118-2e186093.zip,evidence,validated,12728E57512FCD4EADD955B43F55834CBE335DBDB612DD512DD20C427771E245
+Evidence,C:\Users\PC\AppData\Local\MultiQuest Management\FieldRuns\MQ-20261228-120132-7f84cdb8.zip,evidence,validated,75125D53F076F220739A45277856DA24A9E30A54CE951F10AFB253E1785779EC
+Evidence,C:\Users\PC\AppData\Local\MultiQuest Management\FieldRuns\MQ-20261228-120146-36de77d6.zip,evidence,validated,36C4A56EF177D882113D98D9E1F7853444AD625C389499FC3A460C1EA78C472E
+Evidence,C:\Users\PC\AppData\Local\MultiQuest Management\FieldRuns\MQ-20261228-120200-68138a54.zip,evidence,validated,5DD05B29ED927B481D1883533B9AC74FE1AB954D17CAC37387F96059CB15BD22

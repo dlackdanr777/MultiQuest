@@ -1,0 +1,13 @@
+test_id,run_id,platform,target,expected,actual,result,reason
+hf31e.package,HF31E-package,WPF,inner ZIP and Apply hashes,exact expected,30ba... and ae7d... and f857... matched,PASS,
+hf31e.apply,HF31E-apply,WPF,Apply.py --apply,2/2,Manager verified 2 pending 2 APPLIED 2/2,PASS,
+hf31e.build.first,HF31E-build-1,WPF,Manager Release,0 errors,CS0407 ContentRendered handler returned Task,BLOCKED,package event signature defect
+hf31e.build.second,HF31E-build-2,WPF,Manager Release after event fix,0 errors,BG1002 10 missing BAML files,BLOCKED,incremental WPF output issue
+hf31e.build.final,HF31E-build-3,WPF,Manager Release no-incremental,0 errors,0 errors 642 warnings,PASS,
+hf31e.recordercheck,HF31E-recordercheck,WPF,manual timer window_closed fault,STORAGE_ONLY_PASS,manual/timer/window_closed 10 rows writer failure all passed,PASS,
+hf31e.watcher-smoke,HF31E-watcher-smoke,WPF,isolated MQWatch dummy,exit 0,exit 0 after 7.5s,PASS,
+hf31e.bench.windows,HF31E-bench,WPF,6-trial 20-row Windows sequence,valid 6 rows,6 rows and exact requested mode sequence created,PASS,initial host parser failed but existing JSON revalidated without rerun
+hf31e.bench.zip,HF31E-bench-zip,WPF,recorder/both ZIPs,14 samples 0 drop,4 ZIPs entries 3 samples 14 pc rows 3 dropped 0,PASS,
+hf31e.auto-flag,HF31E-auto-flag,WPF,trial-only 24h flag,ASCII exact reread,1798513418 expiry 2026-12-29 12:03:38 KST,PASS,
+hf31e.field,HF31E-field,WPF+Android,20-device physical run,separate physical evidence,not started,NOT_RUN,excluded by user
+hf31e.autorecord-ui,HF31E-auto-ui,WPF,Manager auto-record UI,manual close future trial,not started,NOT_RUN,today excludes operational UI

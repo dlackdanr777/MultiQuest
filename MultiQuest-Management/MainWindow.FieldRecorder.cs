@@ -18,6 +18,72 @@ namespace MultiQuest_Management;
 
 public partial class MainWindow
 {
+    [System.Runtime.InteropServices.DllImport("shell32.dll", ExactSpelling=true)]
+    private static extern int SHGetKnownFolderPath(ref Guid id, uint flags, IntPtr token, out IntPtr path);
+
+    private static string Downloads31D()
+    {
+        Guid key=new("374DE290-123F-4565-9164-39C4925E467B");
+        IntPtr raw=IntPtr.Zero;
+        try
+        {
+            int hr=SHGetKnownFolderPath(ref key,0,IntPtr.Zero,out raw);
+            System.Runtime.InteropServices.Marshal.ThrowExceptionForHR(hr);
+            string? dir=System.Runtime.InteropServices.Marshal.PtrToStringUni(raw);
+            if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
+                throw new DirectoryNotFoundException("Downloads");
+            return dir;
+        }
+        finally { if(raw!=IntPtr.Zero) System.Runtime.InteropServices.Marshal.FreeCoTaskMem(raw); }
+    }
+
+    private static bool FieldAuto31D()
+    {
+        try
+        {
+            var flag=Path.Combine(AppContext.BaseDirectory,"MQ-AutoRecord.until");
+            if(!File.Exists(flag) || new FileInfo(flag).Length>64) return false;
+            return long.TryParse(File.ReadAllText(flag).Trim(), NumberStyles.None,
+                CultureInfo.InvariantCulture,out var until) && until>DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        }
+        catch(Exception ex){ Debug.WriteLine("[AutoRecord] "+ex.GetType().Name); return false; }
+    }
+
+    private static string Publish31D(string source,string directory)
+    {
+        var file=Path.Combine(directory,"MultiQuest-Test-"+Path.GetFileName(source));
+        var temp=file+"."+Guid.NewGuid().ToString("N")+".part";
+        try
+        {
+            File.Copy(source,temp,false);
+            using(var a=File.OpenRead(source))
+            using(var b=File.OpenRead(temp))
+                if(!System.Security.Cryptography.SHA256.HashData(a).SequenceEqual(
+                    System.Security.Cryptography.SHA256.HashData(b))) throw new IOException("Download check");
+            File.Move(temp,file,false);
+            return file;
+        }
+        finally { try { File.Delete(temp); } catch(Exception e) { Debug.WriteLine(e.GetType().Name); } }
+    }
+
+    private Func<Task>? _finishRecording31C;
+
+    private async Task FlushRecorder31CAsync()
+    {
+        if (_finishRecording31C is not { } finish) return;
+        try
+        {
+            await finish().WaitAsync(TimeSpan.FromSeconds(45));
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine("[Recorder] shutdown "+ex.GetType().Name);
+            System.Windows.MessageBox.Show(this,
+                "기록 저장 완료를 확인하지 못했습니다. FieldRuns 폴더의 원본을 확인해 주세요.",
+                "미러링 시험 기록");
+        }
+    }
+
     private void InstallFieldRecorder()
     {
         var button = new FieldButton {
@@ -28,6 +94,12 @@ public partial class MainWindow
         var timer=new DispatcherTimer(DispatcherPriority.Background, Dispatcher){Interval=TimeSpan.FromSeconds(1)};
         FieldRun? run=null;
         bool saving=false;
+        bool automatic=FieldAuto31D();
+        if(automatic)
+        {
+            button.ToolTip="자동 기록 중 · 종료하면 다운로드 폴더에 진단 ZIP을 저장합니다. 화면·음성은 녹화하지 않습니다.";
+            button.Content="자동 기록 준비 중";
+        }
         var marks=new System.Windows.Controls.ContextMenu();
         foreach(string label in new[]{"픽셀 깨짐","화면 정지","절전 복귀","새로고침","일괄 실행","전체보기","일괄 종료"})
         {
@@ -37,7 +109,15 @@ public partial class MainWindow
         }
         button.ContextMenuOpening+=(_,e)=>{ if (run==null) e.Handled=true; };
         button.ContextMenu=marks;
-        async Task Finish(string reason)
+        // All callers are on the Dispatcher. Closing joins an in-flight manual/timer save.
+        Task pending = Task.CompletedTask;
+        Task Finish(string reason)
+        {
+            if (saving) return pending;
+            if (run==null) return Task.CompletedTask;
+            return pending=SaveOnce(reason);
+        }
+        async Task SaveOnce(string reason)
         {
             if (run==null || saving) return;
             saving=true;
@@ -49,6 +129,21 @@ public partial class MainWindow
             try
             {
                 string file=await finished.End(reason);
+                if (automatic)
+                {
+                    try
+                    {
+                        var exported=await Task.Run(()=>Publish31D(file,Downloads31D()));
+                        Debug.WriteLine("[Field] "+Path.GetFileName(exported));
+                    }
+                    catch(Exception exportError)
+                    {
+                        System.Windows.MessageBox.Show(this,
+                            "다운로드에 복사하지 못했습니다. 백업 ZIP 위치\n"+file+"\n"+exportError.GetType().Name,
+                            "미러링 시험 기록");
+                    }
+                    return;
+                }
                 if (!_isShuttingDown)
                 {
                     try { Process.Start(new ProcessStartInfo("explorer.exe")
@@ -62,32 +157,56 @@ public partial class MainWindow
             }
             catch(Exception ex)
             {
-                if (!_isShuttingDown) System.Windows.MessageBox.Show(this,
+                System.Windows.MessageBox.Show(this,
                     "저장 실패 · 원본 폴더 확인\n"+finished.Folder+"\n"+ex.GetType().Name);
             }
-            finally { saving=false; button.IsEnabled=true; button.Content="시험 기록"; }
+            finally
+            {
+                saving=false;
+                button.IsEnabled=true;
+                if(automatic && !_isShuttingDown)
+                {
+                    automatic=false;
+                    button.ToolTip="자동 기록 중단 · 누르면 수동 기록을 시작합니다.";
+                    button.Content="기록 재시작";
+                }
+                else button.Content="시험 기록";
+            }
         }
         async Task Tick()
         {
             if (run==null || saving) return;
             if (run.Failed) { await Finish("writer_error"); return; }
-            if (run.Elapsed>=1200000) { await Finish("timer"); return; }
+            if (!automatic && run.Elapsed>=1200000) { await Finish("timer"); return; }
             try
             {
                 run.Capture(this);
-                button.Content=$"기록 종료 {TimeSpan.FromMilliseconds(run.Elapsed):mm\\:ss} · {run.LastCount}대";
+                button.Content=automatic
+                    ? ((run.Elapsed>8000 && !Volatile.Read(ref run.WatchReady31E)) ? "백업 미확인 " : "자동 기록 중 ") + $"{run.Elapsed/60000:00}:{(run.Elapsed/1000)%60:00} · {run.LastCount}대"
+                    : $"기록 종료 {TimeSpan.FromMilliseconds(run.Elapsed):mm\\:ss} · {run.LastCount}대";
             }
             catch(Exception ex) { await Finish("sample_error_"+ex.GetType().Name); }
         }
         timer.Tick+=async (_,_)=>await Tick();
+        async void StartAutomatic(object? sender,EventArgs e)
+        {
+            ContentRendered-=StartAutomatic;
+            if(_isShuttingDown || saving || run!=null) return;
+            run=new FieldRun { Automatic31D=true };
+            run.StartBackup31E();
+            timer.Start();
+            await Tick();
+        }
+        if(automatic) ContentRendered+=StartAutomatic;
         button.Click+=async (_,_)=>{
+            if(automatic) return;
             if (_isShuttingDown || saving) return;
             if (run!=null) { await Finish("manual"); return; }
             run=new FieldRun();
             timer.Start();
             await Tick();
         };
-        Closed+=async (_,_)=>await Finish("window_closed");
+        _finishRecording31C=()=>Finish("window_closed");
     }
 
     private sealed class FieldRun
@@ -104,6 +223,56 @@ public partial class MainWindow
         private sealed record FieldKey(int Value);
         private int serial;
         private int Key(object row)=>keys.GetValue(row,_=>new FieldKey(++serial)).Value;
+        private void StartWatch31E()
+        {
+            try
+            {
+                Directory.CreateDirectory(Folder);
+                string dest;
+                try { dest=Downloads31D(); }
+                catch { dest=Path.GetDirectoryName(Folder)!; }
+                var psi=new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory,"Watch31E","MQWatch.exe"))
+                    {UseShellExecute=false,CreateNoWindow=true};
+                using var me=Process.GetCurrentProcess();
+                psi.ArgumentList.Add(me.Id.ToString(CultureInfo.InvariantCulture));
+                psi.ArgumentList.Add(me.StartTime.ToUniversalTime().Ticks.ToString(CultureInfo.InvariantCulture));
+                psi.ArgumentList.Add(Path.GetFileName(Folder));
+                psi.ArgumentList.Add(dest);
+                using var child=Process.Start(psi);
+                if(child==null)throw new IOException("watch startup");
+                if(dest!=Path.GetDirectoryName(Folder))
+                    WatchPath31E=Path.Combine(dest,"MultiQuest-LIVE-"+Path.GetFileName(Folder),"watch.jsonl");
+            }
+            catch(Exception e){Debug.WriteLine("[Watch] "+e.GetType().Name);}
+        }
+        private string? WatchPath31E;
+        internal bool WatchReady31E;
+        internal void StartBackup31E()
+        {
+            StartWatch31E();
+            _=Task.Run(async ()=>{
+                long bytes=0, changed=-10000;
+                while(!_endRequested31E)
+                {
+                    bool ready=false;
+                    try
+                    {
+                        if(WatchPath31E!=null)
+                        {
+                            var f=new FileInfo(WatchPath31E);
+                            if(f.Exists && f.Length>bytes){bytes=f.Length; changed=Elapsed;}
+                            ready=Elapsed-changed<8000;
+                        }
+                    }
+                    catch(Exception){ }
+                    Volatile.Write(ref WatchReady31E,ready);
+                    await Task.Delay(2000).ConfigureAwait(false);
+                }
+            });
+        }
+        private volatile bool _endRequested31E;
+
+        internal bool Automatic31D;
         internal int Drops, Samples, LastCount;
         private readonly List<object> marks=new();
         internal void Mark(string label)
@@ -113,7 +282,12 @@ public partial class MainWindow
         private readonly Dictionary<int,(int Session,long At,long Pic,long Bytes,long Lost)> last=new();
         internal bool Failed=>writer.IsFaulted;
         internal long Elapsed=>clock.ElapsedMilliseconds;
-        internal FieldRun() { writer=Task.Run(Write); }
+        internal FieldRun() : this(null) { }
+        private FieldRun(string? isolatedFolder)
+        {
+            if (isolatedFolder != null) Folder=isolatedFolder;
+            writer=Task.Run(Write);
+        }
 
         internal void Capture(MainWindow window)
         {
@@ -261,18 +435,45 @@ public partial class MainWindow
             }
         }
 
-        internal async Task<string> End(string reason)
+        private readonly object _endGate31C=new();
+        private Task<string>? _endTask31C;
+        internal Task<string> End(string reason)
         {
+            lock (_endGate31C) return _endTask31C ??= EndOnce31C(reason);
+        }
+
+        private async Task<string> EndOnce31C(string reason)
+        {
+            _endRequested31E=true;
             long end=Elapsed;
             pipe.Writer.TryComplete();
             await writer.ConfigureAwait(false);
             return await Task.Run(()=>{
                 string file=Folder+".zip";
                 File.WriteAllText(Path.Combine(Folder,"run.json"),JsonSerializer.Serialize(new {
-                    format=1,started,endMs=end,reason,samples=Samples,dropped=Drops,marks,
+                    format=1,automatic=Automatic31D,started,endMs=end,reason,samples=Samples,dropped=Drops,marks,
                     manager=typeof(MainWindow).Assembly.ManifestModule.ModuleVersionId
                 }));
                 string[] files={"samples.jsonl","pc.jsonl","run.json"};
+                if(Automatic31D && WatchPath31E!=null)
+                {
+                    try
+                    {
+                        using var trace=new FileStream(WatchPath31E,FileMode.Open,FileAccess.Read,FileShare.ReadWrite);
+                        using var reader=new StreamReader(trace);
+                        using var log=new StreamWriter(Path.Combine(Folder,"watch.jsonl"),false,new UTF8Encoding(false));
+                        long cutoff=trace.Length;
+                        while(reader.ReadLine() is string line)
+                        {
+                            try { using var parsed=JsonDocument.Parse(line); log.WriteLine(line); }
+                            catch(JsonException){ break; }
+                            if(trace.Position>cutoff) break;
+                        }
+                        log.Flush();
+                        if(log.BaseStream.Length>0)files=files.Append("watch.jsonl").ToArray();
+                    }
+                    catch(Exception ex){Debug.WriteLine("[WatchSnapshot] "+ex.GetType().Name);}
+                }
                 using(var archive=ZipFile.Open(file+".tmp",ZipArchiveMode.Create))
                     foreach(string name in files)
                         archive.CreateEntryFromFile(Path.Combine(Folder,name),name,CompressionLevel.Fastest);

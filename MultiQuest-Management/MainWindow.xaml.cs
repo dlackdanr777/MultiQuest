@@ -7839,6 +7839,7 @@ namespace MultiQuest_Management
             try { _rtspLibVlc?.Dispose(); } catch { }
         }
 
+        private bool _closing31C;
         private async void Window_Closing(
             object sender,
             CancelEventArgs e)
@@ -7846,28 +7847,32 @@ namespace MultiQuest_Management
             if (_closeAfterRegistryFlush)
                 return;
 
-            _isShuttingDown = true;
-            _fleetReport?.Close();
-            _batteryWindow?.Close();
-            _recoveryLifetimeCts.Cancel();
-            _scanCancelSource?.Cancel();
-            _automaticDiscoveryUiTimer?.Stop();
-            try
-            {
-                NetworkChange.NetworkAddressChanged -=
-                    NetworkAddressChanged;
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine(
-                    $"[Discovery] Network callback detach failed: " +
-                    $"{ex.GetType().Name}");
-            }
             e.Cancel = true;
+            if (_closing31C) return;
+            _closing31C = true;
+            _isShuttingDown = true;
             IsEnabled = false;
-
+            // Start draining synchronously. Never re-enter Close inside the first Closing callback.
+            var recorder31C = FlushRecorder31CAsync();
+            await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.Normal);
             try
             {
+                _fleetReport?.Close();
+                _batteryWindow?.Close();
+                _recoveryLifetimeCts.Cancel();
+                _scanCancelSource?.Cancel();
+                _automaticDiscoveryUiTimer?.Stop();
+                try
+                {
+                    NetworkChange.NetworkAddressChanged -=
+                        NetworkAddressChanged;
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine(
+                        $"[Discovery] Network callback detach failed: " +
+                        $"{ex.GetType().Name}");
+                }
                 try
                 {
                     if (_perf != null) await _perf.CloseAsync();
@@ -7902,6 +7907,8 @@ namespace MultiQuest_Management
             }
             finally
             {
+                try { await recorder31C; }
+                catch (Exception ex) { Debug.WriteLine("[Recorder] "+ex.GetType().Name); }
                 _closeAfterRegistryFlush = true;
                 Close();
             }

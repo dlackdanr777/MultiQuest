@@ -1,0 +1,6 @@
+id,severity,category,status,evidence,action
+HF31E-EVENT-SIGNATURE,High,Build,Resolved,ContentRendered handler returned Task and produced CS0407 at subscribe/unsubscribe,Changed StartAutomatic local handler to async void
+HF31E-WPF-INCREMENTAL,Medium,Build,Resolved,After source fix MSBuild reused incomplete WPF state and reported 10 missing BAML BG1002 errors,Used --no-incremental once without clean
+HF31E-BENCH-PS51,Low,Automation,Resolved,PowerShell 5.1 parsing falsely rejected the valid 6-row aggregate after the benchmark completed,Reread existing results with ConvertFrom-Json -InputObject; no benchmark rerun
+HF31E-STORAGE-ONLY,Info,Scope,Known,RecorderCheck and benchmark validate storage and watcher process only,Do not call this UI video or real Quest PASS
+HF31E-FIELD-NOTRUN,Info,Physical,Deferred,No operational Manager 20/30 test or APK/device work executed,Run only in a separately approved field session
