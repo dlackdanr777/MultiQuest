@@ -1,0 +1,73 @@
+﻿{
+    "schemaVersion":  1,
+    "taskId":  "local-1df0dfb4-bbe5-4328-8f04-3661dd679906",
+    "project":  "dlackdanr777/MultiQuest",
+    "rulesVersion":  "1.14.30",
+    "status":  "partial",
+    "recommended":  {
+                        "model":  "mai-code-2",
+                        "effort":  "high",
+                        "source":  "UserConfirmed"
+                    },
+    "actual":  {
+                   "model":  "unknown",
+                   "effort":  "high",
+                   "mode":  "Standard"
+               },
+    "segments":  [
+
+                 ],
+    "git":  {
+                "branch":  "HTTP_Test",
+                "sha":  "a1acd75b96f4e14c84d77d5f04cdf5d5c5bef66e",
+                "dirtyBefore":  false
+            },
+    "timingSeconds":  {
+                          "total":  null,
+                          "reason":  "세션 도구가 시작 시각과 종료 시각을 별도 측정하지 않았습니다."
+                      },
+    "build":  {
+                  "release":  "success",
+                  "debug":  "success",
+                  "runtime":  "win-x64 self-contained"
+              },
+    "tests":  {
+                  "correlationId":  "dbb9e4a5-60c8-4be3-aa2d-fae4a31021aa",
+                  "historyVersion":  1,
+                  "items":  [
+                                {
+                                    "testId":  "identity",
+                                    "result":  "PASS",
+                                    "passed":  115,
+                                    "failed":  0
+                                },
+                                {
+                                    "testId":  "integration-20",
+                                    "result":  "PASS",
+                                    "passed":  18,
+                                    "failed":  0
+                                }
+                            ]
+              },
+    "rework":  {
+                   "count":  0
+               },
+    "usage":  {
+                  "attribution":  "not-measured",
+                  "credits":  null
+              },
+    "changes":  [
+                    {
+                        "path":  "download-package",
+                        "kind":  "created"
+                    }
+                ],
+    "risks":  [
+                  "MQWatch.exe absent; backup unconfirmed",
+                  "No actual Quest, ADB, APK, or Night31T execution"
+              ],
+    "nextSteps":  [
+                      "Use release/debug package links",
+                      "Run actual Quest tests manually"
+                  ]
+}
