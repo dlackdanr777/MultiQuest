@@ -1528,34 +1528,38 @@ namespace MultiQuest_Management
                     })
                     .ToArray();
 
-                // 1초 타임아웃으로 병렬 조회
-                var tasks = requests.Select(request => Task.Run(async () =>
+                // Snapshot the ID before scheduling. Spread only status reads, never commands.
+                var tasks = requests.Select((request,index) =>
                 {
-                    string queriedHost = request.QueryHost;
-                    int queriedPort = request.QueryPort;
-                    string queriedDeviceId =
-                        request.Device.AgentDeviceId;
-                    AgentStatusResult statusResult =
-                        await AgentApi.GetStatusDetailedAsync(
-                            queriedHost,
-                            queriedPort,
-                            TimeSpan.FromSeconds(2),
-                            queriedDeviceId,
-                            _recoveryLifetimeCts.Token,
-                            managerConnectionEvidence:
-                                AgentIdentity.IsValidDeviceId(
-                                    queriedDeviceId));
-                    return (
-                        Device: request.Device,
-                        QueryHost: queriedHost,
-                        QueryPort: queriedPort,
-                        Ip: request.Ip,
-                        Request: request.Request,
-                        StatusResult: statusResult,
-                        Status: statusResult.IsSuccess
-                            ? statusResult.Status
-                            : null);
-                }));
+                    string queriedDeviceId = request.Device.AgentDeviceId;
+                    return Task.Run(async () =>
+                    {
+                        int offset31U=StartupPolicy31U.PollOffsetMs(index);
+                        if(offset31U>0)await Task.Delay(offset31U,_recoveryLifetimeCts.Token).ConfigureAwait(false);
+                        string queriedHost = request.QueryHost;
+                        int queriedPort = request.QueryPort;
+                        AgentStatusResult statusResult =
+                            await AgentApi.GetStatusDetailedAsync(
+                                queriedHost,
+                                queriedPort,
+                                TimeSpan.FromSeconds(2),
+                                queriedDeviceId,
+                                _recoveryLifetimeCts.Token,
+                                managerConnectionEvidence:
+                                    AgentIdentity.IsValidDeviceId(
+                                        queriedDeviceId));
+                        return (
+                            Device: request.Device,
+                            QueryHost: queriedHost,
+                            QueryPort: queriedPort,
+                            Ip: request.Ip,
+                            Request: request.Request,
+                            StatusResult: statusResult,
+                            Status: statusResult.IsSuccess
+                                ? statusResult.Status
+                                : null);
+                    });
+                }).ToArray();
 
                 var results = await Task.WhenAll(tasks);
                 _recoveryLifetimeCts.Token.ThrowIfCancellationRequested();
@@ -2239,6 +2243,12 @@ namespace MultiQuest_Management
                             device.Rtsp?.HasVideoOutputEvidence == true,
                         ManualReconnectQueued = recoveryInProgress
                     });
+            if(result.FailureKind!=AgentStatusFailureKind.RequestCancelled)
+            {
+                device.PollStage31U=result.Stage.ToString();
+                device.PollOutcome31U=result.FailureKind.ToString();
+                Interlocked.Increment(ref device.PollEvent31U);
+            }
             device.ApplyConnectionDiagnostic(diagnostic);
         }
 
@@ -5916,6 +5926,7 @@ namespace MultiQuest_Management
             int port = pinned?.Port ?? (device.AgentStatusPort > 0 ? device.AgentStatusPort : 18080);
 
             Interlocked.Increment(ref device.AppCommandEpoch);
+            Interlocked.Exchange(ref device.ContentStopTick31U, Environment.TickCount64);
             return AgentApi.StopAllStoryWingFastDetailedAsync(
                 host: pinned?.Host ?? device.AgentHost,
                 port: port,
@@ -8751,8 +8762,13 @@ namespace MultiQuest_Management
                 !string.Equals(d.RtspUrl,s.RtspUrl,StringComparison.Ordinal) ||
                 !TryGetRtspEndpoint(d.RtspUrl,out string host,out _) ||
                 !string.Equals(host,d.AgentHost,StringComparison.OrdinalIgnoreCase) ||
-                d.Rtsp is not { DisplayMeter436:true, Receiving436:true, DisplayRecent436:false,
-                    PlayerAgeMilliseconds: >=5000, DisplayedPictures: >0 } t) return false;
+                d.Rtsp is not { Receiving436:true, DisplayRecent436:false,
+                    PlayerAgeMilliseconds: >=5000 } t) return false;
+            // Also cover never-presented video after wake. Require a live decoder,
+            // a visible attached surface and the same 31O byte/frame growth gate.
+            if (!(t.DisplayMeter436 && t.DisplayedPictures>0) &&
+                !(t.DisplayedPictures==0 && t.DecodedVideoBlocks>0 &&
+                  t.PlayerAgeMilliseconds>=12000 && t.LostPictures>0)) return false;
             var surface=FindSurface(d);
             return surface!=null && surface.IsVisible && ReferenceEquals(surface.Player,t.MediaPlayer) &&
                 surface.Parent is System.Windows.Controls.Border site && surface.IsAttached(site);
@@ -12795,6 +12811,8 @@ namespace MultiQuest_Management
         private readonly ConnectionDiagnosticState _connectionDiagnostic =
             new();
         internal long LastAgentStatusSequence;
+        internal long PollEvent31U;
+        internal string PollStage31U="none", PollOutcome31U="none";
         public DateTimeOffset RegisteredAtUtc { get; } =
             DateTimeOffset.UtcNow;
 
@@ -12938,6 +12956,12 @@ namespace MultiQuest_Management
                 label="화면 공유 중지";
                 guide=StoppedGuide31I(sample);
             }
+            else if(connected && sameSource && sample is {Interactive:false,MirrorDisplayState:1,RtspClientCount:0}
+                && !video && !HasDiagnostic && ConnectionDiagnostic.Snapshot.ConsecutiveFailures==0)
+            {
+                label="화면 꺼짐 · 영상 수신 대기";
+                guide="기기 번호를 확인하고 헤드셋을 착용해 주세요. 등록된 기기와 수업 대상이 같은지 확인해 주세요.";
+            }
             else if(MirrorGuard.Waiting() && connected && sameSource)
             {
                 label=sample?.MirrorDisplayState == 0 ? "화면 상태 확인 중" : "화면 꺼짐 · 복귀 대기";
@@ -12947,6 +12971,11 @@ namespace MultiQuest_Management
             {
                 label="자동 복구 대기";
                 guide="자동 복구 한도에 도달했습니다. 헤드셋 화면과 Wi-Fi를 확인하고 필요하면 ↻를 눌러 주세요.";
+            }
+            else if(DiagnosticCode=="MQ-AGENT-002" && video)
+            {
+                label="상태 응답 지연 · PC 영상 표시 중";
+                guide="관리 응답을 다시 확인하고 있어요. 영상이 움직이면 그대로 두세요.";
             }
             else if(DiagnosticIsRecovering)
             {
@@ -12990,7 +13019,7 @@ namespace MultiQuest_Management
             else if(!video && HasBatteryWarning && Rtsp is { Receiving436:true } &&
                 !HasIdleHint && !ShowDarkWarning && !ShowSourceWarning && TryGetBatteryWarning(out string advice436))
             {
-                label="배터리 확인 · 표시 미확인";
+                label=advice436+" · 표시 미확인";
                 guide=advice436;
             }
             else if(HasIdleHint || ShowDarkWarning || ShowSourceWarning || !video)
@@ -13001,8 +13030,8 @@ namespace MultiQuest_Management
             }
             else if(TryGetBatteryWarning(out string warning))
             {
-                label="배터리 확인";
-                guide=warning;
+                label=warning;
+                guide=warning+" · 최근 방전 속도로 계산한 예상 시간입니다. 실제 사용 시간은 달라질 수 있어요.";
             }
             else
             {
@@ -13203,6 +13232,8 @@ namespace MultiQuest_Management
         }
 
         internal long AppCommandEpoch;
+        internal long ContentStopTick31U;
+        internal string StartupResult31U = "none";
         private long _classroomRevision;
         internal long ClassroomRevision => Interlocked.Read(ref _classroomRevision);
         internal void InvalidateClassroomRegistration() => Interlocked.Increment(ref _classroomRevision);

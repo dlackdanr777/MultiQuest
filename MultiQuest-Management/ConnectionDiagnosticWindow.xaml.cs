@@ -41,23 +41,40 @@ public partial class ConnectionDiagnosticWindow : Window
         else DetailTextBox.Text += Environment.NewLine + "인코더 적용값 미확인";
     }
 
-    private void Copy_Click(
+    private async void Copy_Click(
         object sender,
         RoutedEventArgs e)
     {
+        if (sender is not System.Windows.Controls.Button button || !button.IsEnabled) return;
+        button.IsEnabled = false;
+        string text = DetailTextBox.Text;
         try
         {
-            Clipboard.SetText(DetailTextBox.Text);
+            for (int attempt = 0; attempt < 5 && IsVisible; attempt++)
+            {
+                try
+                {
+                    Clipboard.SetText(text);
+                    button.Content = "복사 완료";
+                    button.ToolTip = null;
+                    return;
+                }
+                catch (Exception error) when (error.HResult == unchecked((int)0x800401D0) && attempt < 4)
+                {
+                    await System.Threading.Tasks.Task.Delay(50 << attempt);
+                }
+                catch (Exception error)
+                {
+                    System.Diagnostics.Debug.WriteLine($"Copy HRESULT {error.HResult:X8}");
+                    DetailTextBox.Focus();
+                    DetailTextBox.SelectAll();
+                    button.Content = "다시 복사";
+                    button.ToolTip = "복사하지 못했어요. 잠시 후 다시 누르거나 Ctrl+C를 눌러 주세요.";
+                    return;
+                }
+            }
         }
-        catch (Exception ex)
-        {
-            MessageBox.Show(
-                this,
-                $"복사하지 못했습니다.\n{ex.Message}",
-                "연결 상세 정보",
-                MessageBoxButton.OK,
-                MessageBoxImage.Warning);
-        }
+        finally { button.IsEnabled = true; }
     }
 
     private void Close_Click(

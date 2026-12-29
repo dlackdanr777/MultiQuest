@@ -1,0 +1,359 @@
+{
+  "schemaVersion": 1,
+  "taskId": "local-6b3e8ee7-5c29-4e77-a901-0efb6f2b51b0",
+  "project": "MultiQuest Manager + MultiQuestAgent",
+  "rulesVersion": "v1.14.37",
+  "status": "PARTIAL_COMPLETE",
+  "recommended": {
+    "model": "mai-code-2",
+    "effort": "xhigh",
+    "mode": "Precision",
+    "divisionMode": "Director First"
+  },
+  "actual": {
+    "model": "Unknown",
+    "effort": "Unknown",
+    "mode": "Precision",
+    "divisionMode": "Director First",
+    "source": "Unknown"
+  },
+  "segments": [
+    {
+      "featureId": "mq.hf31u.r1",
+      "featureRunId": "a49ca80a-8208-49cd-bb6a-966093426ef8",
+      "correlationId": "f6f917fc-c85b-470e-9554-2cbc5ccc306e",
+      "purpose": "HF31U R1 integrated Manager and Agent field stabilization"
+    }
+  ],
+  "git": {
+    "manager": {
+      "root": "F:\\MultiQuest\\MultiQuest",
+      "branch": "HTTP_Test",
+      "startHead": "a1acd75b96f4e14c84d77d5f04cdf5d5c5bef66e",
+      "endHead": "a1acd75b96f4e14c84d77d5f04cdf5d5c5bef66e",
+      "changedFiles": 13,
+      "staged": false,
+      "committed": false,
+      "pushed": false
+    },
+    "agent": {
+      "root": "F:\\MultiQuest\\MultiQuestAgent",
+      "branch": "main",
+      "startHead": "015cff7622244c4b58ab514e42d5ab90921bd437",
+      "endHead": "d570d2cd12990d45f9bd086f5afbe8066c01f2f5",
+      "changedFiles": 5,
+      "staged": false,
+      "committed": false,
+      "pushed": false
+    }
+  },
+  "timingSeconds": {
+    "observed": 1226.823,
+    "total": null,
+    "reason": "first tool output at 2026-12-29T07:24:01.280Z; request arrival before first output is unknown",
+    "managerDebugBuild": 17.19,
+    "managerReleaseBuild": 13.65
+  },
+  "build": {
+    "managerDebug": {
+      "result": "PASS",
+      "errors": 0,
+      "warnings": 645
+    },
+    "managerRelease": {
+      "result": "PASS",
+      "errors": 0,
+      "warnings": 645
+    },
+    "managerPublishDebug": {
+      "result": "PASS",
+      "rid": "win-x64",
+      "selfContained": true
+    },
+    "managerPublishRelease": {
+      "result": "PASS",
+      "rid": "win-x64",
+      "selfContained": true
+    },
+    "agentDebugCompile": {
+      "result": "PASS",
+      "target": "byte-identical isolated clone"
+    },
+    "agentReleaseCompile": {
+      "result": "PASS",
+      "target": "byte-identical isolated clone"
+    },
+    "agentOriginalDebugCompile": {
+      "result": "BLOCKED",
+      "cause": "existing R.jar file lock",
+      "retried": false
+    }
+  },
+  "tests": {
+    "historyVersion": 1,
+    "projectKey": "MultiQuest-HF31U-R1",
+    "correlationId": "f6f917fc-c85b-470e-9554-2cbc5ccc306e",
+    "runCount": 32,
+    "history": [
+      {
+        "platform": "DotNetConsole",
+        "testId": "r1-csharp",
+        "runId": "mq.hf31u.r1.csharp-02",
+        "target": "original Manager source",
+        "method": "external Fixture/Run.py against .NET 8 csc",
+        "expected": "5668 checks",
+        "actual": "5668 checks",
+        "result": "PASS",
+        "durationMs": null
+      },
+      {
+        "platform": "DotNetConsole",
+        "testId": "identity",
+        "runId": "mq.hf31u.r1.identity-original",
+        "target": "original Release isolated EXE",
+        "method": "standalone console",
+        "expected": "115/115",
+        "actual": "115/115",
+        "result": "PASS",
+        "durationMs": null
+      },
+      {
+        "platform": "DotNetConsole",
+        "testId": "integration-1-10-20",
+        "runId": "mq.hf31u.r1.integration-original",
+        "target": "1/10/20 simulated transport",
+        "method": "standalone Integration EXE",
+        "expected": "18/18 per count",
+        "actual": "18/18 each",
+        "result": "PASS",
+        "durationMs": null
+      },
+      {
+        "platform": "DotNetConsole",
+        "testId": "count-boundaries",
+        "runId": "mq.hf31u.r1.count-boundaries",
+        "target": "0/21/30",
+        "method": "separate product preflight launches",
+        "expected": "exit 2",
+        "actual": "exit 2 for all",
+        "result": "PASS",
+        "durationMs": null
+      },
+      {
+        "platform": "WPF",
+        "testId": "ffmpeg-h264",
+        "runId": "mq.hf31u.r1.ffmpeg-01",
+        "target": "1/10/20 streams",
+        "method": "FFmpeg 9.1 320x180 10fps 30 frames",
+        "expected": "930 source frames and 620 rejoin frames",
+        "actual": "930 and 620",
+        "result": "PASS",
+        "durationMs": null
+      },
+      {
+        "platform": "Android",
+        "testId": "agent-gradle",
+        "runId": "mq.hf31u.r1.agent-gradle-clone",
+        "target": "byte-identical Agent isolated clone",
+        "method": "compileDebugKotlin, compileReleaseKotlin, testDebugUnitTest",
+        "expected": "compile success and 179 unit tests",
+        "actual": "179 tests, 0 failures/errors",
+        "result": "PASS",
+        "durationMs": null
+      },
+      {
+        "platform": "Android",
+        "testId": "agent-pause-fixture",
+        "runId": "mq.hf31u.r1.agent-pause",
+        "target": "AutoCapturePauseStore",
+        "method": "Kotlin 2.1.20 external fixture 1000 iterations",
+        "expected": "16000 checks",
+        "actual": "16000 checks",
+        "result": "PASS",
+        "durationMs": null
+      },
+      {
+        "platform": "WPF",
+        "testId": "local-video-1-10-20",
+        "runId": null,
+        "target": "new R1 local-video 60s each",
+        "method": "not started",
+        "expected": "60s minimum for 1/10/20",
+        "actual": "blocked by 10 existing Managers and listeners 21300/22380",
+        "result": "NOT_RUN",
+        "durationMs": null
+      },
+      {
+        "platform": "WPF",
+        "testId": "quest-device",
+        "runId": null,
+        "target": "Quest/ADB/permission/sleep",
+        "method": "not started",
+        "expected": "physical evidence",
+        "actual": "prohibited scope",
+        "result": "NOT_RUN",
+        "durationMs": null
+      }
+    ],
+    "cadence": {
+      "version": 1,
+      "batches": [
+        {
+          "size": "D4",
+          "changes": 4,
+          "trigger": "Risk",
+          "duplicateSkips": 0
+        }
+      ],
+      "foundIssueIds": [
+        "HF31U-R1-01",
+        "HF31U-R1-02",
+        "HF31U-R1-03"
+      ]
+    },
+    "workAllocation": {
+      "version": 1,
+      "planned": "Director First",
+      "actual": "Director First",
+      "changeReason": "No live Manager, Agent, Quest, APK, or device environment was touched",
+      "features": [
+        {
+          "featureId": "mq.hf31u.r1",
+          "featureRunId": "a49ca80a-8208-49cd-bb6a-966093426ef8",
+          "requiredTests": [
+            "C# fixture",
+            "Identity",
+            "Integration1",
+            "Integration10",
+            "Integration20",
+            "Agent compile",
+            "Agent unit",
+            "local-video"
+          ],
+          "verified": false
+        }
+      ],
+      "directorModel": "mai-code-2 XHigh recommended; actual Unknown",
+      "source": "UserConfirmed",
+      "codeProvided": true,
+      "testsProvided": true,
+      "checks": [
+        {
+          "kind": "Static",
+          "result": "PASS",
+          "evidence": "SHA256SUMS, apply/reverse, diff check, byte-identical source clones"
+        },
+        {
+          "kind": "Build",
+          "result": "PASS",
+          "evidence": "Manager Debug/Release 0 errors; Agent clone Debug/Release compile"
+        },
+        {
+          "kind": "Mock",
+          "result": "PASS",
+          "evidence": "C# 5668, Identity 115, Integration 18x3, Kotlin 16000, Agent 179"
+        },
+        {
+          "kind": "Device",
+          "result": "NOT_RUN",
+          "evidence": "Quest/APK/ADB and isolated live video not run"
+        }
+      ],
+      "prepSeconds": null,
+      "adoption": "Modified",
+      "executorFilesChanged": 18,
+      "reason": "Kit adopted with two verified Manager field-stabilization corrections"
+    },
+    "issuesVersion": 1,
+    "issues": [
+      {
+        "module": "Manager startup recovery",
+        "featureId": "mq.hf31u.r1",
+        "issueId": "HF31U-R1-01",
+        "updatedUtc": "2026-12-29T07:44:28Z",
+        "status": "Verified",
+        "symptom": "first poll before registration consumed the one startup admission",
+        "causeStatus": "Confirmed",
+        "cause": "_observed31U.Add occurred before registration and identity validation",
+        "fix": "consume only after registration/identity safety checks for prior pauses",
+        "nextCheck": "real device registration-after-discovery",
+        "testRefs": [
+          "mq.hf31u.r1.csharp-02"
+        ],
+        "spanIds": []
+      },
+      {
+        "module": "Manager startup recovery",
+        "featureId": "mq.hf31u.r1",
+        "issueId": "HF31U-R1-02",
+        "updatedUtc": "2026-12-29T07:44:28Z",
+        "status": "Verified",
+        "symptom": "three sleeping devices could hold semaphore while later ready devices wait",
+        "causeStatus": "Confirmed",
+        "cause": "semaphore protected full 12-second state wait instead of HTTP send only",
+        "fix": "hold semaphore only around wake/restart transport calls",
+        "nextCheck": "physical 20-device queue fairness",
+        "testRefs": [
+          "mq.hf31u.r1.csharp-02"
+        ],
+        "spanIds": []
+      },
+      {
+        "module": "Agent build",
+        "featureId": "mq.hf31u.r1",
+        "issueId": "HF31U-R1-03",
+        "updatedUtc": "2026-12-29T07:44:28Z",
+        "status": "PendingVerification",
+        "symptom": "original Agent build could not delete R.jar",
+        "causeStatus": "Confirmed",
+        "cause": "existing process lock in original build/intermediate tree",
+        "fix": "no retry or process termination; compiled byte-identical source in isolated clone",
+        "nextCheck": "after owner releases original Gradle/IDE lock",
+        "testRefs": [
+          "mq.hf31u.r1.agent-gradle-clone"
+        ],
+        "spanIds": []
+      }
+    ],
+    "historyIssues": {
+      "runCount": 32,
+      "firstFailure": "Agent original R.jar deletion lock and fixture global-call baseline",
+      "retries": 2
+    }
+  },
+  "rework": {
+    "productFixes": 2,
+    "environmentFixes": 2,
+    "initialFailures": 2,
+    "details": [
+      "Agent original R.jar lock was not retried; byte-identical isolated clone was used",
+      "Fixture global call baseline was separated per scenario and rerun 5668/5668"
+    ]
+  },
+  "usage": {
+    "credits": null,
+    "source": "Unavailable from current tools",
+    "attribution": {
+      "featureId": "mq.hf31u.r1",
+      "status": "Unknown",
+      "credits": null
+    }
+  },
+  "changes": [
+    "Manager 13 files: U1-U7 integration plus registration and semaphore fixes",
+    "Agent 5 files: stop age, 7s package pause, auto UI finish, stop flags, IDR timing",
+    "Release/Debug self-contained win-x64 test delivery"
+  ],
+  "risks": [
+    "Actual model, effort, credits, and full start-to-first-tool elapsed seconds are unknown",
+    "Actual task ID unavailable; local task ID is not a collector ID",
+    "No new R1 physical loopback, Quest, APK, ADB, GPU, permission, or sleep recovery evidence",
+    "Agent original Gradle tree remains blocked until its existing R.jar owner releases the lock"
+  ],
+  "nextSteps": [
+    "After existing field tests stop, run isolated R1 local-video 1/10/20 for at least 60s each",
+    "Run actual Agent/Quest permission, stop/reconnect, sleep recovery, and full-view tests separately",
+    "Do not build/sign/install APK until the user approves; use an English upload path such as C:\\MQBuild"
+  ]
+}
+

@@ -30,7 +30,7 @@ public partial class MainWindow
     }
     private sealed record Dispatch31P(string Device,string Host,int Port,string Boot,string Session,long At);
 
-    private bool Eligible31P(Device d,out string boot,out long at,out string phase)
+    private bool Eligible31P(Device d,out string boot,out long at,out string phase,bool inspectPause=false)
     {
         boot=phase=""; at=0;
         var s=d.LastAgentStatus;
@@ -49,8 +49,9 @@ public partial class MainWindow
         if(!s.CommandTargetValidationSupported){phase="Agent 업데이트 확인";return false;}
         if(s.ThermalStatus>=3){phase="발열로 보류";return false;}
         if(s.BatterySampleValid!=true || s.BatterySampleAgeMs is not (>=0 and <30000) ||
-           s.Battery is <15 or >100){phase="배터리 확인";return false;}
-        if(ConnectionDiagnosticPolicy.IsManualStop(s)){phase="기기에서 화면 공유 중지됨";return false;}
+           s.Battery is <0 or >100){phase="잔량 갱신 대기";return false;}
+        if(s.Battery<15){phase="잔량 15% 미만 · 충전 필요";return false;}
+        if(!inspectPause && ConnectionDiagnosticPolicy.IsManualStop(s)){phase="기기에서 화면 공유 중지됨";return false;}
         phase="Agent 자동 유지 지원 확인";
         if(
             s.ClassroomDisplay is not JsonElement cd || cd.ValueKind!=JsonValueKind.Object ||
@@ -77,9 +78,25 @@ public partial class MainWindow
         var live=new HashSet<Device>();
         foreach(var d in Devices.ToArray())
         {
+            ObserveStartup31U(d);
             if(!Eligible31P(d,out var boot,out long at,out var phase)){_reason31S[d]=phase;continue;}
             if(_holds31P.TryGetValue(d,out var h) &&
                 (h.Boot!=boot || h.Host!=d.AgentHost || h.Id!=d.AgentDeviceId || h.Port!=Port31S(d)))continue;
+            // Never renew a hold on cached status. Give a matching, already
+            // validated lease one short polling gap without sending an early end.
+            var diag=d.ConnectionDiagnostic.Snapshot;
+            if(diag.ConsecutiveFailures>0)
+            {
+                if(h!=null && diag.LastStatusResponseUtc is DateTimeOffset last &&
+                    StartupPolicy31U.WaitForPoll(diag.StatusSource,diag.ConsecutiveFailures,
+                        (DateTimeOffset.UtcNow-last).TotalMilliseconds))
+                {
+                    live.Add(d);
+                    h.Next=0;
+                }
+                _reason31S[d]="상태 응답 대기 · 유지 미확인";
+                continue;
+            }
             if(h==null)
             {
                 h=new Hold31P{Id=d.AgentDeviceId!,Host=d.AgentHost!,Port=Port31S(d),Boot=boot,Session=_session31P};
@@ -132,7 +149,7 @@ public partial class MainWindow
                 {
                     if(h.Cancelled || _paused31P || _isShuttingDown || IntegrationTestRuntime.IsEnabled)return null;
                     var row=_holds31P.FirstOrDefault(pair=>ReferenceEquals(pair.Value,h)).Key;
-                    if(row==null || !Devices.Contains(row) ||
+                    if(row==null || !Devices.Contains(row) || row.ConnectionDiagnostic.Snapshot.ConsecutiveFailures!=0 ||
                        !Eligible31P(row,out var currentBoot,out var currentAt,out _) ||
                        currentBoot!=h.Boot || row.AgentHost!=h.Host || row.AgentDeviceId!=h.Id ||
                        Port31S(row)!=h.Port || currentAt<h.At)return null;
@@ -184,6 +201,7 @@ public partial class MainWindow
     private async Task End31P()
     {
         _paused31P=true;
+        _startup31U.Cancel();
         _ending31P=true;
         var all=_holds31P.Values.ToArray();
         _holds31P.Clear();
@@ -234,7 +252,7 @@ public partial class MainWindow
             HoldMenu31S.IsEnabled=!_ending31P;
         }
         string hint=_reason31S.Count==1?_reason31S.Values.First():$"화면 유지 요청 {_requested31P}/{Devices.Count}대";
-        ClassSessionStatus31M.Text="HF31S · "+(_paused31P?"화면 유지 중지":hint);
+        ClassSessionStatus31M.Text="HF31U · "+(_paused31P?"화면 유지 중지":hint);
         ClassSessionStatus31M.ToolTip="연결 시 자동 요청 · 우클릭으로 중지 또는 재개 · 실제 영상은 직접 확인하세요.\n"+
             string.Join("\n",_reason31S.Select(x=>$"#{x.Key.DisplayNumber}  {x.Value}"));
     }

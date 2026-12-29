@@ -185,7 +185,7 @@ public static class AgentHealthObservationPolicy
                         .FromMilliseconds(remainingMs)
                         .TotalMinutes));
         message =
-            $"배터리 {status.Battery}% · 약 {remainingMinutes}분";
+            $"잔량 {status.Battery}% · 예상 약 {remainingMinutes}분";
         return true;
     }
 

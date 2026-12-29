@@ -57,7 +57,7 @@ public partial class MainWindow
         Add("확인 필요",uncertain,"#FCD178");
         Add("요청 실패",failed,"#FF9EAC");
         body.Children.Add(counts);
-        body.Children.Add(Label("각 기기 화면에서 앱이 종료됐는지 확인해 주세요.","#CBD2ED",14));
+        body.Children.Add(Label("각 기기에서 앱이 닫혔는지 확인해 주세요.\n가상 배경이 보이면 헤드셋에서 실제 주변이 보이는지 확인해 주세요.","#CBD2ED",14));
         if(!string.IsNullOrWhiteSpace(details)){
             var rows=Label(details,"#FCD178",14);
             rows.Margin=new W.Thickness(0,12,0,0);

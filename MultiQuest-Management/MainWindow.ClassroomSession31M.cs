@@ -339,13 +339,13 @@ public partial class MainWindow
     {
         if(ClassSessionStatus31M==null)return;
         if(IntegrationTestRuntime.IsEnabled){
-            ClassSessionStatus31M.Text="HF31S · 격리 시험 · 실제 기기 제어 꺼짐";
+            ClassSessionStatus31M.Text="HF31U · 격리 시험 · 실제 기기 제어 꺼짐";
             if(HoldMenu31S!=null)HoldMenu31S.IsEnabled=false;
             return;
         }
 #if MQ_FIELD_31K
         if(_pulseN!=null){
-            ClassSessionStatus31M.Text="HF31S · "+_autoTextN;
+            ClassSessionStatus31M.Text="HF31U · "+_autoTextN;
             return;
         }
 #endif

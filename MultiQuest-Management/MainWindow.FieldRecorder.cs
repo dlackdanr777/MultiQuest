@@ -206,7 +206,7 @@ public partial class MainWindow
             {
                 run.Capture(this);
                 button.Content=automatic
-                    ? ((run.Elapsed>8000 && !Volatile.Read(ref run.WatchReady31E)) ? "백업 미확인 " : "자동 기록 중 ") + $"{run.Elapsed/60000:00}:{(run.Elapsed/1000)%60:00} · {run.LastCount}대"
+                    ? ((run.Elapsed>8000 && !Volatile.Read(ref run.WatchReady31E)) ? (Volatile.Read(ref run.LocalReady31U) ? "로컬 백업 중 " : "기록 중 · 백업 확인 필요 ") : "자동 기록 중 ") + $"{run.Elapsed/60000:00}:{(run.Elapsed/1000)%60:00} · {run.LastCount}대"
                     : $"기록 종료 {TimeSpan.FromMilliseconds(run.Elapsed):mm\\:ss} · {run.LastCount}대";
             }
             catch(Exception ex) { await Finish("sample_error_"+ex.GetType().Name); }
@@ -291,12 +291,13 @@ public partial class MainWindow
             catch(Exception e){Debug.WriteLine("[Watch] "+e.GetType().Name);}
         }
         private string? WatchPath31E;
-        internal bool WatchReady31E;
+        internal bool WatchReady31E, LocalReady31U;
         internal void StartBackup31E()
         {
             StartWatch31E();
             _=Task.Run(async ()=>{
                 long bytes=0, changed=-10000;
+                LiveBackup31U? backup=null;
                 while(!_endRequested31E)
                 {
                     bool ready=false;
@@ -310,6 +311,17 @@ public partial class MainWindow
                         }
                     }
                     catch(Exception){ }
+                    bool local=false;
+                    if(!ready && Elapsed>=8000)
+                    {
+                        try
+                        {
+                            backup ??=new LiveBackup31U(Folder,Downloads31D());
+                            local=backup.Sync(Elapsed);
+                        }
+                        catch(Exception ex){Debug.WriteLine("[31U backup] "+ex.GetType().Name);}
+                    }
+                    Volatile.Write(ref LocalReady31U,local);
                     Volatile.Write(ref WatchReady31E,ready);
                     await Task.Delay(2000).ConfigureAwait(false);
                 }
@@ -367,7 +379,7 @@ public partial class MainWindow
                     unique.Contains(d.AgentDeviceId);
                 string id=known?"id:"+d.AgentDeviceId:"row:"+Key(d);
                 if (!ids.TryGetValue(id,out int num)) ids[id]=num=ids.Count+1;
-                bool fresh=known && d.IsConnected && age is >=0 and <=9000 &&
+                bool fresh=StartupPolicy31U.FreshTelemetry(known,d.IsConnected,diag.ConsecutiveFailures,age) &&
                     s!=null && string.Equals(s.DeviceId,d.AgentDeviceId,StringComparison.OrdinalIgnoreCase);
                 if (!fresh) s=null;
                 JsonElement? trial=null;
@@ -461,11 +473,24 @@ public partial class MainWindow
                     alias=$"Q{num:00}", auto31q=stage, slot=d.DisplayNumber,known,connected=d.IsConnected,viewer=d.InViewer,
                     fresh,statusAgeMs=age, responseMs=fresh?(double?)diag.LastResponseMilliseconds:null,
                     idle=d.HasIdleHint, power, asleep=power && (!s!.Interactive || s.MirrorDisplayState==1 || s.DeviceIdle),
+                    startup31U=d.StartupResult31U,commandEpoch31U=Interlocked.Read(ref d.AppCommandEpoch),
+                    stopAgeMs31U=Interlocked.Read(ref d.ContentStopTick31U)>0
+                        ? System.Math.Max(0L,Environment.TickCount64-Interlocked.Read(ref d.ContentStopTick31U)) : -1L,
                     paused,gen=s?.StreamGeneration,frames=s?.EncodedFrameCount,frameAgeMs=s?.FrameAgeMs,
                     clients=s?.RtspClientCount, width=c?.Width??s?.StreamWidth,height=c?.Height??s?.StreamHeight,
                     targetFps=c?.TargetFps??s?.StreamFps,bitrate=c?.Bitrate??s?.StreamBitrate,
                     encoderFps=c?.OutputFps,pushMs=c?.LastPushMs,slow=c?.SlowPushes,timeouts=c?.WriteTimeouts,
                     writeAgeMs=c?.LiveWriteAgeMs,sync=c?.SyncFrames,
+                    pollSequence31U=Interlocked.Read(ref d.LastAgentStatusSequence),
+                    resultAt31U=diag.CollectedAtUtc,source31U=diag.StatusSource,
+                    pollStage31U=d.PollStage31U,pollOutcome31U=d.PollOutcome31U,
+                    pollEvent31U=Interlocked.Read(ref d.PollEvent31U),
+                    statusCode31U=diag.Code,failures31U=diag.ConsecutiveFailures,latencyMs31U=diag.LastResponseMilliseconds,
+                    trendSamples31U=StartupPolicy31U.TrendValue(s?.BatteryTrend,"sampleCount"),
+                    trendDurationMs31U=StartupPolicy31U.TrendValue(s?.BatteryTrend,"durationMs"),
+                    boundaryMs31U=StartupPolicy31U.TrendValue(s?.BatteryTrend,"estimatedTimeToBoundaryMs"),
+                    recentOutput31U=t?.DisplayRecent436,managementReady31U=ClassroomTarget.Connected(d),
+                    batteryAgeMs31U=s?.BatterySampleAgeMs,estimateWarning31U=d.HasBatteryWarning,
                     battery=s?.BatterySampleValid==true?(int?)s.Battery:null,
                     tempC=s?.Temperature/10.0,thermal=s?.ThermalStatusName is {Length:>0} ? (int?)s.ThermalStatus:null,
                     tile=t==null?0:Key(t),session=t?.PlayerSessionGeneration,playing=t?.IsPlaying,
@@ -473,7 +498,13 @@ public partial class MainWindow
                     elapsed31N=TNumber("elapsed"), pause31N=TNumber("pauseAt"),
                     display31N=s?.MirrorDisplayState, interactive31N=s?.Interactive,
                     dark31K=t?.DarkOutput, sourceFresh31K=d.HasFreshSource, verified31K=d.Wall.Video,
-                    issue31K=d.Issue31K, stream31K=s?.StreamState switch { "RUNNING" => "RUNNING", "STOPPED" => "STOPPED", "FROZEN" => "FROZEN", "STARTING" => "STARTING", "ERROR" => "ERROR", _ => "unknown" }, capture31K=s?.CaptureServiceAlive,
+                    errorClass31U=s?.LastCaptureError switch {
+                        null or "" => "noneReported",
+                        "background_activity_start_blocked" => "permissionScreenBlocked",
+                        "capture_first_frame_timeout" => "firstFrameTimeout",
+                        _ => "other"
+                    },
+                    issue31K=d.Issue31K, stream31K=s?.StreamState switch { "IDLE" => "IDLE", "RUNNING" => "RUNNING", "STOPPED" => "STOPPED", "FROZEN" => "FROZEN", "STARTING" => "STARTING", "ERROR" => "ERROR", _ => "unknown" }, capture31K=s?.CaptureServiceAlive,
                     frozen=t?.IsFrozen,receiving=t?.Receiving436,displaying=t?.DisplayRecent436,
                     meter=t?.DisplayMeter436,videoMs,bytes=t?.DemuxReadBytes,pictures=t?.DisplayedPictures,
                     decodedBlocks=t?.DecodedVideoBlocks,lost=t?.LostPictures,buffers=info?.BufferingCount,

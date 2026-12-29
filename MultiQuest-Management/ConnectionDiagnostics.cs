@@ -231,22 +231,8 @@ public static class ConnectionDiagnosticPolicy
         }
 
         QuestAgentInfo status = result.Status!;
-        if (result.ElapsedMilliseconds >= 1_000)
-        {
-            return Create(
-                "MQ-AGENT-002",
-                "기기 응답 지연",
-                "기기 응답이 지연되고 있습니다.\n자동으로 다시 연결하고 있습니다.",
-                "잠시 기다려 주세요.",
-                input,
-                0,
-                lastSuccess,
-                null,
-                automaticRecoveryAllowed: true,
-                canReconnect: true,
-                recovering: true,
-                icon: "◔");
-        }
+        // A slow but successful status must still pass identity and stream checks.
+        // Latency is visible in diagnostic details, not a failed reconnect.
 
         if (HasReportedField(status, "deviceIdAvailable") &&
             !status.DeviceIdAvailable ||
@@ -539,6 +525,8 @@ public static class ConnectionDiagnosticPolicy
             $"마지막 상태 응답: {FormatTime(diagnostic.LastStatusResponseUtc)}",
             $"최근 응답 시간: {FormatMilliseconds(diagnostic.LastResponseMilliseconds)}",
             $"연속 실패 횟수: {diagnostic.ConsecutiveFailures}",
+            diagnostic.ConsecutiveFailures>0 ? "아래 기기 정보는 마지막 응답 기준이며 현재 상태는 미확인입니다." : "최근 기기 정보",
+            $"최근 조회 결과: {diagnostic.StatusSource} · {device.PollStage31U}",
             $"streamState: {UnknownIfEmpty(status?.StreamState)}",
             $"streamGeneration: {status?.StreamGeneration?.ToString() ?? "Unknown"}",
             $"frameAgeMs: {status?.FrameAgeMs?.ToString() ?? "Unknown"}",
@@ -595,9 +583,9 @@ public static class ConnectionDiagnosticPolicy
             AgentStatusFailureKind.ConnectionTimeout =>
                 Create(
                     "MQ-AGENT-002",
-                    "기기 응답 지연",
-                    "기기 응답이 지연되고 있습니다.\n자동으로 다시 연결하고 있습니다.",
-                    "잠시 기다리거나 Wi-Fi 연결을 확인해 주세요.",
+                    "기기 상태 응답 지연",
+                    "기기 상태를 다시 확인하고 있어요.\n영상이 움직이면 그대로 두세요.",
+                    "계속되면 기기와 PC의 연결 상태를 함께 확인해 주세요.",
                     input,
                     failures,
                     lastSuccess,

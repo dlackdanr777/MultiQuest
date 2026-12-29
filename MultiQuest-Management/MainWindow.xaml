@@ -461,7 +461,7 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
                 <WrapPanel VerticalAlignment="Center">
                     <TextBlock x:Name="ClassSessionStatus31M" VerticalAlignment="Center" Focusable="True"
                                Foreground="#BFEBDD" FontSize="13" MaxWidth="360" Margin="8,0"
-                               TextWrapping="Wrap" Text="HF31S · 연결 확인 중">
+                               TextWrapping="Wrap" Text="HF31U · 연결 확인 중">
                         <TextBlock.ContextMenu>
                             <ContextMenu Background="#15192F" BorderBrush="#39405E" Padding="5">
                                 <MenuItem x:Name="HoldMenu31S" Style="{StaticResource TileMenu31H}"

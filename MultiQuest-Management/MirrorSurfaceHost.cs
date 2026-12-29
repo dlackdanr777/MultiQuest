@@ -13,7 +13,7 @@ namespace MultiQuest_Management;
 // changes the player binding. Only a real stream replacement changes Player.
 internal sealed class MirrorSurfaceHost : HwndHost
 {
-    private const uint ChildVisibleClipChildren = 0x52000000;
+    private const uint ChildVisibleClipChildren = 0x52000004; // STATIC SS_BLACKRECT during surface creation
     private const uint TransparentToPaint = 0x20;
     private IntPtr _output;
 

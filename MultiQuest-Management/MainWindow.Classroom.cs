@@ -196,7 +196,7 @@ public partial class MainWindow
         RetryScope.Visibility=!valid && _classTargets.Count>0?Visibility.Visible:Visibility.Collapsed;
         ScopeDetail.Text=!valid?"다시 선택하거나 전체로 변경하세요":
             count>ClassroomScopeText.CommandLimit?$"한 번에 최대 {ClassroomScopeText.CommandLimit}대입니다. 기기를 체크하세요":
-            all?(excluded>0?$"{excluded}대 제외 · 이유 보기":"체크하면 선택한 기기에만 적용"):
+            all?(excluded>0?$"{excluded}대 제외 · 이유 보기":"선택을 모두 풀면 전체에 적용"):
             string.Join("  ",_displayedScope.Take(3).Select(t=>$"#{t.Row.DisplayNumber:D2}"))+
             (count>3?$" 외 {count-3}대":"")+(excluded>0?$"   ·   제외 {excluded}대":"");
         ScopeRoster.ToolTip=ScopeText.ToolTip;
@@ -276,8 +276,9 @@ public partial class MainWindow
         }
         else
         {
-            _classTargets.Remove(d);
-            if(_classTargets.Count==0)_targetInvalid=true;
+            // Only a valid teacher click may widen the scope. Loss/recycling remains blocked.
+            if(!_classTargets.Remove(d)){RejectSelection();return;}
+            _targetInvalid=false;
         }
         d.ClassSelected=check;
         UpdateWall();
