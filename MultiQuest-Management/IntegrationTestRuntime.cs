@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Security.Cryptography;
@@ -18,6 +19,7 @@ public static class IntegrationTestRuntime
     public const string ProductTileStageVideo = "Video";
     public static bool IsEnabled { get; private set; }
     public static bool DeskUiEnabled { get; private set; }
+    public static string UiCulture { get; private set; } = string.Empty;
     public static string DataRoot { get; private set; } = string.Empty;
     public static string ManifestPath { get; private set; } = string.Empty;
     public static string VideoMode { get; private set; } =
@@ -111,6 +113,17 @@ public static class IntegrationTestRuntime
     public static bool IsDiscoveryInjectionEnabled =>
         IsEnabled && !string.IsNullOrWhiteSpace(ManifestPath);
 
+    internal static void ApplyUiCulture()
+    {
+        if (!DeskUiEnabled || string.IsNullOrWhiteSpace(UiCulture))
+            return;
+        var culture = CultureInfo.GetCultureInfo(UiCulture);
+        CultureInfo.DefaultThreadCurrentCulture = culture;
+        CultureInfo.DefaultThreadCurrentUICulture = culture;
+        Thread.CurrentThread.CurrentCulture = culture;
+        Thread.CurrentThread.CurrentUICulture = culture;
+    }
+
     public static void Configure(IEnumerable<string> args)
     {
         string[] values = args is null ? Array.Empty<string>() : [.. args];
@@ -139,6 +152,7 @@ public static class IntegrationTestRuntime
         Directory.CreateDirectory(fullDataRoot);
         IsEnabled = true;
         DeskUiEnabled = HasArgument(values, "--mq-test-ui-desk");
+        UiCulture = ArgumentValue(values, "--mq-test-ui-culture") ?? string.Empty;
         DataRoot = fullDataRoot;
         ManifestPath = string.IsNullOrWhiteSpace(manifestPath)
             ? string.Empty

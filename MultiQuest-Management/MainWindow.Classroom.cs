@@ -173,7 +173,9 @@ public partial class MainWindow
         if(!IssueList.Items.Cast<Device>().SequenceEqual(issues,ReferenceEqualityComparer.Instance))
             IssueList.ItemsSource=issues;
         NoIssues.Visibility=attention==0?Visibility.Visible:Visibility.Collapsed;
-        SupportButton.Content=attention==0?"기기 도움":$"도움 {attention}대";
+        SupportButton.Content=attention==0
+            ?ButtonLabels31X.Help
+            :ButtonLabels31X.Format("HelpCount",attention);
         UpdateViewport();
         int eligible=Devices.Count(d=>ClassroomTarget.Eligible(d,Devices));
         int excluded=Devices.Count-eligible;
@@ -186,8 +188,8 @@ public partial class MainWindow
             :_classTargets.Values.ToArray();
         int count=_displayedScope.Length;
         ClassroomStop.IsEnabled=valid && !ClassroomCommandsBlocked && ClassroomScopeText.CanDispatch(count);
-        ClassroomStop.Content=all?"일괄 종료":"선택 종료";
-        ClassroomLaunch.Content=all?"일괄 실행":"선택 실행";
+        ClassroomStop.Content=all?ButtonLabels31X.StopAll:ButtonLabels31X.StopSelected;
+        ClassroomLaunch.Content=all?ButtonLabels31X.LaunchAll:ButtonLabels31X.LaunchSelected;
         SyncBoard31U(all,count);
         ScopeText.Text=ClassroomScopeText.Describe(valid,all,count,false,false);
         ScopeText.ToolTip=!valid?"대상이 바뀌었습니다. 미러링에서 원하는 기기를 다시 체크하세요.":
@@ -385,7 +387,10 @@ public partial class MainWindow
             if(PanelMetaDevice.Visibility!=Visibility.Visible) return;
         }
         ContentRoutes436.Visibility=open?Visibility.Visible:Visibility.Collapsed;
-        ContentSwitch436.Content=open?"목록 접기 · 미러링으로":"콘텐츠 목록";
+        ContentSwitch436.Content=open?ButtonLabels31X.Get("CatalogReturn"):ButtonLabels31X.Catalog;
+        System.Windows.Automation.AutomationProperties.SetName(
+            ContentSwitch436,
+            (string)ContentSwitch436.Content);
     }
 
     private void ShowCardHelp(object sender,RoutedEventArgs args)
@@ -417,6 +422,9 @@ public partial class MainWindow
         {
             SupportPane.Visibility=Visibility.Collapsed;
         }
-        CinemaButton.Content=compact?"도구 표시":"간편 보기";
+        CinemaButton.Content=compact?ButtonLabels31X.ShowWindow:ButtonLabels31X.Simple;
+        System.Windows.Automation.AutomationProperties.SetName(
+            CinemaButton,
+            (string)CinemaButton.Content);
     }
 }

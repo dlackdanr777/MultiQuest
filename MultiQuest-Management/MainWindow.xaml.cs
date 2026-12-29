@@ -6104,7 +6104,7 @@ namespace MultiQuest_Management
             SecondaryTools.Visibility = Visibility.Visible;
             BtnMetaDevice_Click(BtnMetaDevice, new RoutedEventArgs());
             ClassToolbar.Visibility = Visibility.Visible;
-            CinemaButton.Content = "간편 보기";
+            CinemaButton.Content = ButtonLabels31X.Simple;
         }
 
         private void ShowSearchOverlay(string statusText = "디바이스 탐색 중...")
@@ -11383,7 +11383,7 @@ namespace MultiQuest_Management
             {
                 ClassToolbar.Visibility=Visibility.Visible;
                 SecondaryTools.Visibility=Visibility.Visible;
-                CinemaButton.Content="간편 보기";
+                CinemaButton.Content=ButtonLabels31X.Simple;
                 SupportPane.Visibility=Visibility.Collapsed;
             }
             if (!ReferenceEquals(active,BtnXrGarden)) PanelXrGarden.Visibility=Visibility.Collapsed;

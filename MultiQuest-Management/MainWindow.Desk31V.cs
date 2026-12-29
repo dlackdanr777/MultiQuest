@@ -99,7 +99,7 @@ public partial class MainWindow
     private async Task ReportSave31V(Task<bool> save)
     {
         if(!await save && !_isShuttingDown && ReferenceEquals(save,_written31V))
-            DeskModeButton.Content="설정 저장 실패";
+            DeskModeButton.Content=ButtonLabels31X.Get("SaveError");
     }
     private Task FinishDesk31V()
     {
@@ -131,16 +131,22 @@ public partial class MainWindow
         if(!_ready31V)return;
         var m=_desk.Active;
         var wide=m.Fold?Visibility.Collapsed:Visibility.Visible;
-        DeskModeButton.Content=_desk.Board?"전자칠판 ⇄":"노트북 ⇄";
+        ApplyButtonLabels31X();
         BoardPane31U.Width=m.Panel(ActualWidth);
         Grip31V.Visibility=DeskTitle31V.Visibility=BoardGroups31U.Visibility=BoardHint31U.Visibility=wide;
-        Fold31V.Content=m.Fold?"열기 ›":"접기 ‹";
+        Fold31V.Content=m.Fold?ButtonLabels31X.Expand:ButtonLabels31X.Fold;
+        Fold31V.ContentTemplate=(DataTemplate)FindResource(m.Fold?"Icon31XExpand":"Icon31XFold");
+        var suffix=m.Fold?"Small":"";
+        ClassroomLaunch.ContentTemplate=(DataTemplate)FindResource("Icon31XLaunchClassroom"+suffix);
+        ClassroomStop.ContentTemplate=(DataTemplate)FindResource("Icon31XAllDeviceStopAppBtn_Click"+suffix);
         Actions31V.Columns=m.Fold?1:2;
-        BoardChoices31U.Columns=_desk.Board&&!m.Fold?2:1;
-        ClassroomLaunch.MinHeight=ClassroomStop.MinHeight=_desk.Board?56:42;
+        Fold31V.Padding=new Thickness(m.Fold?2:10,4,m.Fold?2:10,4);
+        BoardChoices31U.Columns=m.Fold?1:2;
+        ClassroomLaunch.MinHeight=ClassroomStop.MinHeight=_desk.Board?60:48;
         ClassroomLaunch.FontSize=ClassroomStop.FontSize=m.Fold?12:_desk.Board?16:14;
-        foreach(var b in new[]{DeskModeButton,ViewPicked31V,Fold31V,Options31V})b.MinHeight=_desk.Board?48:36;
-        Resources["PickerHeight31V"]=_desk.Board?42d:30d;
+        foreach(var b in new[]{DeskModeButton,ViewPicked31V,Fold31V,Options31V})b.MinHeight=_desk.Board?48:40;
+        if(m.Fold)Fold31V.MinHeight=56;
+        Resources["PickerHeight31V"]=_desk.Board?44d:32d;
         SetWall31V();
         BuildBoard31U((LessonGroup)m.Group);
         UpdateWall();
@@ -170,19 +176,55 @@ public partial class MainWindow
         var m=_desk.Active;
         void Add(string title,bool current,Action apply)
         {
-            var item=new UI.MenuItem{Header=(current?"✓  ":"     ")+title,FontSize=15,MinHeight=_desk.Board?48:36};
+            var item=new UI.MenuItem{Header=(current?"✓  ":"     ")+title,FontSize=15,MinHeight=_desk.Board?48:40};
             item.Click+=(_,_)=>{apply();ApplyDesk31V();};
             menu.Items.Add(item);
         }
         foreach(int size in new[]{32,44,56,68,80,92})
-            Add($"아이콘 크기 {size}",m.Icon==size,()=>m.Icon=size);
+            Add(ButtonLabels31X.Format("IconSize",size),m.Icon==size,()=>m.Icon=size);
         menu.Items.Add(new UI.Separator());
         foreach(int n in new[]{0,2,3,4,5})
-            Add(n==0?"화면 자동 배치":$"한 줄에 최대 {n}대",m.Columns==n,()=>m.Columns=n);
+            Add(n==0?ButtonLabels31X.Get("AutoLayout"):ButtonLabels31X.Format("MaxColumns",n),
+                m.Columns==n,()=>m.Columns=n);
         menu.Items.Add(new UI.Separator());
-        Add("현재 모드 초기화",false,()=>{
+        Add(ButtonLabels31X.Get("ResetMode"),false,()=>{
             if(_desk.Board)_desk.Touch=new DeskProfile31V().Touch;else _desk.Laptop=new();
         });
         menu.IsOpen=true;
+    }
+
+    private void ApplyButtonLabels31X()
+    {
+        DeskModeButton.Content=ButtonLabels31X.Laptop;
+        if(_desk.Board)DeskModeButton.Content=ButtonLabels31X.Board;
+        Options31V.Content=ButtonLabels31X.Display;
+        ViewPicked31V.Content=ButtonLabels31X.Zoom;
+        CinemaButton.Content=ButtonLabels31X.Simple;
+        RegistrationButton.Content=ButtonLabels31X.Registration;
+        ContentSwitch436.Content=ButtonLabels31X.Catalog;
+        SupportButton.Content=ButtonLabels31X.Help;
+        BtnSearchDevice.Content=ButtonLabels31X.Search;
+        RetryScope.Content=ButtonLabels31X.Reselect;
+        ResetScope.Content=ButtonLabels31X.AllDevices;
+        DeskTitle31V.Text=ButtonLabels31X.ProgramTitle;
+        BatteryButton31X.Content=ButtonLabels31X.Battery;
+        foreach(var pair in new (UI.ContentControl Control,string Text)[]
+        {
+            (DeskModeButton,(string)DeskModeButton.Content),
+            (Options31V,ButtonLabels31X.Display),
+            (ViewPicked31V,ButtonLabels31X.Zoom),
+            (CinemaButton,ButtonLabels31X.Simple),
+            (RegistrationButton,ButtonLabels31X.Registration),
+            (ContentSwitch436,ButtonLabels31X.Catalog),
+            (SupportButton,ButtonLabels31X.Help),
+            (BtnSearchDevice,ButtonLabels31X.Search),
+            (RetryScope,ButtonLabels31X.Reselect),
+            (ResetScope,ButtonLabels31X.AllDevices),
+            (BatteryButton31X,ButtonLabels31X.Battery)
+        })
+        {
+            System.Windows.Automation.AutomationProperties.SetName(pair.Control,pair.Text);
+            pair.Control.ToolTip=pair.Text;
+        }
     }
 }

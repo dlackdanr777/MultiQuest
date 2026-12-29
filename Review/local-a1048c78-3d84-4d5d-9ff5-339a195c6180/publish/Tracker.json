@@ -1,0 +1,200 @@
+{
+  "schemaVersion": 1,
+  "taskId": "local-8f3b0b8b-0c70-4b6e-a2b2-1c1f9512d3bc",
+  "project": "MultiQuest",
+  "rulesVersion": "v1.14.37",
+  "status": "COMPLETE",
+  "recommended": {
+    "model": "mai-code-2",
+    "effort": "xhigh",
+    "mode": "Precision",
+    "divisionMode": "Director First"
+  },
+  "actual": {
+    "model": null,
+    "effort": null,
+    "mode": "Precision",
+    "modelReason": "실제 런타임 모델 식별값 미제공"
+  },
+  "segments": [
+    {
+      "name": "apply",
+      "featureRunId": "a1048c78-3d84-4d5d-9ff5-339a195c6180",
+      "result": "PASS"
+    },
+    {
+      "name": "verify",
+      "result": "PASS"
+    },
+    {
+      "name": "package",
+      "result": "PASS"
+    }
+  ],
+  "git": {
+    "branch": "HTTP_Test",
+    "baselineHead": "6c43c73791d309985859bce85f73e0b0bc97223b",
+    "staged": false,
+    "committed": false,
+    "pushed": false
+  },
+  "timingSeconds": null,
+  "build": {
+    "debug": {
+      "exitCode": 0,
+      "errors": 0
+    },
+    "release": {
+      "exitCode": 0,
+      "errors": 0
+    },
+    "publishRelease": {
+      "exitCode": 0,
+      "runtime": "win-x64",
+      "selfContained": true
+    },
+    "publishDebug": {
+      "exitCode": 0,
+      "runtime": "win-x64",
+      "selfContained": true
+    }
+  },
+  "tests": {
+    "historyVersion": 1,
+    "projectKey": null,
+    "correlationId": null,
+    "history": [
+      {
+        "testId": "identity",
+        "result": "PASS",
+        "passed": 115,
+        "failed": 0
+      },
+      {
+        "testId": "integration-20",
+        "result": "PASS",
+        "passed": 18,
+        "failed": 0
+      },
+      {
+        "testId": "reject-0",
+        "result": "PASS",
+        "exitCode": 2
+      },
+      {
+        "testId": "reject-21",
+        "result": "PASS",
+        "exitCode": 2
+      },
+      {
+        "testId": "reject-30",
+        "result": "PASS",
+        "exitCode": 2
+      },
+      {
+        "testId": "ui-icon-en-us",
+        "result": "PASS",
+        "displayedDelta": 133,
+        "lostDelta": 0,
+        "rtspClientsOne": true
+      },
+      {
+        "testId": "release-zip-extracted-10s",
+        "result": "PASS",
+        "zipEntries": 1779,
+        "sourceFiles": 1779,
+        "extractedFiles": 1779
+      }
+    ],
+    "cadence": {
+      "version": 1,
+      "batches": [
+        {
+          "size": "D4",
+          "changes": 2,
+          "trigger": "Risk",
+          "duplicateSkips": 0
+        }
+      ],
+      "foundIssueIds": []
+    },
+    "workAllocation": {
+      "version": 1,
+      "planned": "Director First",
+      "actual": "Unknown",
+      "changeReason": "실제 분담 기록 미제공",
+      "features": [
+        {
+          "featureId": "mq.hf31x.r2.labels",
+          "featureRunId": "a1048c78-3d84-4d5d-9ff5-339a195c6180",
+          "requiredTests": [
+            "identity",
+            "integration-20",
+            "reject-0-21-30",
+            "ko-en-fallback-ui",
+            "taskbar-device-icon"
+          ],
+          "verified": true
+        }
+      ],
+      "directorModel": "mai-code-2 recommended",
+      "source": "UserConfirmed",
+      "codeProvided": false,
+      "testsProvided": false,
+      "checks": [
+        {
+          "kind": "Build",
+          "result": "PASS",
+          "evidence": "Debug/Release/publish exit 0"
+        },
+        {
+          "kind": "Play",
+          "result": "PASS",
+          "evidence": "ko-KR/en-US/fr-FR WPF captures"
+        }
+      ],
+      "prepSeconds": null,
+      "adoption": "Modified",
+      "executorFilesChanged": 14,
+      "reason": "R2 layout patch plus direct localization and taskbar integration"
+    },
+    "issuesVersion": 1,
+    "issues": []
+  },
+  "rework": {
+    "harnessRetries": 6,
+    "productCodeRetries": 0,
+    "cause": "외부 UIAutomation harness의 문화권 고정 문구, 제품 2단계 실행 버튼, viewer 버튼 구분 및 직접 선택 타이밍",
+    "resolution": "AutomationId, skip-layout, 실제 선택 fallback, viewer AutomationId로 분리"
+  },
+  "usage": {
+    "attribution": null,
+    "credits": null,
+    "reason": "사용량 원장 접근값 미제공"
+  },
+  "changes": [
+    "MultiQuest-Management/ButtonLabels31X.cs",
+    "MultiQuest-Management/Labels/Buttons31X.resx",
+    "MultiQuest-Management/Labels/Buttons31X.en.resx",
+    "MultiQuest-Management/App.xaml.cs",
+    "MultiQuest-Management/MainWindow.Board31U.cs",
+    "MultiQuest-Management/MainWindow.Desk31V.cs",
+    "MultiQuest-Management/MainWindow.Classroom.cs",
+    "MultiQuest-Management/ClassroomDialog.xaml.cs",
+    "MultiQuest-Management/MainWindow.xaml",
+    "MultiQuest-Management/MainWindow.xaml.cs",
+    "MultiQuest-Management/DeviceWindow.xaml",
+    "MultiQuest-Management/IntegrationTestRuntime.cs",
+    "MultiQuest-Management/MultiQuest-Management.csproj",
+    "MultiQuest-Management/Images/icon.ico"
+  ],
+  "risks": [
+    "실제 Quest/APK/ADB 미실행",
+    "125/150/200% DPI와 멀티모니터 미실행",
+    "실제 모델, 노력 수준, 비용, 총시간 미측정"
+  ],
+  "nextSteps": [
+    "지원 장치에서 Release/Debug ZIP의 lnk 실행 후 OS 아이콘 캐시와 표시 상태 확인",
+    "실제 DPI 및 멀티모니터 환경에서 별도 화면 검증"
+  ]
+}

@@ -70,7 +70,7 @@
     <Content Include="Images\ButtonFrame.png">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
-    <Content Include="Images\icon.ico" />
+    <Resource Include="Images\icon.ico" />
     <Content Include="Images\Battery.png">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>

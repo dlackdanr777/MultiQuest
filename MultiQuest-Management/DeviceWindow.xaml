@@ -1,4 +1,5 @@
 ﻿<Window x:Class="MultiQuest_Management.DeviceWindow"
+        Icon="pack://application:,,,/Images/icon.ico"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:MultiQuest_Management"
@@ -274,9 +275,9 @@
                 <Border Grid.Row="3" x:Name="TeacherFooter436" Background="#12152A" Padding="12,9">
                     <DockPanel>
                         <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                            <Button x:Name="LaunchOne436" Content="▷  개별 실행" Click="ChooseOne436" Style="{StaticResource NeonButton}" MinHeight="40" Background="#685AF7" BorderBrush="#9388FF"/>
-                            <Button Content="□  개별 종료" Click="StopAppBtn_Click" Style="{StaticResource NeonButton}" Background="#391F36" BorderBrush="#85435F" Foreground="#FFBFCA" Margin="8,0" ToolTip="확인 후 이 기기의 수업 앱만 종료합니다."/>
-                            <Button Content="목록으로" Click="CloseOne436" Style="{StaticResource NeonButton}" ToolTip="앱을 유지하고 영상을 목록으로 돌려보냅니다."/>
+                            <Button x:Name="LaunchOne436" Content="{x:Static local:ButtonLabels31X.LaunchOne}" Click="ChooseOne436" Style="{StaticResource NeonButton}" MinHeight="40" Background="#685AF7" BorderBrush="#9388FF"/>
+                            <Button Content="{x:Static local:ButtonLabels31X.StopOne}" Click="StopAppBtn_Click" Style="{StaticResource NeonButton}" Background="#391F36" BorderBrush="#85435F" Foreground="#FFBFCA" Margin="8,0" ToolTip="{x:Static local:ButtonLabels31X.StopOne}"/>
+                            <Button Content="{x:Static local:ButtonLabels31X.Back}" Click="CloseOne436" Style="{StaticResource NeonButton}" ToolTip="{x:Static local:ButtonLabels31X.Back}"/>
                         </StackPanel>
                         <TextBlock VerticalAlignment="Center" Foreground="#C4CCE5" TextTrimming="CharacterEllipsis" ToolTip="{Binding WindowStatus}" Text="현재 기기만 제어해요. 목록으로 돌아가도 앱은 계속 실행돼요."/>
                     </DockPanel>
@@ -349,7 +350,7 @@
                                 <StackPanel Orientation="Horizontal"
                                             HorizontalAlignment="Center"
                                             Margin="0,16,0,0">
-                                    <Button Content="다시 연결"
+                                    <Button Content="{x:Static local:ButtonLabels31X.Reconnect}"
                                             IsEnabled="{Binding CanRequestReconnect}"
                                             Click="ReconnectDiagnostic_Click">
                                             <Button.Style>

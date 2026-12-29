@@ -1,0 +1,7 @@
+path,kind,purpose
+Release,folder,win-x64 self-contained Release package
+Debug,folder,win-x64 self-contained Debug package
+Evidence,folder,source diff, resources, screenshots and logs
+Review,folder,review, worklist, tracker and GitHub drafts
+MultiQuest-HF31X-R2-Release.lnk,shortcut,Release executable
+MultiQuest-HF31X-R2-Debug.lnk,shortcut,Debug executable

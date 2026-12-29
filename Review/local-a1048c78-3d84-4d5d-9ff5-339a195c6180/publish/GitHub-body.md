@@ -1,0 +1,3 @@
+- HF31X 버튼 벡터/배경과 TextBlock/RESX 라벨을 분리하고 ko-KR, en-US, 미지원 언어 fallback을 연결했습니다.
+- 4칸 보라 아이콘을 ApplicationIcon, MainWindow, DeviceWindow, 작업 표시줄에 일관되게 적용했습니다.
+- Identity 115/115, Integration 20대 18/18, 0/21/30 종료 코드 2, Release/Debug self-contained publish를 검증했습니다. 실제 Quest/DPI 125~200%/멀티모니터는 NOT_RUN입니다.

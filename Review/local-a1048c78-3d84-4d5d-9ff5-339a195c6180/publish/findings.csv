@@ -1,0 +1,6 @@
+id,severity,status,area,finding,evidence
+HF31X-ICON-001,info,confirmed,UI,동일 4칸 보라 ICO가 EXE/MainWindow/DeviceWindow에 연결됨,Evidence/Screens/Icon-Taskbar-DeviceWindow/viewer-1-desktop-taskbar.png
+HF31X-LOC-001,info,confirmed,Localization,ko-KR과 en-US가 올바른 리소스로 표시됨,Evidence/Screens
+HF31X-FALLBACK-001,info,confirmed,Localization,fr-FR에서 한국어 neutral fallback 표시됨,Evidence/Screens/fr-FR
+HF31X-PACK-001,info,confirmed,Packaging,Release/Debug win-x64 self-contained publish 성공,Evidence/Logs
+HF31X-DPI-001,info,not_run,Display,125/150/200% DPI 미실행,DISPLAY1 100%만 사용 가능

@@ -1,0 +1,153 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms</value>
+  </resheader>
+  <data name="Brand">
+    <value>MultiQuest</value>
+  </data>
+  <data name="ProgramTitle">
+    <value>Programs</value>
+  </data>
+  <data name="Fold">
+    <value>Collapse</value>
+  </data>
+  <data name="XR">
+    <value>XR</value>
+  </data>
+  <data name="Coding">
+    <value>Coding</value>
+  </data>
+  <data name="Language">
+    <value>Language</value>
+  </data>
+  <data name="Farm">
+    <value>Smart Farm</value>
+  </data>
+  <data name="Activity">
+    <value>Activities</value>
+  </data>
+  <data name="Brain">
+    <value>Brain Pop</value>
+  </data>
+  <data name="AllCount">
+    <value>All ({0})</value>
+  </data>
+  <data name="Expand">
+    <value>Expand</value>
+  </data>
+  <data name="LaunchAll">
+    <value>Launch all</value>
+  </data>
+  <data name="StopAll">
+    <value>Stop all</value>
+  </data>
+  <data name="Laptop">
+    <value>Laptop</value>
+  </data>
+  <data name="Display">
+    <value>Display</value>
+  </data>
+  <data name="Zoom">
+    <value>Enlarge selected</value>
+  </data>
+  <data name="Simple">
+    <value>Compact view</value>
+  </data>
+  <data name="Battery">
+    <value>Battery &amp; performance</value>
+  </data>
+  <data name="Registration">
+    <value>Registration</value>
+  </data>
+  <data name="Catalog">
+    <value>Content</value>
+  </data>
+  <data name="Search">
+    <value>Find devices</value>
+  </data>
+  <data name="Help">
+    <value>Help</value>
+  </data>
+  <data name="Reconnect">
+    <value>Reconnect</value>
+  </data>
+  <data name="Fullscreen">
+    <value>Full screen</value>
+  </data>
+  <data name="Menu">
+    <value>Device menu</value>
+  </data>
+  <data name="Reselect">
+    <value>Reselect</value>
+  </data>
+  <data name="AllDevices">
+    <value>Use all devices</value>
+  </data>
+  <data name="Board">
+    <value>Whiteboard</value>
+  </data>
+  <data name="SelectedCount">
+    <value>Selected ({0})</value>
+  </data>
+  <data name="LaunchSelected">
+    <value>Launch selected</value>
+  </data>
+  <data name="StopSelected">
+    <value>Stop selected</value>
+  </data>
+  <data name="CheckTargets">
+    <value>Check targets</value>
+  </data>
+  <data name="Back">
+    <value>Back</value>
+  </data>
+  <data name="Close">
+    <value>Close</value>
+  </data>
+  <data name="ShowWindow">
+    <value>View window</value>
+  </data>
+  <data name="ArmHint">
+    <value>Select once · press again to launch</value>
+  </data>
+  <data name="ArmedHint">
+    <value>{0} · {1} devices · press again to launch</value>
+  </data>
+  <data name="IconSize">
+    <value>Icon size {0}</value>
+  </data>
+  <data name="AutoLayout">
+    <value>Automatic layout</value>
+  </data>
+  <data name="MaxColumns">
+    <value>Maximum {0} per row</value>
+  </data>
+  <data name="ResetMode">
+    <value>Reset current mode</value>
+  </data>
+  <data name="SaveError">
+    <value>Settings save failed</value>
+  </data>
+  <data name="CatalogReturn">
+    <value>Collapse list · mirroring</value>
+  </data>
+  <data name="HelpCount">
+    <value>Help ({0})</value>
+  </data>
+  <data name="LaunchOne">
+    <value>Launch device</value>
+  </data>
+  <data name="StopOne">
+    <value>Stop device</value>
+  </data>
+</root>

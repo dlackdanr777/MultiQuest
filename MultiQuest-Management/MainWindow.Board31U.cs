@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Media.Imaging;
+
 using UI=System.Windows.Controls;
 using Media=System.Windows.Media;
 namespace MultiQuest_Management;
@@ -13,8 +14,8 @@ public partial class MainWindow
     private readonly BoardSelection31U _board31U=new();
     private UI.Button? _marked31U;
     private bool _boardSending31U;
-    private static readonly Media.Brush BoardSelected31U=BoardInk31U(101,81,225);
-    private static readonly Media.Brush BoardNormal31U=BoardInk31U(35,41,68);
+    private static readonly Media.Brush BoardSelected31U=BoardInk31U(100,77,222);
+    private static readonly Media.Brush BoardNormal31U=BoardInk31U(31,39,64);
     private static Media.Brush BoardInk31U(byte r,byte g,byte b)
     {
         var brush=new Media.SolidColorBrush(Media.Color.FromRgb(r,g,b));
@@ -27,18 +28,20 @@ public partial class MainWindow
         if(_marked31U!=null)
         {
             _marked31U.Background=BoardNormal31U;
-            AutomationProperties.SetHelpText(_marked31U,"한 번 눌러 선택");
+            AutomationProperties.SetHelpText(_marked31U,ButtonLabels31X.Get("ArmHint"));
             _marked31U=null;
         }
         if(ClassroomLaunch!=null)ClassroomLaunch.IsEnabled=false;
-        if(BoardHint31U!=null)BoardHint31U.Text="한 번 눌러 선택하고 같은 앱을 다시 누르면 실행돼요.";
+        if(BoardHint31U!=null)BoardHint31U.Text=ButtonLabels31X.Get("ArmHint");
     }
     private void SyncBoard31U(bool all,int count)
     {
         if(BoardScope31U==null)return;
         if(_board31U.Selected && (ClassroomCommandsBlocked || !_board31U.Matches(_displayedScope,all)))ClearBoard31U();
         ViewPicked31V.IsEnabled=!ScopeBlocked && !all && count>0 && count<=20;
-        BoardScope31U.Text=count==0?"대상 확인":(all?"전체 ":"선택 ")+count+"대";
+        BoardScope31U.Text=count==0
+            ?ButtonLabels31X.CheckTargets
+            :ButtonLabels31X.Format(all?"AllCount":"SelectedCount",count);
         BoardChoices31U.IsEnabled=!ClassroomCommandsBlocked && !_boardSending31U &&
             !IntegrationTestRuntime.ReceiveIsolation && ClassroomScopeText.CanDispatch(count);
         ClassroomLaunch.IsEnabled=BoardChoices31U.IsEnabled && _board31U.Selected;
@@ -46,7 +49,7 @@ public partial class MainWindow
     private UI.Button BoardButton31U(string text)
     {
         var b=new UI.Button {Style=(Style)FindResource("Desk"),Background=BoardNormal31U,
-            MinHeight=_desk.Board?48:36,Margin=new Thickness(3),Padding=new Thickness(5),FontSize=16,
+            MinHeight=_desk.Board?48:38,Margin=new Thickness(3),Padding=new Thickness(5),FontSize=16,
             Content=new UI.TextBlock{Text=text,TextWrapping=TextWrapping.Wrap,TextAlignment=TextAlignment.Center}};
         AutomationProperties.SetName(b,text);
         return b;
@@ -60,12 +63,24 @@ public partial class MainWindow
         QueueDesk31V();
         BoardGroups31U.Children.Clear();
         BoardChoices31U.Children.Clear();
-        string[] labels={"XR 체험","코딩","영어","스마트팜","액티비티","브레인팝"};
+        string[] labels={
+            ButtonLabels31X.XR,
+            ButtonLabels31X.Coding,
+            ButtonLabels31X.Language,
+            ButtonLabels31X.Farm,
+            ButtonLabels31X.Activity,
+            ButtonLabels31X.Brain
+        };
         foreach(var g in Enum.GetValues<LessonGroup>())
         {
             if(!LessonAllowed(new ClassroomChoice(g,0)))continue;
             var tab=BoardButton31U(labels[(int)g]);
-            tab.FontSize=14;
+            tab.Content=labels[(int)g];
+            tab.ContentTemplate=(DataTemplate)FindResource("Icon31X"+g);
+            tab.MinHeight=_desk.Board?66:58;
+            tab.FontSize=_desk.Board?15:13;
+            tab.Padding=new Thickness(1,4,1,4);
+            AutomationProperties.SetAutomationId(tab,"Group31X-"+g);
             if(g==group)tab.Background=BoardSelected31U;
             tab.Click+=(_,_)=>BuildBoard31U(g);
             BoardGroups31U.Children.Add(tab);
@@ -73,7 +88,10 @@ public partial class MainWindow
         bool nested=detail!=null && (group==LessonGroup.Coding || group==LessonGroup.Activity && detail.Index==5);
         if(nested)
         {
-            var back=BoardButton31U("‹ 목록으로");
+            var back=BoardButton31U(ButtonLabels31X.Back);
+            back.Content=ButtonLabels31X.Back;
+            back.ContentTemplate=(DataTemplate)FindResource("Icon31XBack");
+            AutomationProperties.SetAutomationId(back,"ChoiceBack31X");
             back.Click+=(_,_)=>BuildBoard31U(group);
             BoardChoices31U.Children.Add(back);
         }
@@ -83,7 +101,10 @@ public partial class MainWindow
             var choice=nested?(detail! with {Unit=group==LessonGroup.Coding?i+1:i}):new ClassroomChoice(group,i);
             var b=BoardButton31U(choice.Label);
             b.Tag=choice;
-            b.MinHeight=_desk.Board?64:46;
+            AutomationProperties.SetAutomationId(
+                b,
+                $"Choice31X-{choice.Group}-{choice.Index}-{choice.Unit?.ToString() ?? "none"}");
+            b.MinHeight=mode.Fold?62:_desk.Board?118:98;
             b.ToolTip=choice.Label;
             var caption=(UI.TextBlock)b.Content;
             if(mode.Fold){b.FontSize=12;b.Padding=new Thickness(1);}
@@ -103,7 +124,7 @@ public partial class MainWindow
                 var panel=new UI.DockPanel();
                 var size=mode.Fold?36:mode.Icon;
                 var image=new UI.Image{Source=img,Width=size,Height=size,Margin=new Thickness(2,2,4,4)};
-                UI.DockPanel.SetDock(image,_desk.Board||mode.Fold?UI.Dock.Top:UI.Dock.Left);
+                UI.DockPanel.SetDock(image,UI.Dock.Top);
                 caption.VerticalAlignment=VerticalAlignment.Center;
                 b.Content=null;
                 panel.Children.Add(image);
@@ -146,7 +167,11 @@ public partial class MainWindow
             _marked31U=b;
             ClassroomLaunch.IsEnabled=true;
             b.Background=BoardSelected31U;
-            BoardHint31U.Text=$"{choice.Label} · {current.Length}대\n같은 버튼을 다시 누르면 실행돼요.";
+            BoardHint31U.Text=string.Format(
+                System.Globalization.CultureInfo.CurrentUICulture,
+                ButtonLabels31X.Get("ArmedHint"),
+                choice.Label,
+                current.Length);
             AutomationProperties.SetHelpText(b,BoardHint31U.Text);
             return;
         }

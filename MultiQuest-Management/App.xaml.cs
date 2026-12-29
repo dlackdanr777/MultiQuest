@@ -37,6 +37,7 @@ namespace MultiQuest_Management
         protected override void OnStartup(StartupEventArgs e)
         {
             IntegrationTestRuntime.Configure(e.Args);
+            IntegrationTestRuntime.ApplyUiCulture();
             TestExitDiagnostics.Write(
                 "process-start",
                 $"exitAfterMs={IntegrationTestRuntime.ExitAfterMilliseconds}");

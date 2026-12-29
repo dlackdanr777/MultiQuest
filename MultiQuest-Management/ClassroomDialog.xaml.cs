@@ -54,7 +54,14 @@ public partial class ClassroomDialog : Window
 {
     private readonly bool _stop;
     private readonly bool _validTargetCount;
-    private readonly string[] _tabs = { "XR 체험","코딩","영어","스마트팜","액티비티","브레인팝" };
+    private readonly string[] _tabs = {
+        ButtonLabels31X.XR,
+        ButtonLabels31X.Coding,
+        ButtonLabels31X.Language,
+        ButtonLabels31X.Farm,
+        ButtonLabels31X.Activity,
+        ButtonLabels31X.Brain
+    };
     internal static int Count31U(LessonGroup group) => Counts[(int)group];
     private static readonly int[] Counts = { 10,28,10,3,6,4 };
     private readonly Dictionary<LessonGroup,Button> _groups = new();
@@ -68,6 +75,9 @@ public partial class ClassroomDialog : Window
     {
         InitializeComponent();
         Owner=owner;
+        var source=owner as MainWindow ?? owner.Owner as MainWindow;
+        if(!listOnly && source!=null)
+            Accept.ContentTemplate=source.TryFindResource(stop?"Icon31XAllDeviceStopAppBtn_Click":"Icon31XLaunchClassroom") as DataTemplate;
         Title=title;
         _stop=stop;
         _validTargetCount=!listOnly && ClassroomScopeText.CanDispatch(labels.Length);
@@ -94,7 +104,7 @@ public partial class ClassroomDialog : Window
         if(listOnly)
         {
             Accept.Visibility=Visibility.Collapsed;
-            Back.Content="닫기";
+            Back.Content=ButtonLabels31X.Close;
             Selection.Text="전체보기를 열어도 목록의 선택은 유지됩니다.";
         }
         else if(stop)
@@ -114,6 +124,7 @@ public partial class ClassroomDialog : Window
                 if(group==LessonGroup.Coding && !coding || group==LessonGroup.English && !english ||
                    group==LessonGroup.Activity && !activity)continue;
                 var button=NewButton(_tabs[(int)group]);
+                button.ContentTemplate=source?.TryFindResource("Icon31X"+group) as DataTemplate;
                 button.Click+=(_,_)=>ShowGroup(group,null);
                 Groups.Children.Add(button);
                 _groups[group]=button;
