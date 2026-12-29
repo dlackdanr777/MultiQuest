@@ -1,0 +1,327 @@
+{
+  "schemaVersion": 1,
+  "taskId": "local-983a5402-4d75-4227-86a2-e59bb1d6d59f",
+  "project": "MultiQuest",
+  "rulesVersion": "1.14.41@75143f42d932d338c6156a80abed06e116597e08",
+  "status": "COMPLETE",
+  "recommended": {
+    "model": "mai-code-2",
+    "effort": "xhigh",
+    "mode": "Precision",
+    "divisionMode": "Director First"
+  },
+  "actual": {
+    "model": null,
+    "effort": null,
+    "mode": "Precision",
+    "reason": "runtime did not expose actual model or effort"
+  },
+  "segments": [
+    {
+      "name": "preflight",
+      "featureRunId": "8b1606b2-cf24-4520-97c2-3748d5c92e99",
+      "result": "PASS"
+    },
+    {
+      "name": "apply",
+      "result": "PASS"
+    },
+    {
+      "name": "verify",
+      "result": "PASS_WITH_NOT_RUN"
+    },
+    {
+      "name": "package",
+      "result": "PASS"
+    }
+  ],
+  "git": {
+    "manager": {
+      "branch": "HTTP_Test",
+      "baselineHead": "3f59931535d6784d4dd7bea48d7a072e8eadf7ac",
+      "changedFiles": 8,
+      "staged": false,
+      "committed": false,
+      "pushed": false
+    },
+    "agent": {
+      "branch": "main",
+      "baselineHead": "5a5874044ef3fd6d72927eafacda9178d0c7e585",
+      "changedFiles": 4,
+      "staged": false,
+      "committed": false,
+      "pushed": false
+    }
+  },
+  "timingSeconds": null,
+  "build": {
+    "managerDebug": {
+      "exitCode": 0,
+      "errors": 0
+    },
+    "managerRelease": {
+      "exitCode": 0,
+      "errors": 0
+    },
+    "agentKotlinDebugExactClone": {
+      "exitCode": 0
+    },
+    "agentKotlinReleaseExactClone": {
+      "exitCode": 0
+    },
+    "publishDebug": {
+      "exitCode": 0
+    },
+    "publishRelease": {
+      "exitCode": 0
+    }
+  },
+  "tests": {
+    "historyVersion": 1,
+    "projectKey": {
+      "manager": "local-b09c6f521328be204a6c01ac65a8df4a",
+      "agent": "local-0590ecb1281679815150db6fc845b2a6"
+    },
+    "correlationId": "983a5402-4d75-4227-86a2-e59bb1d6d59f",
+    "runCount": {
+      "WPF": 25,
+      "Android": 3
+    },
+    "history": [
+      {
+        "platform": "WPF",
+        "testId": "r6-manager-synthetic",
+        "runId": "r6-synthetic-01",
+        "result": "PASS",
+        "passed": 13287,
+        "failed": 0
+      },
+      {
+        "platform": "WPF",
+        "testId": "r6-identity",
+        "runId": "r6-identity-final-01",
+        "result": "PASS",
+        "passed": 115,
+        "failed": 0,
+        "previousRunId": "r6-identity-initial-01",
+        "resolution": "Fixed",
+        "fix": "declared real battery reported field in two R6 fixtures"
+      },
+      {
+        "platform": "WPF",
+        "testId": "r6-integration-1-10-20",
+        "runId": "r6-integration-final",
+        "result": "PASS",
+        "runs": 3,
+        "passedPerRun": 18,
+        "failed": 0
+      },
+      {
+        "platform": "WPF",
+        "testId": "r6-reject-0-21-30",
+        "runId": "r6-reject-final",
+        "result": "PASS",
+        "expectedExitCode": 2,
+        "runs": 3
+      },
+      {
+        "platform": "Android",
+        "testId": "r6-agent-thermal-jvm",
+        "runId": "r6-agent-thermal-01",
+        "result": "PASS",
+        "simulatedSeconds": 480,
+        "renewals": 60
+      },
+      {
+        "platform": "Android",
+        "testId": "hf31y-boot-jvm",
+        "runId": "hf31y-boot-01",
+        "result": "PASS"
+      },
+      {
+        "platform": "Android",
+        "testId": "r6-gradle-unit",
+        "runId": "r6-gradle-01",
+        "result": "PASS",
+        "passed": 179,
+        "failed": 0,
+        "skipped": 0
+      },
+      {
+        "platform": "WPF",
+        "testId": "ui.design.hot.1",
+        "runId": "ui-hot-1",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "ui.design.cooling.1",
+        "runId": "ui-cooling-1",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "ui.design.clear.1",
+        "runId": "ui-clear-1",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "ui.design.hot.10",
+        "runId": "ui-hot-10",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "ui.design.hot.20",
+        "runId": "ui-hot-20",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "ui.design.dpi125",
+        "runId": null,
+        "result": "NOT_RUN",
+        "reason": "only one 100% DPI display available"
+      },
+      {
+        "platform": "Android",
+        "testId": "r6-real-quest-thermal",
+        "runId": null,
+        "result": "NOT_RUN",
+        "reason": "real device and ADB prohibited"
+      }
+    ],
+    "cadence": {
+      "version": 1,
+      "batches": [
+        {
+          "size": "D4",
+          "changes": 2,
+          "trigger": "Risk",
+          "duplicateSkips": 0
+        }
+      ],
+      "foundIssueIds": [
+        "R6-IDENTITY-BATTERY-FIXTURE"
+      ]
+    },
+    "workAllocation": {
+      "version": 1,
+      "planned": "Director First",
+      "actual": "Director First",
+      "changeReason": "supplied patches and tests were independently applied and completed locally",
+      "features": [
+        {
+          "featureId": "mq.hf31x.r6.hf31y",
+          "featureRunId": "8b1606b2-cf24-4520-97c2-3748d5c92e99",
+          "requiredTests": [
+            "thermal-hold",
+            "cooling-retry",
+            "boot-update-restart",
+            "manager-1-10-20",
+            "reject-0-21-30",
+            "ui-design"
+          ],
+          "verified": true
+        }
+      ],
+      "directorModel": "mai-code-2 recommended",
+      "source": "UserConfirmed",
+      "codeProvided": true,
+      "testsProvided": true,
+      "checks": [
+        {
+          "kind": "Static",
+          "result": "PASS",
+          "evidence": "git apply forward/reverse and diff check"
+        },
+        {
+          "kind": "Build",
+          "result": "PASS",
+          "evidence": "Manager Debug/Release and exact Agent clone Kotlin builds"
+        },
+        {
+          "kind": "Mock",
+          "result": "PASS",
+          "evidence": "Manager 13287 and Agent JVM suites"
+        },
+        {
+          "kind": "Play",
+          "result": "PASS",
+          "evidence": "1/10/20 WPF isolated UI captures"
+        }
+      ],
+      "prepSeconds": null,
+      "adoption": "Modified",
+      "executorFilesChanged": 1,
+      "reason": "two Identity fixture fields and external R6 visual harness were added for the new contracts"
+    },
+    "issuesVersion": 1,
+    "issues": [
+      {
+        "module": "MultiQuest-Management.IdentityTests",
+        "featureId": "mq.hf31x.r6.hf31y",
+        "issueId": "R6-IDENTITY-BATTERY-FIXTURE",
+        "status": "Verified",
+        "symptom": "two battery warning tests failed after real reported-field validation",
+        "causeStatus": "Confirmed",
+        "cause": "fixture omitted ReportedFields battery",
+        "fix": "added battery to the two fixtures",
+        "nextCheck": "run Identity after battery policy changes",
+        "testRefs": [
+          {
+            "platform": "WPF",
+            "testId": "r6-identity",
+            "runId": "r6-identity-final-01"
+          }
+        ],
+        "spanIds": []
+      }
+    ]
+  },
+  "rework": {
+    "productCodeRetries": 0,
+    "testFixtureRetries": 1,
+    "toolFailures": 3,
+    "summary": "test fixture field omitted, Windows glob not expanded for BootTests, legacy UI harness selected viewer cycles for visual runs",
+    "resolution": "fixed two fixtures; expanded files explicitly; separated --skip-viewers visual mode"
+  },
+  "usage": {
+    "attribution": {
+      "version": 1,
+      "spans": [],
+      "totalNanoAiu": null,
+      "unassignedNanoAiu": null,
+      "reason": "usage ledger unavailable"
+    },
+    "credits": null
+  },
+  "changes": {
+    "manager": [
+      "MultiQuest-Management/AgentHealthObservationPolicy.cs",
+      "MultiQuest-Management/MainWindow.AutoDisplay31P.cs",
+      "MultiQuest-Management/MainWindow.FieldRecorder.cs",
+      "MultiQuest-Management/MainWindow.xaml",
+      "MultiQuest-Management/MainWindow.xaml.cs",
+      "MultiQuest-Management/Thermal31Y.cs",
+      "MultiQuest-Management.IdentityTests/Program.cs"
+    ],
+    "agent": [
+      "app/src/main/java/tdg/oculuswirelessadb/AutoDisplay31P.kt",
+      "app/src/main/java/tdg/oculuswirelessadb/BootReceiver.kt",
+      "app/src/main/java/tdg/oculuswirelessadb/agent/AgentService.kt",
+      "app/src/main/java/tdg/oculuswirelessadb/capture/ClassroomDisplay.kt"
+    ]
+  },
+  "risks": [
+    "actual Quest thermal status, sensor return, sleep and heat recovery were not executed",
+    "visual matrix beyond 1920x1080 at 100% DPI is UNVERIFIED",
+    "Android service HTTP readiness and RTSP success were not exercised on a real device",
+    "actual model, effort, total time and credits are unknown"
+  ],
+  "nextSteps": [
+    "Run actual device thermal and sensor follow-up using FieldFollowup.md",
+    "Capture 1366x768 and 125/150/200% DPI when those display modes are available"
+  ]
+}

@@ -1,0 +1,10 @@
+evidenceId,kind,deviceCount,state,dpi,resolution,proof
+ui.design.hot.1,ACTUAL,1,thermal hot,100,1920x1080,Evidence/Visual/Hot-1/UI01-hot.png
+ui.design.cooling.1,ACTUAL,1,thermal cooling,100,1920x1080,Evidence/Visual/Cooling-1/UI01-cooling.png
+ui.design.clear.1,ACTUAL,1,thermal clear,100,1920x1080,Evidence/Visual/Clear-1/UI01-clear.png
+ui.design.hot.10,ACTUAL,10,one device hot,100,1920x1080,Evidence/Visual/Hot-10/UI01-one-hot.png
+ui.design.hot.20,ACTUAL,20,one device hot,100,1920x1080,Evidence/Visual/Hot-20/UI01-one-hot.png
+ui.design.1366,NOT_RUN,,unavailable,,1366x768,
+ui.design.dpi125,NOT_RUN,,unavailable,125,,
+ui.design.dpi150,NOT_RUN,,unavailable,150,,
+ui.design.dpi200,NOT_RUN,,unavailable,200,,

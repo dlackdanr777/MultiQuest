@@ -1,0 +1,5 @@
+[Fix] HF31Y 업데이트·부팅 관리 서비스 복구와 Agent 열 상태
+
+- lock boot/package replacement 요청 보관과 unlock 후 최대 3회 서비스 시작
+- 서비스 ACK까지 HTTP 준비 확인을 재시도하고 SecurityException/수동 중지에서 경합 차단
+- thermalStatus 기반 30초 cooling hold와 lowBatteryHold/R5 expiry 정책 유지

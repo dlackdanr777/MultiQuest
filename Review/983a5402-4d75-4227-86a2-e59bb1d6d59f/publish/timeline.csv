@@ -1,0 +1,6 @@
+sequence,stage,target,event,expected,evidence
+1,hot,Quest-Sim-01,thermalStatus=3 remote=hot,orange heat warning and hold,Evidence/Visual/Hot-1/UI01-hot.png
+2,cooling,Quest-Sim-01,thermalStatus=0 remote=cooling,temperature stability message,Evidence/Visual/Cooling-1/UI01-cooling.png
+3,clear,Quest-Sim-01,remote=clear after 32s,heat warning removed and frames continue,Evidence/Visual/Clear-1/UI01-clear.png
+4,fleet10,Quest-Sim-01 of 10,one hot,other 9 tiles continue,Evidence/Visual/Hot-10/UI01-one-hot.png
+5,fleet20,Quest-Sim-01 of 20,one hot,other 19 tiles continue,Evidence/Visual/Hot-20/UI01-one-hot.png

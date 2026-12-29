@@ -2995,6 +2995,7 @@ internal static class Program
                     }
                     """)
         };
+        status.ReportedFields.Add("battery");
         Require(
             AgentHealthObservationPolicy
                 .TryGetBatteryWarning(
@@ -3368,6 +3369,7 @@ internal static class Program
                     }
                     """)
         };
+        status.ReportedFields.Add("battery");
         Require(
             AgentHealthObservationPolicy
                 .TryGetBatteryWarning(

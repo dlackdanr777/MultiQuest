@@ -1,0 +1,9 @@
+id,severity,status,area,finding,evidence
+R6-MGR-001,info,confirmed,Thermal,Agent thermalHold hot/cooling/clear를 Manager가 기기별 유지 정책에 연결,Evidence/Tests
+R6-MGR-002,info,confirmed,UI,severe/9%에서 주황 열 경고와 30초 cooling 표시,Evidence/Visual
+R6-MGR-003,info,confirmed,Fleet,10/20대에서 1대 열 보호와 다른 타일 표시 증가,Evidence/Visual/Hot-10/result.json
+R6-ID-001,info,confirmed,Tests,Identity 픽스처 2곳에 실제 battery reported field 계약 보강,git diff
+Y-AGT-001,info,confirmed,Boot,lock/update/unlock/duplicate/retry/ACK/denial/manual stop PASS,Evidence/Agent/Logs/boot-jvm-run.log
+R6-AGT-001,info,confirmed,Thermal,480초 thermal release/reheat/expiry/retry PASS,Evidence/Agent/Logs/agent-jvm-run.log
+R6-VIS-001,warning,unverified,Visual,1366 and 125/150/200% DPI matrix not captured,Review/FieldFollowup.md
+R6-DEV-001,warning,not_run,Device,actual thermal/sensor/sleep not executed,Review/FieldFollowup.md

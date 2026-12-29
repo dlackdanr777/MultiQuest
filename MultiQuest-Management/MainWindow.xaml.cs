@@ -12925,6 +12925,8 @@ namespace MultiQuest_Management
         public ClassroomPower Power { get; private set; } =
             ClassroomPower.Read(false,false,0,null,null,null,null,0);
 
+        internal Thermal31Y Heat31Y {get;private set;}=new();
+        public bool HeatVisible31Y {get;private set;}
         private readonly BatteryDisplay31X _batteryDisplay31X = new();
         public ClassroomPower BatteryBadge { get; private set; } =
             ClassroomPower.Read(false,false,0,null,null,null,null,0);
@@ -13002,6 +13004,19 @@ namespace MultiQuest_Management
                 OnPropertyChanged(nameof(BatteryText));
             }
             string battery=power.Percent+" · "+power.Caption;
+            if(sameSource && sample!=null && ConnectionDiagnostic.Snapshot.ConsecutiveFailures==0 &&
+               ConnectionDiagnostic.Snapshot.LastStatusResponseUtc is DateTimeOffset stamp31Y &&
+               (DateTimeOffset.UtcNow-stamp31Y).TotalMilliseconds is >=0 and <7000)
+                Heat31Y.Observe(sample,stamp31Y,Environment.TickCount64);
+            bool heat=Heat31Y.Holding && connected && sameSource && !HasIdentityNotice &&
+                ConnectionDiagnostic.Snapshot.ConsecutiveFailures==0 &&
+                !(sample!=null && ConnectionDiagnosticPolicy.IsManualStop(sample));
+            if(heat!=HeatVisible31Y || (heat && Wall.Label!=Heat31Y.Caption)){
+                HeatVisible31Y=heat;
+                OnPropertyChanged(nameof(HeatVisible31Y));
+                OnPropertyChanged(nameof(DiagnosticTitle));
+                OnPropertyChanged(nameof(DiagnosticGuidance));
+            }
             string label, guide;
             bool attention=true;
             if(HasIdentityNotice)
@@ -13014,6 +13029,11 @@ namespace MultiQuest_Management
             {
                 label="화면 공유 중지";
                 guide=StoppedGuide31I(sample);
+            }
+            else if(heat)
+            {
+                label=Heat31Y.Caption;
+                guide=Heat31Y.Guide;
             }
             else if(connected && sameSource && sample is {Interactive:false,MirrorDisplayState:1,RtspClientCount:0}
                 && !video && !HasDiagnostic && ConnectionDiagnostic.Snapshot.ConsecutiveFailures==0)
@@ -13090,7 +13110,7 @@ namespace MultiQuest_Management
             else if(TryGetBatteryWarning(out string warning))
             {
                 label=warning;
-                guide=warning+" · 최근 방전 속도로 계산한 예상 시간입니다. 실제 사용 시간은 달라질 수 있어요.";
+                guide=warning+(warning.Contains("예상")?" · 최근 방전 속도에 따른 예상입니다.":" · 충전 상태를 확인해 주세요.");
             }
             else
             {
@@ -13098,7 +13118,7 @@ namespace MultiQuest_Management
                 label="재생 중";
                 guide="PC 플레이어의 표시 프레임 수가 증가했습니다. 실제 화면이 멈추면 한 번만 새로고침하세요.";
             }
-            bool canRetry=CanRequestReconnect && !HasIdentityNotice && !DiagnosticIsRecovering &&
+            bool canRetry=!heat && CanRequestReconnect && !HasIdentityNotice && !DiagnosticIsRecovering &&
                 HasDiagnostic && DiagnosticCode!="MQ-STREAM-003" &&
                 (sample==null || !ConnectionDiagnosticPolicy.IsManualStop(sample));
             // Showing the existing surface is not proof of native displayed frames.
@@ -13147,9 +13167,11 @@ namespace MultiQuest_Management
         }
 
         public string DiagnosticTitle =>
+            HeatVisible31Y ? Heat31Y.Caption :
             SleepInsteadOfProgress ? "화면 상태 확인 중" : _connectionDiagnostic.Title;
 
         public string DiagnosticGuidance =>
+            HeatVisible31Y ? Heat31Y.Guide :
             DiagnosticCode == "MQ-STREAM-003" ? StoppedGuide31I(CurrentScreenSample) :
             SleepInsteadOfProgress ? "헤드셋을 착용해 주세요. 화면이 켜지면 자동으로 연결합니다." :
             _connectionDiagnostic.Guidance;
@@ -13857,6 +13879,7 @@ namespace MultiQuest_Management
                 string.Empty;
             _lastPowerPollPort =
                 0;
+            Heat31Y=new();
             ClearBadge31X();
             NotifyPowerEvidenceChanged();
         }

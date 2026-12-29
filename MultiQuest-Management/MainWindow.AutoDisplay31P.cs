@@ -47,7 +47,9 @@ public partial class MainWindow
            IPAddress.IsLoopback(ip) || d.AgentStatusPort is <0 or >65535 || s.ManagementNetworkAvailable==false){
             phase="주소 또는 네트워크 확인";return false;}
         if(!s.CommandTargetValidationSupported){phase="Agent 업데이트 확인";return false;}
-        if(s.ThermalStatus>=3){phase="발열로 보류";return false;}
+        if(d.ConnectionDiagnostic.Snapshot.ConsecutiveFailures==0 &&
+           d.Heat31Y.Observe(s,stamp.Value,Environment.TickCount64)){phase=d.Heat31Y.Caption;return false;}
+        if(d.Heat31Y.Holding || s.ThermalStatus>=3){phase="발열 보호 중";return false;}
         if(s.BatterySampleValid!=true || s.BatterySampleAgeMs is not (>=0 and <30000) ||
            s.Battery is <0 or >100 || !s.ReportedFields.Contains("battery",StringComparer.OrdinalIgnoreCase)){phase="잔량 갱신 대기";return false;}
         if(!inspectPause && ConnectionDiagnosticPolicy.IsManualStop(s)){phase="기기에서 화면 공유 중지됨";return false;}
@@ -79,7 +81,13 @@ public partial class MainWindow
         var live=new HashSet<Device>();
         foreach(var d in Devices.ToArray())
         {
-            ObserveStartup31U(d);
+            if(d.LastAgentStatus is { } thermalSample && !d.HasIdentityNotice &&
+               d.ConnectionDiagnostic.Snapshot.ConsecutiveFailures==0 &&
+               d.ConnectionDiagnostic.Snapshot.LastStatusResponseUtc is DateTimeOffset at31Y &&
+               (DateTimeOffset.UtcNow-at31Y).TotalMilliseconds is >=0 and <7000 &&
+               string.Equals(d.AgentDeviceId,thermalSample.DeviceId,StringComparison.OrdinalIgnoreCase))
+                d.Heat31Y.Observe(thermalSample,at31Y,now);
+            if(!d.Heat31Y.Holding)ObserveStartup31U(d);
             if(!Eligible31P(d,out var boot,out long at,out var phase)){_reason31S[d]=phase;continue;}
             if(_holds31P.TryGetValue(d,out var h) &&
                 (h.Boot!=boot || h.Host!=d.AgentHost || h.Id!=d.AgentDeviceId || h.Port!=Port31S(d)))continue;
@@ -248,6 +256,10 @@ public partial class MainWindow
         return null;
     }
 
+    private static readonly string Build31Y=System.Reflection.CustomAttributeExtensions
+        .GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(MainWindow).Assembly)
+        ?.InformationalVersion ?? typeof(MainWindow).Assembly.GetName().Version?.ToString() ?? "버전 미확인";
+
     private void Paint31P()
     {
         if(HoldMenu31S!=null){
@@ -261,8 +273,10 @@ public partial class MainWindow
             if(lowCount>0)hint+=$" · 충전 권장 {lowCount}대";
             if(upgrade>0)hint+=$" · Agent 업데이트 {upgrade}대";
         }
-        ClassSessionStatus31M.Text="HF31U · "+(_paused31P?"화면 유지 중지":hint);
-        ClassSessionStatus31M.ToolTip="연결 시 자동 요청 · 우클릭으로 중지 또는 재개 · 실제 영상은 직접 확인하세요.\n"+
-            string.Join("\n",_reason31S.Select(x=>$"#{x.Key.DisplayNumber}  {x.Value}"));
+        int held=Devices.Count(d=>d.Heat31Y.Holding && !d.HasIdentityNotice);
+        if(held>0 && Devices.Count>1)hint=$"발열 보호 {held}대 · "+hint;
+        ClassSessionStatus31M.Text=(_paused31P?"화면 유지 중지":hint);
+        ClassSessionStatus31M.ToolTip=$"MultiQuest {Build31Y} · 연결 시 자동 요청 · 우클릭으로 중지 또는 재개 · 실제 영상은 직접 확인하세요.\n"+
+            string.Join("\n",_reason31S.Select(x=>$"{x.Key.TileName436}  {x.Value}"));
     }
 }

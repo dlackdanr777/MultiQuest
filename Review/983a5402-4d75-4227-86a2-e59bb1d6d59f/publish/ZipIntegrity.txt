@@ -1,0 +1,3 @@
+MultiQuest-Manager-R6-HF31Y-Debug-win-x64.zip entries=1779 decompressedBytes=558779765 CRC_READ=PASS
+MultiQuest-Manager-R6-HF31Y-Release-win-x64.zip entries=1779 decompressedBytes=558482601 CRC_READ=PASS
+Release extracted files=1779 source files=1779 EXTRACT_COMPARE=PASS

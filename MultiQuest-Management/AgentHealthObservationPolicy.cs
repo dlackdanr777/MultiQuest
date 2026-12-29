@@ -144,7 +144,13 @@ public static class AgentHealthObservationPolicy
             statusAge.TotalMilliseconds +
                 status.BatterySampleAgeMs.Value >
                 BatteryStatusFreshness.TotalMilliseconds ||
-            status.BatteryTrend is not { ValueKind: JsonValueKind.Object }
+            status.Battery is <0 or >100 || !status.ReportedFields.Contains("battery",StringComparer.OrdinalIgnoreCase))
+            return false;
+        if(status.Battery<20 && status.ExternalPower!=true){
+            message=(status.Battery<10?"충전 필요":"배터리 부족")+$" · 잔량 {status.Battery}%";
+            return true;
+        }
+        if(status.BatteryTrend is not { ValueKind: JsonValueKind.Object }
                 trend)
         {
             return false;
@@ -185,7 +191,7 @@ public static class AgentHealthObservationPolicy
                         .FromMilliseconds(remainingMs)
                         .TotalMinutes));
         message =
-            $"잔량 {status.Battery}% · 예상 약 {remainingMinutes}분";
+            $"배터리 소모 빠름 · 잔량 {status.Battery}% · 예상 약 {remainingMinutes}분";
         return true;
     }
 

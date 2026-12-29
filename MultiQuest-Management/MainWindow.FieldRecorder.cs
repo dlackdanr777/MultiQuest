@@ -492,6 +492,7 @@ public partial class MainWindow
                     recentOutput31U=t?.DisplayRecent436,managementReady31U=ClassroomTarget.Connected(d),
                     batteryAgeMs31U=s?.BatterySampleAgeMs,estimateWarning31U=d.HasBatteryWarning,
                     battery=s?.BatterySampleValid==true?(int?)s.Battery:null,
+                    heat31Y=d.Heat31Y.State,
                     tempC=s?.Temperature/10.0,thermal=s?.ThermalStatusName is {Length:>0} ? (int?)s.ThermalStatus:null,
                     tile=t==null?0:Key(t),session=t?.PlayerSessionGeneration,playing=t?.IsPlaying,
                     trial31N=TNumber("id"), phase31N=TCode("phase"), reason31N=TCode("reason"),

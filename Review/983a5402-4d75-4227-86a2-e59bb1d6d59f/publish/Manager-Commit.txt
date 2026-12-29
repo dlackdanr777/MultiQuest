@@ -1,0 +1,5 @@
+[Feat] HF31X R6 발열 보호와 냉각 후 화면 유지 재요청
+
+- Agent thermalHold hot/cooling/unknown/clear와 실제 thermalStatus를 기기별로 추적
+- severe에서 자동 유지 해제, 30초 연속 안전 표본 이후 화면 유지 재요청
+- 열/배터리 경고, 1/10/20대 UI와 Identity 배터리 필드 계약 검증

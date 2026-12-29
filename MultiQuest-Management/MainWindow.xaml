@@ -744,7 +744,7 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
                 <WrapPanel VerticalAlignment="Center">
                     <TextBlock x:Name="ClassSessionStatus31M" VerticalAlignment="Center" Focusable="True"
                                Foreground="#BFEBDD" FontSize="13" MaxWidth="360" Margin="8,0"
-                               TextWrapping="Wrap" Text="HF31U · 연결 확인 중">
+                               TextWrapping="Wrap" Text="연결 확인 중">
                         <TextBlock.ContextMenu>
                             <ContextMenu Background="#15192F" BorderBrush="#39405E" Padding="5">
                                 <MenuItem x:Name="HoldMenu31S" Style="{StaticResource TileMenu31H}"
@@ -1516,8 +1516,19 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
                                                 <Button Grid.Row="1" Grid.ColumnSpan="3" Click="ShowCardHelp" CommandParameter="{Binding}" Cursor="Hand"
                                                         HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"
                                                         ToolTip="{Binding Wall.Guide}" AutomationProperties.Name="{Binding Wall.Label}"
-                                                        Background="#403349" Foreground="#FFDB91" BorderThickness="0" Margin="0,1,0,0" Height="26" Padding="5,1"
+                                                        Foreground="#FFDB91" BorderThickness="0" Margin="0,1,0,0" Height="26" Padding="5,1"
                                                         Visibility="{Binding Wall.Attention,Converter={StaticResource VisibleWhenTrue}}">
+                                                    <Button.Style>
+                                                        <Style TargetType="Button">
+                                                            <Setter Property="Background" Value="#403349"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding HeatVisible31Y}" Value="True">
+                                                                    <Setter Property="Background" Value="#713817"/>
+                                                                    <Setter Property="FontWeight" Value="Bold"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Button.Style>
                                                     <Button.Template>
                                                         <ControlTemplate TargetType="Button">
                                                             <Border CornerRadius="5" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
