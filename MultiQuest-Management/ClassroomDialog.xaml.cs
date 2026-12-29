@@ -55,6 +55,7 @@ public partial class ClassroomDialog : Window
     private readonly bool _stop;
     private readonly bool _validTargetCount;
     private readonly string[] _tabs = { "XR 체험","코딩","영어","스마트팜","액티비티","브레인팝" };
+    internal static int Count31U(LessonGroup group) => Counts[(int)group];
     private static readonly int[] Counts = { 10,28,10,3,6,4 };
     private readonly Dictionary<LessonGroup,Button> _groups = new();
     internal ClassroomChoice? Chosen { get; private set; }

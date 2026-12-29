@@ -449,14 +449,10 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
         </DockPanel>
         <Border x:Name="ClassToolbar" Grid.Row="1" CornerRadius="11" Background="#171B30" Margin="4,1,4,5" Padding="7,4">
             <DockPanel>
-                <!-- Keep both commands together even when secondary tools wrap. -->
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="ClassroomLaunch" AutomationProperties.AutomationId="ClassroomLaunch"
-                            Style="{StaticResource FleetAction}" Content="일괄 실행 · 0대" Background="#6453EC"
-                            IsEnabled="False" Click="LaunchClassroom" ToolTip="수업 앱을 고르고 대상 기기를 확인합니다."/>
-                    <Button x:Name="ClassroomStop" AutomationProperties.AutomationId="ClassroomStop"
-                            Style="{StaticResource FleetAction}" Content="일괄 종료 · 0대" Background="#391F36" BorderBrush="#85435F" Foreground="#FFCAD4"
-                            IsEnabled="False" Click="AllDeviceStopAppBtn_Click" ToolTip="수업 앱을 종료합니다. 헤드셋 전원은 유지됩니다."/>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Style="{StaticResource Desk}" x:Name="DeskModeButton" Click="ChangeMode31V" Content="노트북 ▾" ToolTip="전자칠판과 노트북 사이를 전환합니다."/>
+                    <Button Style="{StaticResource Desk}" Content="화면 설정" x:Name="Options31V" Click="DeskOptions31V"/>
+                    <Button Style="{StaticResource Desk}" x:Name="ViewPicked31V" Content="선택 확대" Click="OpenPicked31V" ToolTip="체크한 기기만 각각 별도 창으로 엽니다."/>
                 </StackPanel>
                 <WrapPanel VerticalAlignment="Center">
                     <TextBlock x:Name="ClassSessionStatus31M" VerticalAlignment="Center" Focusable="True"
@@ -1006,7 +1002,38 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
-                        <ScrollViewer x:Name="TileViewport" HorizontalScrollBarVisibility="Disabled"
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border x:Name="BoardPane31U" Grid.RowSpan="2" Width="264" Margin="3,4,0,3" Padding="6"
+                                Background="#13192C" BorderBrush="#29334A" BorderThickness="1" CornerRadius="12">
+                            <DockPanel>
+                                <DockPanel DockPanel.Dock="Top" Margin="2,0,2,4">
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource Desk}" x:Name="Fold31V" MinHeight="40" Padding="10,4" Click="TogglePane31V" Content="접기 ‹"/>
+                                    <TextBlock x:Name="DeskTitle31V" Text="수업 프로그램" Foreground="#F5F5FF" FontSize="17" FontWeight="Bold" VerticalAlignment="Center" Margin="6,0"/>
+                                </DockPanel>
+                                <StackPanel DockPanel.Dock="Bottom">
+                                    <TextBlock x:Name="BoardScope31U" Foreground="#73E3C4" FontSize="14" TextAlignment="Center" Margin="0,5" FontWeight="Bold"/>
+                                    <UniformGrid x:Name="Actions31V" Columns="2">
+                                        <Button x:Name="ClassroomLaunch" AutomationProperties.AutomationId="ClassroomLaunch" Style="{StaticResource Desk}" Padding="1" Background="#6954E7" Click="LaunchClassroom" Content="일괄 실행" IsEnabled="False"/>
+                                        <Button x:Name="ClassroomStop" AutomationProperties.AutomationId="ClassroomStop" Style="{StaticResource Desk}" Padding="1" Background="#422338" Foreground="#FFB4C1" Click="AllDeviceStopAppBtn_Click" Content="일괄 종료" IsEnabled="False"/>
+                                    </UniformGrid>
+                                </StackPanel>
+                                <ScrollViewer x:Name="BoardScroll31U" PanningMode="VerticalOnly" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                                    <StackPanel>
+                                        <UniformGrid x:Name="BoardGroups31U" Columns="3"/>
+                                        <TextBlock x:Name="BoardHint31U" Height="54" TextTrimming="CharacterEllipsis" Foreground="#C3B9FF" TextWrapping="Wrap" Margin="6,8" FontSize="13"/>
+                                        <UniformGrid x:Name="BoardChoices31U" Columns="1"/>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </DockPanel>
+                        </Border>
+                        <Thumb x:Name="Grip31V" Grid.Column="1" Grid.RowSpan="2" Cursor="SizeWE" Width="12" DragDelta="ResizePane31V" AutomationProperties.Name="목록 너비 조절">
+                            <Thumb.Template><ControlTemplate TargetType="Thumb"><Grid Background="Transparent"><Border Width="4" Height="48" CornerRadius="2" Background="#475174"/></Grid></ControlTemplate></Thumb.Template>
+                        </Thumb>
+                        <ScrollViewer Grid.Column="2" x:Name="TileViewport" HorizontalScrollBarVisibility="Disabled"
                                       VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
                                       SizeChanged="TileViewportSizeChanged" IsVisibleChanged="ViewportVisibleChanged" ScrollChanged="WallScrolled">
                         <ItemsControl x:Name="Tiles" KeyboardNavigation.TabNavigation="Local" ItemsSource="{Binding Devices}" Margin="4">
@@ -1019,7 +1046,7 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
                             </ItemsControl.ItemContainerStyle>
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
-                                    <local:ClassroomWall/>
+                                    <local:ClassroomWall Loaded="AttachWall31V"/>
                                 </ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
@@ -1038,7 +1065,7 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
                                                     <ColumnDefinition Width="Auto"/>
                                                     <ColumnDefinition Width="Auto"/>
                                                 </Grid.ColumnDefinitions>
-                                                <local:ClassroomPicker VerticalAlignment="Center" Height="28" Foreground="White"
+                                                <local:ClassroomPicker VerticalAlignment="Center" Height="{DynamicResource PickerHeight31V}" MinHeight="28" Foreground="White"
                                                           SelectionRequested="PickDevice" Loaded="PickLoaded" Unloaded="PickUnloaded"
                                                           VerticalContentAlignment="Center" HorizontalContentAlignment="Stretch"
                                                           AutomationProperties.Name="{Binding ClassroomAccessibleName}" IsChecked="{Binding ClassSelected, Mode=OneWay}">
@@ -1120,7 +1147,7 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
                                                             </Style>
                                                         </TextBlock.Style>
                                                     </TextBlock>
-                                                    <Button Padding="2,0" Margin="1,0,0,0" Click="OpenDeviceBtn_Click" CommandParameter="{Binding}"
+                                                    <Button MinHeight="{DynamicResource PickerHeight31V}" Padding="2,0" Margin="1,0,0,0" Click="OpenDeviceBtn_Click" CommandParameter="{Binding}"
                                                             ToolTip="이 기기의 영상을 새 창에서 보고 조작합니다. F11 발표 모드">
                                                         <Button.Style>
                                                             <Style TargetType="Button" BasedOn="{StaticResource NeonMini}">
@@ -1148,7 +1175,7 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
                                                             </Style>
                                                         </Button.Style>
                                                     </Button>
-                                                    <Button Width="26" Height="28" MinWidth="26" Margin="2,0,0,0" Padding="2"
+                                                    <Button Width="30" MinHeight="{DynamicResource PickerHeight31V}" MinWidth="26" Margin="2,0,0,0" Padding="2"
                                                             ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="{Binding ClassroomAccessibleName, StringFormat='{}{0} 미러링 새로고침'}"
                                                             Click="RefreshTile_Click" CommandParameter="{Binding}">
                                                         <Button.Style>
@@ -1353,11 +1380,11 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
                         </ItemsControl>
                         </ScrollViewer>
 
-                        <StackPanel x:Name="NoDevices" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+                        <StackPanel Grid.Column="2" x:Name="NoDevices" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
                             <TextBlock Text="연결된 기기를 기다리고 있어요" FontSize="22" Foreground="#F2F4FF" FontWeight="Bold" HorizontalAlignment="Center"/>
                             <TextBlock Text="PC와 헤드셋의 Wi-Fi가 같은지, MultiQuest Agent가 켜져 있는지 확인하세요." Margin="0,12,0,18" Foreground="#BBC1DE"/>
                         </StackPanel>
-                        <Border x:Name="FleetDiagnosticBanner"
+                        <Border Grid.Column="2" x:Name="FleetDiagnosticBanner"
                                 Grid.Row="1"
                                 Margin="8,2,8,6"
                                 Padding="12,8"

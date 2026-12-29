@@ -1321,6 +1321,7 @@ namespace MultiQuest_Management
             }
         }
 
+        internal int PlacementSlot31V {get;set;} = -1;
         internal bool HasActiveCommand => System.Threading.Volatile.Read(ref _commandInProgress)!=0;
 
         private bool TryBeginCommand()

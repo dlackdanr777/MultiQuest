@@ -1,0 +1,372 @@
+{
+  "schemaVersion": 1,
+  "taskId": "local-3ac04c8b-0f30-45f5-8318-a2f4f62c3dd1",
+  "project": "MultiQuest-Management",
+  "rulesVersion": "v1.14.37-instructions / main c51432023aee79e6ca63a9cb448e8dc827f57ba8",
+  "status": "PARTIAL_COMPLETE",
+  "recommended": {
+    "model": "mai-code-2",
+    "effort": "xhigh",
+    "mode": "Precision",
+    "divisionMode": "Director First"
+  },
+  "actual": {
+    "model": "Unknown",
+    "effort": "Unknown",
+    "mode": "Precision",
+    "divisionMode": "Director First",
+    "source": "Unknown"
+  },
+  "segments": [
+    {
+      "featureId": "mq.hf31v",
+      "featureRunId": "ff78b148-f60c-40fe-b771-b9945e9279c9",
+      "correlationId": "8ce4b63c-716e-491b-aa36-bf8c3abf7209",
+      "purpose": "HF31U-R1 + HF31V classroom UI and multi-view native video host"
+    }
+  ],
+  "git": {
+    "root": "F:\\MultiQuest\\MultiQuest",
+    "branch": "HTTP_Test",
+    "startHead": "d7eb8087b0c3267d238747948e80f4fd32eee628",
+    "endHead": "d7eb8087b0c3267d238747948e80f4fd32eee628",
+    "changedFiles": 14,
+    "staged": false,
+    "committed": false,
+    "pushed": false
+  },
+  "timingSeconds": {
+    "total": 3191.197,
+    "startUtc": "2026-12-29T08:31:20.388Z",
+    "endUtc": "2026-12-29T09:24:31.585Z",
+    "scope": "observed from user request timestamp to report preparation",
+    "credits": null
+  },
+  "build": {
+    "debugFull": {
+      "result": "PASS",
+      "errors": 0,
+      "warnings": 637
+    },
+    "releaseFull": {
+      "result": "PASS",
+      "errors": 0,
+      "warnings": 637
+    },
+    "debugFinalIncremental": {
+      "result": "PASS",
+      "errors": 0,
+      "warnings": 0
+    },
+    "releaseFinalIncremental": {
+      "result": "PASS",
+      "errors": 0,
+      "warnings": 0
+    },
+    "publish": {
+      "result": "PASS",
+      "rid": "win-x64",
+      "selfContained": true,
+      "libVlcX64Plugins": 325
+    }
+  },
+  "tests": {
+    "historyVersion": 1,
+    "projectKey": "MultiQuest-Management-HF31V",
+    "correlationId": "8ce4b63c-716e-491b-aa36-bf8c3abf7209",
+    "runCount": 34,
+    "history": [
+      {
+        "platform": "DotNetConsole",
+        "testId": "hf31v-fixture",
+        "runId": "mq.hf31v.fixture-final",
+        "target": "original R1+V source",
+        "method": "external Run.py",
+        "expected": "9526 checks",
+        "actual": "9526 checks",
+        "result": "PASS",
+        "durationMs": null
+      },
+      {
+        "platform": "DotNetConsole",
+        "testId": "identity",
+        "runId": "mq.hf31v.identity-final",
+        "target": "original Release EXE",
+        "method": "standalone console",
+        "expected": "115/115",
+        "actual": "115/115",
+        "result": "PASS",
+        "durationMs": null
+      },
+      {
+        "platform": "DotNetConsole",
+        "testId": "integration20",
+        "runId": "mq.hf31v.integration20-final",
+        "target": "20 fake transport",
+        "method": "standalone Integration EXE",
+        "expected": "18/18",
+        "actual": "18/18",
+        "result": "PASS",
+        "durationMs": null
+      },
+      {
+        "platform": "WPF",
+        "testId": "ui-1-dispatch",
+        "runId": "mq.hf31v.ui1-final",
+        "target": "1 local RTSP device, 100% DPI",
+        "method": "actual WPF UIAutomation mouse/Space, 30s re-click, restart/corrupt settings",
+        "expected": "0 first; 1 same after 30s; 0 replace; 1 bottom",
+        "actual": "0;1;0;1; restart/corrupt PASS",
+        "result": "PASS",
+        "durationMs": 64523
+      },
+      {
+        "platform": "WPF",
+        "testId": "ui-2-30cycles",
+        "runId": "mq.hf31v.ui2x30",
+        "target": "10 local RTSP devices, 2 windows x30",
+        "method": "actual WPF/F11/close",
+        "expected": "30 return, PLAY 0, client 1",
+        "actual": "30; PLAY 0; pending 0; close P95 0.152s",
+        "result": "PASS",
+        "durationMs": 65935
+      },
+      {
+        "platform": "WPF",
+        "testId": "ui-4-race",
+        "runId": "mq.hf31v.ui4-race",
+        "target": "4 native windows, stop-close race",
+        "method": "UI Automation stop then close",
+        "expected": "no stale host or PLAY",
+        "actual": "close 0.042s; PLAY 0; pending 0",
+        "result": "PASS",
+        "durationMs": 66261
+      },
+      {
+        "platform": "WPF",
+        "testId": "ui-10",
+        "runId": "mq.hf31v.ui10",
+        "target": "10 native windows",
+        "method": "actual WPF/F11/return",
+        "expected": "10 windows, close 0, client 1",
+        "actual": "10; close 0.053s; RTSP 10/10=1",
+        "result": "PASS",
+        "durationMs": 66277
+      },
+      {
+        "platform": "WPF",
+        "testId": "ui-20",
+        "runId": "mq.hf31v.ui20",
+        "target": "20 native windows",
+        "method": "actual WPF/F11/return twice",
+        "expected": "20 windows, close 0, client 1",
+        "actual": "20 twice; close max 0.173s; RTSP 20/20=1",
+        "result": "PASS",
+        "durationMs": 66359
+      },
+      {
+        "platform": "WPF",
+        "testId": "ui-minimize",
+        "runId": "mq.hf31v.minimize",
+        "target": "2 native windows",
+        "method": "WindowPattern Minimize/Normal",
+        "expected": "restore and video continue",
+        "actual": "MinimizeRestored true",
+        "result": "PASS",
+        "durationMs": 66467
+      },
+      {
+        "platform": "WPF",
+        "testId": "dpi-monitor",
+        "runId": null,
+        "target": "125/150/200%, 3840x2160, multi-monitor",
+        "method": "not started",
+        "expected": "physical display variants",
+        "actual": "only one 1920x1080 100% display",
+        "result": "NOT_RUN",
+        "durationMs": null
+      },
+      {
+        "platform": "WPF",
+        "testId": "touch-scroll",
+        "runId": null,
+        "target": "physical touch/panning",
+        "method": "not started",
+        "expected": "touch device",
+        "actual": "no touch/e-board",
+        "result": "NOT_RUN",
+        "durationMs": null
+      }
+    ],
+    "cadence": {
+      "version": 1,
+      "batches": [
+        {
+          "size": "D4",
+          "changes": 3,
+          "trigger": "Risk",
+          "duplicateSkips": 0
+        }
+      ],
+      "foundIssueIds": [
+        "HF31V-01",
+        "HF31V-02",
+        "HF31V-03"
+      ]
+    },
+    "workAllocation": {
+      "version": 1,
+      "planned": "Director First",
+      "actual": "Director First",
+      "changeReason": "No live Manager, Agent, Quest, deployment, or user repository setting was modified outside tested code and protected DataRoot",
+      "features": [
+        {
+          "featureId": "mq.hf31v",
+          "featureRunId": "ff78b148-f60c-40fe-b771-b9945e9279c9",
+          "requiredTests": [
+            "fixture",
+            "build",
+            "Identity",
+            "Integration20",
+            "UI1",
+            "UI2x30",
+            "UI4",
+            "UI10",
+            "UI20",
+            "minimize"
+          ],
+          "verified": true
+        }
+      ],
+      "directorModel": "mai-code-2 XHigh recommended; actual Unknown",
+      "source": "UserConfirmed",
+      "codeProvided": true,
+      "testsProvided": true,
+      "checks": [
+        {
+          "kind": "Static",
+          "result": "PASS",
+          "evidence": "SHA256SUMS, Files.json 12/12, apply/reverse, diff check"
+        },
+        {
+          "kind": "Build",
+          "result": "PASS",
+          "evidence": "Debug/Release full 0 errors; final incremental 0"
+        },
+        {
+          "kind": "Mock",
+          "result": "PASS",
+          "evidence": "9526, Identity 115, Integration 18"
+        },
+        {
+          "kind": "Play",
+          "result": "PASS",
+          "evidence": "actual WPF 100% DPI, fake loopback video, native windows/screenshots"
+        },
+        {
+          "kind": "Device",
+          "result": "NOT_RUN",
+          "evidence": "physical Quest/touch/E-board unavailable or prohibited"
+        }
+      ],
+      "prepSeconds": null,
+      "adoption": "Modified",
+      "executorFilesChanged": 14,
+      "reason": "HF31V patch adopted with test-only UI instrumentation and isolation corrections"
+    },
+    "issuesVersion": 1,
+    "issues": [
+      {
+        "module": "HF31V UI test isolation",
+        "featureId": "mq.hf31v",
+        "issueId": "HF31V-01",
+        "updatedUtc": "2026-12-29T09:24:31Z",
+        "status": "Verified",
+        "symptom": "child LOCALAPPDATA override did not isolate WPF Known Folder",
+        "causeStatus": "Confirmed",
+        "cause": "Environment.GetFolderPath(LocalApplicationData) resolved actual user Known Folder",
+        "fix": "DeskUiEnabled settings path uses IntegrationTestRuntime.DataRoot",
+        "nextCheck": "production path still unchanged in normal mode",
+        "testRefs": [
+          "mq.hf31v.ui1-final"
+        ],
+        "spanIds": []
+      },
+      {
+        "module": "HF31V UI harness",
+        "featureId": "mq.hf31v",
+        "issueId": "HF31V-02",
+        "updatedUtc": "2026-12-29T09:24:31Z",
+        "status": "Verified",
+        "symptom": "generic WindowPattern.Close and offscreen mouse coordinates misclassified window return",
+        "causeStatus": "Confirmed",
+        "cause": "test harness targeted non-DeviceWindow windows and virtualized controls",
+        "fix": "DeviceWindow AutomationId, actual '목록으로' button, IToggleProvider",
+        "nextCheck": "none required for production",
+        "testRefs": [
+          "mq.hf31v.ui10",
+          "mq.hf31v.ui20"
+        ],
+        "spanIds": []
+      },
+      {
+        "module": "HF31V UI harness process",
+        "featureId": "mq.hf31v",
+        "issueId": "HF31V-03",
+        "updatedUtc": "2026-12-29T09:24:31Z",
+        "status": "Deferred",
+        "symptom": "eight Hf31V.UiHarness PIDs remain visible and reject Stop-Process with AccessDenied",
+        "causeStatus": "Unknown",
+        "cause": "host process-table/ownership cleanup limitation",
+        "fix": "unique isolated artifacts used; no retry/privilege escalation; no Manager/FFmpeg residual",
+        "nextCheck": "host session cleanup",
+        "testRefs": [],
+        "spanIds": []
+      }
+    ],
+    "historyIssues": {
+      "runCount": 34,
+      "firstFailure": "test-mode close prompt and settings path isolation",
+      "retries": 6
+    }
+  },
+  "rework": {
+    "productFixes": 0,
+    "testInfrastructureFixes": 4,
+    "initialFailures": 6,
+    "details": [
+      "HF31V patch itself required no product behavior correction after real UI tests",
+      "Added test-only close, DataRoot settings, dispatch log, and AutomationId",
+      "Changed harness from WindowPattern/generic mouse to actual back button and IToggleProvider",
+      "Restored and removed the one newly created real-scope test settings file"
+    ]
+  },
+  "usage": {
+    "credits": null,
+    "source": "Unavailable from current tools",
+    "attribution": {
+      "featureId": "mq.hf31v",
+      "status": "Unknown",
+      "credits": null
+    }
+  },
+  "changes": [
+    "HF31V 12-file UI patch",
+    "IntegrationTestRuntime UI mode/DataRoot settings/dispatch trace",
+    "DeviceWindow AutomationId",
+    "External STA UI harness and visual evidence",
+    "win-x64 self-contained Release/Debug delivery"
+  ],
+  "risks": [
+    "20-window test is a 66-second synthetic loopback, not 12-hour or physical Quest evidence",
+    "DPI 125/150/200%, 3840x2160, multi-monitor, physical touch/E-board NOT_RUN",
+    "BottomLaunchVisible UIA boolean is a hidden-control false result; actual screenshot and click dispatch prove visibility",
+    "Eight Hf31V.UiHarness process-table entries remain host-owned and AccessDenied; no Manager/FFmpeg residual was found"
+  ],
+  "nextSteps": [
+    "Run on physical 125/150/200% and multi-monitor Windows test PC with touch hardware",
+    "Run approved Quest/Agent commands after field test finishes; do not infer from loopback",
+    "Allow host session cleanup to release the eight inaccessible harness entries"
+  ]
+}
+

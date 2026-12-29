@@ -52,9 +52,11 @@ public sealed class ClassroomWall : System.Windows.Controls.Panel
     internal static double RequiredHeight(double width,double view,int count)=>
         Math.Max(view,Math.Ceiling((double)count/Columns(width))*MinimumCellHeight);
 
-    private static int GridRows(double width,double height,int n)
+    internal int ColumnLimit { get; set; }
+    private int GridRows(double width,double height,int n)
     {
         int columns=Columns(width);
+        if(ColumnLimit>0)columns=Math.Min(columns,ColumnLimit);
         int minRows=(n+columns-1)/columns;
         int maxRows=Math.Min(n,Math.Max(minRows,(int)(height/MinimumCellHeight)));
         int rows=minRows;

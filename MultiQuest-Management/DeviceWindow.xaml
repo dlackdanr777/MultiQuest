@@ -4,6 +4,7 @@
         xmlns:local="clr-namespace:MultiQuest_Management"
         xmlns:vlc="clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF"
         WindowStyle="None" ResizeMode="CanResize" Height="760" Width="1216" MinHeight="380" MinWidth="620" WindowStartupLocation="CenterScreen"
+        AutomationProperties.AutomationId="DeviceWindow31V"
         PreviewKeyDown="Presentation_PreviewKeyDown" PreviewKeyUp="Presentation_PreviewKeyUp"
         Loaded="FitTeacherWindow" DpiChanged="Presentation_DpiChanged"
         Background="#0B0D1B"

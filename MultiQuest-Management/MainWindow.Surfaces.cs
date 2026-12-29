@@ -89,7 +89,7 @@ public partial class MainWindow
     internal bool ShowMirror(DeviceWindow window,Device row,Border destination)
     {
         Dispatcher.VerifyAccess();
-        if(_surfacesClosed || _isShuttingDown || !ReferenceEquals(_deviceWindow,window) ||
+        if(_surfacesClosed || _isShuttingDown || !_viewers31V.TryGetValue(row,out var owner) || !ReferenceEquals(owner,window) ||
             !ReferenceEquals(window.CurrentDevice,row) || !window.IdentityUnchanged ||
             !Devices.Any(d=>ReferenceEquals(d,row)))return false;
         EnsureRtspVideoViewAttachment(row);
@@ -149,7 +149,7 @@ public partial class MainWindow
 
     private void CloseMirror(object sender,RoutedEventArgs args)
     {
-        if(CardDevice(sender) is Device row && _deviceWindow is { } viewer &&
+        if(CardDevice(sender) is Device row && _viewers31V.TryGetValue(row,out var viewer) &&
             ReferenceEquals(viewer.CurrentDevice,row))
         {
             if(viewer.HasActiveCommand){ShowMsg("기기 명령이 끝난 뒤 목록으로 돌려 주세요.");return;}

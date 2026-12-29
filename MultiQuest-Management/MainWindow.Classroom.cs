@@ -185,9 +185,10 @@ public partial class MainWindow
             ?Devices.Select(d=>ClassroomTarget.Capture(d,Devices)).OfType<ClassroomTarget>().ToArray()
             :_classTargets.Values.ToArray();
         int count=_displayedScope.Length;
-        ClassroomLaunch.IsEnabled=ClassroomStop.IsEnabled=valid && !ScopeBlocked && ClassroomScopeText.CanDispatch(count);
-        ClassroomLaunch.Content=CommandCaption("실행",valid,all,count);
-        ClassroomStop.Content=CommandCaption("종료",valid,all,count);
+        ClassroomStop.IsEnabled=valid && !ClassroomCommandsBlocked && ClassroomScopeText.CanDispatch(count);
+        ClassroomStop.Content=all?"일괄 종료":"선택 종료";
+        ClassroomLaunch.Content=all?"일괄 실행":"선택 실행";
+        SyncBoard31U(all,count);
         ScopeText.Text=ClassroomScopeText.Describe(valid,all,count,false,false);
         ScopeText.ToolTip=!valid?"대상이 바뀌었습니다. 미러링에서 원하는 기기를 다시 체크하세요.":
             all?"한 대만 조작하려면 그 기기의 전체보기를 여세요.":
@@ -305,7 +306,7 @@ public partial class MainWindow
     private ClassroomTarget[]? ClassroomTargets()
     {
         if(ScopeBlocked || _fleetStopBusy || _isFleetLaunchRunning || _reviewOpen || IntegrationTestRuntime.ReceiveIsolation)return null;
-        if(_deviceWindow?.HasActiveCommand==true)
+        if(ViewerBusy31V)
         {
             ShowMsg("개별 기기 명령이 처리 중입니다. 잠시 뒤 다시 시도하세요.");
             return null;

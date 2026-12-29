@@ -1,0 +1,164 @@
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Media.Imaging;
+using UI=System.Windows.Controls;
+using Media=System.Windows.Media;
+namespace MultiQuest_Management;
+
+public partial class MainWindow
+{
+    private readonly BoardSelection31U _board31U=new();
+    private UI.Button? _marked31U;
+    private bool _boardSending31U;
+    private static readonly Media.Brush BoardSelected31U=BoardInk31U(101,81,225);
+    private static readonly Media.Brush BoardNormal31U=BoardInk31U(35,41,68);
+    private static Media.Brush BoardInk31U(byte r,byte g,byte b)
+    {
+        var brush=new Media.SolidColorBrush(Media.Color.FromRgb(r,g,b));
+        brush.Freeze();
+        return brush;
+    }
+    private void ClearBoard31U()
+    {
+        _board31U.Clear();
+        if(_marked31U!=null)
+        {
+            _marked31U.Background=BoardNormal31U;
+            AutomationProperties.SetHelpText(_marked31U,"한 번 눌러 선택");
+            _marked31U=null;
+        }
+        if(ClassroomLaunch!=null)ClassroomLaunch.IsEnabled=false;
+        if(BoardHint31U!=null)BoardHint31U.Text="한 번 눌러 선택하고 같은 앱을 다시 누르면 실행돼요.";
+    }
+    private void SyncBoard31U(bool all,int count)
+    {
+        if(BoardScope31U==null)return;
+        if(_board31U.Selected && (ClassroomCommandsBlocked || !_board31U.Matches(_displayedScope,all)))ClearBoard31U();
+        ViewPicked31V.IsEnabled=!ScopeBlocked && !all && count>0 && count<=20;
+        BoardScope31U.Text=count==0?"대상 확인":(all?"전체 ":"선택 ")+count+"대";
+        BoardChoices31U.IsEnabled=!ClassroomCommandsBlocked && !_boardSending31U &&
+            !IntegrationTestRuntime.ReceiveIsolation && ClassroomScopeText.CanDispatch(count);
+        ClassroomLaunch.IsEnabled=BoardChoices31U.IsEnabled && _board31U.Selected;
+    }
+    private UI.Button BoardButton31U(string text)
+    {
+        var b=new UI.Button {Style=(Style)FindResource("Desk"),Background=BoardNormal31U,
+            MinHeight=_desk.Board?48:36,Margin=new Thickness(3),Padding=new Thickness(5),FontSize=16,
+            Content=new UI.TextBlock{Text=text,TextWrapping=TextWrapping.Wrap,TextAlignment=TextAlignment.Center}};
+        AutomationProperties.SetName(b,text);
+        return b;
+    }
+    private void BuildBoard31U(LessonGroup group,ClassroomChoice? detail=null)
+    {
+        ClearBoard31U();
+        if(!LessonAllowed(new ClassroomChoice(group,0))){group=LessonGroup.XR;detail=null;}
+        var mode=_desk.Active;
+        mode.Group=(int)group;
+        QueueDesk31V();
+        BoardGroups31U.Children.Clear();
+        BoardChoices31U.Children.Clear();
+        string[] labels={"XR 체험","코딩","영어","스마트팜","액티비티","브레인팝"};
+        foreach(var g in Enum.GetValues<LessonGroup>())
+        {
+            if(!LessonAllowed(new ClassroomChoice(g,0)))continue;
+            var tab=BoardButton31U(labels[(int)g]);
+            tab.FontSize=14;
+            if(g==group)tab.Background=BoardSelected31U;
+            tab.Click+=(_,_)=>BuildBoard31U(g);
+            BoardGroups31U.Children.Add(tab);
+        }
+        bool nested=detail!=null && (group==LessonGroup.Coding || group==LessonGroup.Activity && detail.Index==5);
+        if(nested)
+        {
+            var back=BoardButton31U("‹ 목록으로");
+            back.Click+=(_,_)=>BuildBoard31U(group);
+            BoardChoices31U.Children.Add(back);
+        }
+        int count=nested?(group==LessonGroup.Coding?4:3):ClassroomDialog.Count31U(group);
+        for(int i=0;i<count;i++)
+        {
+            var choice=nested?(detail! with {Unit=group==LessonGroup.Coding?i+1:i}):new ClassroomChoice(group,i);
+            var b=BoardButton31U(choice.Label);
+            b.Tag=choice;
+            b.MinHeight=_desk.Board?64:46;
+            b.ToolTip=choice.Label;
+            var caption=(UI.TextBlock)b.Content;
+            if(mode.Fold){b.FontSize=12;b.Padding=new Thickness(1);}
+            else b.FontSize=_desk.Board?16:14;
+            var asset=group switch{
+                LessonGroup.XR=>ClassroomChoice.Images[i], LessonGroup.Farm=>"SmartFarm",
+                LessonGroup.Brain=>"BrainPop",LessonGroup.Coding=>"Coding",
+                LessonGroup.English=>"EnglishTown",_=>"ActivityIcon"};
+            try
+            {
+                var img=new BitmapImage();
+                img.BeginInit();
+                img.CacheOption=BitmapCacheOption.OnLoad;
+                img.DecodePixelWidth=144;
+                img.UriSource=new Uri($"pack://application:,,,/Images/{asset}.png");
+                img.EndInit();
+                var panel=new UI.DockPanel();
+                var size=mode.Fold?36:mode.Icon;
+                var image=new UI.Image{Source=img,Width=size,Height=size,Margin=new Thickness(2,2,4,4)};
+                UI.DockPanel.SetDock(image,_desk.Board||mode.Fold?UI.Dock.Top:UI.Dock.Left);
+                caption.VerticalAlignment=VerticalAlignment.Center;
+                b.Content=null;
+                panel.Children.Add(image);
+                panel.Children.Add(caption);
+                b.Content=panel;
+            }
+            catch(Exception ex) when(ex is System.IO.IOException or NotSupportedException or
+                InvalidOperationException or UnauthorizedAccessException or ArgumentException or FormatException)
+            { b.Content=caption; }
+            b.Click+=async (_,_)=>await PickBoard31U(b,choice);
+            BoardChoices31U.Children.Add(b);
+        }
+        BoardScroll31U.ScrollToTop();
+    }
+
+    private async Task PickBoard31U(UI.Button b,ClassroomChoice choice)
+    {
+        if(_boardSending31U || !b.IsVisible || !BoardChoices31U.Children.Contains(b) ||
+            ClassroomCommandsBlocked || IntegrationTestRuntime.ReceiveIsolation || !LessonAllowed(choice))
+        { ClearBoard31U();return; }
+        if(!choice.Complete)
+        {
+            if(choice.Group==LessonGroup.XR)BuildBoard31U(choice.Index==6?LessonGroup.Brain:LessonGroup.Farm);
+            else BuildBoard31U(choice.Group,choice);
+            return;
+        }
+        var current=ClassroomTargets();
+        bool all=_classTargets.Count==0;
+        if(current==null || !ScopeUnchanged(current,all)){ClearBoard31U();return;}
+        if(ReferenceEquals(_marked31U,b) && !_board31U.Matches(current,all))
+        {
+            ClearBoard31U();
+            ShowMsg("기기 목록이 바뀌었어요. 실행할 기기를 다시 확인해 주세요.");
+            return;
+        }
+        if(!ReferenceEquals(_marked31U,b))ClearBoard31U();
+        var scope=_board31U.Press(b,current,all);
+        if(scope==null)
+        {
+            _marked31U=b;
+            ClassroomLaunch.IsEnabled=true;
+            b.Background=BoardSelected31U;
+            BoardHint31U.Text=$"{choice.Label} · {current.Length}대\n같은 버튼을 다시 누르면 실행돼요.";
+            AutomationProperties.SetHelpText(b,BoardHint31U.Text);
+            return;
+        }
+        ClearBoard31U();
+        if(!ScopeUnchanged(scope,all))return;
+        _boardSending31U=true;
+        BoardChoices31U.IsEnabled=false;
+        try { await SendBoard31U(scope,choice); }
+        finally
+        {
+            _boardSending31U=false;
+            if(!_isShuttingDown)UpdateWall();
+        }
+    }
+}

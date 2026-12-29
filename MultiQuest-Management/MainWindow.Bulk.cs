@@ -23,6 +23,7 @@ public partial class MainWindow
         finally
         {
             _classroomReview=null;
+            if(!_isShuttingDown)UpdateWall();
             if(!_isShuttingDown && previous is FrameworkElement {IsVisible:true,IsEnabled:true} element)
                 element.Focus();
         }
@@ -31,7 +32,7 @@ public partial class MainWindow
     private bool ScopeUnchanged(ClassroomTarget[] snapshot,bool all)
     {
         // All means precisely the rows reviewed, not the set found after closing the dialog.
-        if(ClassroomCommandsBlocked || _deviceWindow?.HasActiveCommand==true || !SelectionAgrees() || all!=(_classTargets.Count==0))return false;
+        if(ClassroomCommandsBlocked || ViewerBusy31V || !SelectionAgrees() || all!=(_classTargets.Count==0))return false;
         int expected=all?Devices.Count(d=>ClassroomTarget.Eligible(d,Devices)):_classTargets.Count;
         return snapshot.Length==expected && ClassroomScopeText.CanDispatch(snapshot.Length) &&
             snapshot.Select(t=>t.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count()==snapshot.Length &&
@@ -57,9 +58,8 @@ public partial class MainWindow
 
     private async void LaunchClassroom(object sender,RoutedEventArgs e)
     {
-        if(ClassroomCommandsBlocked || IntegrationTestRuntime.ReceiveIsolation)return;
-        var scope=ClassroomTargets();
-        if(scope!=null)await ReviewLaunchAsync(scope,_recentRequest);
+        if(_marked31U?.Tag is ClassroomChoice choice && _marked31U.IsVisible)
+            await PickBoard31U(_marked31U,choice);
     }
 
     private bool LessonAllowed(ClassroomChoice choice) => choice.Group switch
@@ -92,6 +92,22 @@ public partial class MainWindow
             }
             // A recent choice is only a suggestion, never a saved target or an auto-run.
             _recentRequest=choice;
+            await SendBoard31U(scope,choice);
+        }
+        catch(OperationCanceledException) when (_isShuttingDown) { }
+        catch(Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine(ex);
+            if(!_isShuttingDown)ShowMsg("프로그램 목록을 다시 열어 주세요.");
+        }
+    }
+
+    private async Task SendBoard31U(ClassroomTarget[] scope,ClassroomChoice choice)
+    {
+        try
+        {
+            IntegrationTestRuntime.RecordDeskDispatch("dispatch",choice,scope.Select(t=>t.Id).ToArray());
+            ClearBoard31U();
             BtnMetaDevice_Click(BtnMetaDevice,new RoutedEventArgs());
             switch(choice.Group)
             {
@@ -114,7 +130,8 @@ public partial class MainWindow
     private void WallEscape(object sender,KeyEventArgs e)
     {
         if(e.Key!=Key.Escape || ScopeBlocked || _reviewOpen || !PanelMetaDevice.IsVisible)return;
-        if(ContentRoutes436.IsVisible) ToggleContent436(sender,e);
+        if(_board31U.Selected)ClearBoard31U();
+        else if(ContentRoutes436.IsVisible) ToggleContent436(sender,e);
         else if(SupportPane.IsVisible) SupportPane.Visibility=Visibility.Collapsed;
         else return;
         e.Handled=true;
@@ -125,6 +142,7 @@ public partial class MainWindow
         if(TileViewport==null || Tiles==null || TileViewport.ActualHeight<=0 || Tiles.Items.Count==0)return;
         int count=Tiles.Items.Count;
         double width=Math.Max(1,TileViewport.ActualWidth-30);
+        width=Math.Min(width,196.0*_desk.Active.Limit(width));
         double height=ClassroomWall.RequiredHeight(width,Math.Max(1,TileViewport.ActualHeight-8),count);
         if(double.IsNaN(Tiles.Height) || Math.Abs(Tiles.Height-height)>.1)Tiles.Height=height;
     }

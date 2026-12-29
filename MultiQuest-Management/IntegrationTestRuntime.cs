@@ -17,6 +17,7 @@ public static class IntegrationTestRuntime
     public const string ProductTileStageDiagnostic = "Diagnostic";
     public const string ProductTileStageVideo = "Video";
     public static bool IsEnabled { get; private set; }
+    public static bool DeskUiEnabled { get; private set; }
     public static string DataRoot { get; private set; } = string.Empty;
     public static string ManifestPath { get; private set; } = string.Empty;
     public static string VideoMode { get; private set; } =
@@ -75,6 +76,28 @@ public static class IntegrationTestRuntime
         path is "/command/launch" or "/command/appCommand" or "/command/retryFailedLaunch"
             or "/command/retryRejectedLesson";
 
+    internal static void RecordDeskDispatch(
+        string eventName,
+        object choice,
+        IReadOnlyList<string> deviceIds)
+    {
+        if (!DeskUiEnabled || string.IsNullOrWhiteSpace(DataRoot))
+            return;
+        string path = Path.Combine(DataRoot, "UI", "desk-dispatch.jsonl");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        string line = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            utc = DateTime.UtcNow,
+            eventName,
+            choice,
+            deviceIds
+        });
+        lock (_deskUiLogGate)
+            File.AppendAllText(path, line + Environment.NewLine);
+    }
+
+    private static readonly object _deskUiLogGate = new();
+
     internal static bool IsIsolatedPair(IReadOnlyList<RegisteredAgentTarget> targets) =>
         targets.Count == 2 &&
         targets.All(t => t.Host == "127.0.0.1" && t.RtspHost == t.Host &&
@@ -115,6 +138,7 @@ public static class IntegrationTestRuntime
 
         Directory.CreateDirectory(fullDataRoot);
         IsEnabled = true;
+        DeskUiEnabled = HasArgument(values, "--mq-test-ui-desk");
         DataRoot = fullDataRoot;
         ManifestPath = string.IsNullOrWhiteSpace(manifestPath)
             ? string.Empty

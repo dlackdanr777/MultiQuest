@@ -681,7 +681,7 @@ namespace MultiQuest_Management
 
             if (IntegrationTestRuntime.ReceiveIsolation && IntegrationTestRuntime.UsesProductTile)
                 await RunReceiveIsolationStepAsync();
-            else
+            else if (!IntegrationTestRuntime.DeskUiEnabled)
                 await RunIntegrationProductTileActionsAsync();
             if (_isShuttingDown)
                 return;
@@ -1479,6 +1479,7 @@ namespace MultiQuest_Management
             if (BtnMindStep.Visibility != Visibility.Visible)
                 PanelMindStep.Visibility = Visibility.Collapsed;
 
+            if(_ready31V)ApplyDesk31V();
             Debug.WriteLine($"[Edition] path={UpdateService.LocalEditionPath} " +
                 $"edition={edition} Activity={activityEnabled}");
         }
@@ -5964,6 +5965,7 @@ namespace MultiQuest_Management
             object sender,
             RoutedEventArgs e)
         {
+            ClearBoard31U();
             var scope = ClassroomTargets();
             if (scope == null || ClassroomCommandsBlocked || !ConfirmStop(scope)) return;
             IntegrationTestRuntime.TraceIsolation("source=AllDeviceStopAppBtn_Click action=stopAll");
@@ -6086,6 +6088,7 @@ namespace MultiQuest_Management
                 }
 
                 _fleetStopBusy=false;
+                if(!_isShuttingDown)UpdateWall();
                 this.IsEnabled = true;
             }
         }
@@ -7769,11 +7772,10 @@ namespace MultiQuest_Management
             // Return the shared output before the tile releases its player.
             try
             {
-                if (_deviceWindow != null)
+                foreach(var viewer in _viewers31V.Values.ToArray())
                 {
-                    _deviceWindow.Closed -= DeviceWindow_Closed;
-                    _deviceWindow.Close();
-                    _deviceWindow = null;
+                    try { viewer.Close(); }
+                    catch(Exception ex){Debug.WriteLine(ex);}
                 }
             }
             catch (Exception ex)
@@ -7864,6 +7866,7 @@ namespace MultiQuest_Management
                 $"cancel={e.Cancel};closeAfterRegistryFlush={_closeAfterRegistryFlush};closing={_closing31C}",
                 Environment.StackTrace);
             if (IntegrationTestRuntime.IsEnabled &&
+                !IntegrationTestRuntime.DeskUiEnabled &&
                 !IntegrationTestRuntime.ConsumeExpectedTestClose() &&
                 !_closeAfterRegistryFlush)
             {
@@ -7897,6 +7900,7 @@ namespace MultiQuest_Management
             _isShuttingDown = true;
             IsEnabled = false;
             // Start draining synchronously. Never re-enter Close inside the first Closing callback.
+            var preferences31V = FinishDesk31V();
             var end31P = End31P();
             var recorder31C = FlushRecorder31CAsync();
             await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.Normal);
@@ -7957,6 +7961,7 @@ namespace MultiQuest_Management
                     "main-window-closing-finally",
                     $"closing={_closing31C}",
                     Environment.StackTrace);
+                await preferences31V;
                 try { await recorder31C; }
                 catch (Exception ex) { Debug.WriteLine("[Recorder] "+ex.GetType().Name); }
                 _closeAfterRegistryFlush = true;
@@ -9448,14 +9453,11 @@ namespace MultiQuest_Management
             if (d == null)
                 return;
 
-            if (_deviceWindow != null &&
-                ReferenceEquals(
-                    _deviceWindow.CurrentDevice,
-                    d))
+            if (_viewers31V.TryGetValue(d, out var removedViewer))
             {
                 try
                 {
-                    _deviceWindow.Close();
+                    removedViewer.Close();
                 }
                 catch (Exception ex)
                 {
@@ -9526,8 +9528,7 @@ namespace MultiQuest_Management
                 _initialProfileTask = DetectInitialProfileAsync();
             }
 
-            // Window가 완전히 로드된 후 최대화 (작업 영역에 맞게)
-            MaximizeToWorkArea();
+            StartDesk31V();
         }
 
         private void Window_ContentRendered(object? sender, EventArgs e)
@@ -11283,11 +11284,26 @@ namespace MultiQuest_Management
 
         //====================== 디바이스 윈도우 영역 ======================
 
-        private DeviceWindow _deviceWindow;
+        private readonly Dictionary<Device,DeviceWindow> _viewers31V=new(ReferenceEqualityComparer.Instance);
+        private DeviceWindow? _deviceWindow=>_viewers31V.Values.FirstOrDefault();
+        private bool ViewerBusy31V=>_viewers31V.Values.Any(v=>v.HasActiveCommand);
+
+        private void OpenPicked31V(object sender,RoutedEventArgs e)
+        {
+            if(_classTargets.Count==0 || !SelectionAgrees() || ScopeBlocked)return;
+            var scope=_displayedScope;
+            if(!ScopeUnchanged(scope,false))return;
+            ClearBoard31U();
+            foreach(var t in scope)
+            {
+                if(!ScopeUnchanged(scope,false))break;
+                OpenDeviceWindow(t.Row);
+            }
+        }
         private void OpenDeviceWindow(Device device)
         {
             if (device == null || _isShuttingDown || !Devices.Any(d=>ReferenceEquals(d,device))) return;
-            if (_deviceWindow is { } previous)
+            if (_viewers31V.TryGetValue(device,out var previous))
             {
                 if (ReferenceEquals(previous.CurrentDevice,device) && previous.IdentityUnchanged)
                 {
@@ -11301,14 +11317,31 @@ namespace MultiQuest_Management
                     return;
                 }
                 previous.Close();
-                if (_deviceWindow!=null)return;
+                if (_viewers31V.ContainsKey(device))return;
             }
 
+            if(_viewers31V.Count>=ClassroomScopeText.CommandLimit)return;
             EnsureRtspVideoViewAttachment(device);
             // Keep the teacher's projector alive when the manager is minimized.
             // OnClose and row removal still close this window before releasing LibVLC.
             var win = new DeviceWindow(this, device) { ShowInTaskbar = true };
-            _deviceWindow=win;
+            if(!IntegrationTestRuntime.IsEnabled)
+            {
+                var work=CurrentMonitorWorkArea();
+                int slot=Enumerable.Range(0,ClassroomScopeText.CommandLimit)
+                    .First(n=>!_viewers31V.Values.Any(other=>other.PlacementSlot31V==n));
+                win.PlacementSlot31V=slot;
+                var w=Math.Clamp(work.Width/2,win.MinWidth,1216);
+                var h=Math.Clamp(work.Height/2,win.MinHeight,760);
+                win.WindowStartupLocation=System.Windows.WindowStartupLocation.Manual;
+                win.Width=w;win.Height=h;
+                var dx=Math.Max(0,work.Width-w);
+                var dy=Math.Max(0,work.Height-h);
+                var step=slot/4;
+                win.Left=work.Left+(slot%2==0?1:-1)*Math.Min(step*24,dx*.45)+dx*(slot%2);
+                win.Top=work.Top+(slot/2%2==0?1:-1)*Math.Min(step*24,dy*.45)+dy*(slot/2%2);
+            }
+            _viewers31V.Add(device,win);
             win.Closed+=DeviceWindow_Closed;
             try { win.Show(); }
             catch(Exception ex)
@@ -11316,7 +11349,7 @@ namespace MultiQuest_Management
                 Debug.WriteLine($"[Classroom] Detail open failed: {ex}");
                 try { win.Close(); }
                 catch(Exception closeError) { Debug.WriteLine(closeError); }
-                if(ReferenceEquals(_deviceWindow,win))_deviceWindow=null;
+                DeviceWindow_Closed(win,EventArgs.Empty);
                 ShowMsg("별도 창을 열 수 없습니다. 미러링 연결을 확인해 주세요.");
             }
         }
@@ -11324,8 +11357,12 @@ namespace MultiQuest_Management
         private void DeviceWindow_Closed(object? sender, EventArgs e)
         {
             // 빠르게 연달아 열었을 때 새 인스턴스를 건드리지 않게 보호
-            if (ReferenceEquals(sender, _deviceWindow))
-                _deviceWindow = null;
+            if(sender is DeviceWindow closed)
+            {
+                closed.Closed-=DeviceWindow_Closed;
+                if(_viewers31V.TryGetValue(closed.CurrentDevice,out var current) && ReferenceEquals(current,closed))
+                    _viewers31V.Remove(closed.CurrentDevice);
+            }
         }
 
         // 오버레이 버튼 클릭(항상 동작)
