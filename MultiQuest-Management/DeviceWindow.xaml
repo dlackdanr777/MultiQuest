@@ -204,59 +204,7 @@
                         </WrapPanel>
                         <DockPanel VerticalAlignment="Center">
                             <StackPanel DockPanel.Dock="Right">
-                <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="4,0,10,0"
-                VerticalAlignment="Center" Background="Transparent" ToolTip="{Binding Power.Detail}"
-                AutomationProperties.Name="{Binding Power.Detail}">
-                <Path Width="19" Height="16" Stretch="Uniform" StrokeThickness="1.6"
-                StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round">
-                <Path.Style>
-                <Style TargetType="Path">
-                <Setter Property="Stroke" Value="#C9D5F2"/>
-                <Setter Property="Data" Value="M1,4 L14,4 14,12 1,12 Z M16,7 L16,9 M5,8 L10,8"/>
-                <Style.Triggers>
-                <DataTrigger Binding="{Binding Power.Code}" Value="Unknown">
-                    <Setter Property="Stroke" Value="#B4BBD6"/>
-                </DataTrigger>
-                <DataTrigger Binding="{Binding Power.Code}" Value="Battery">
-                <Setter Property="Data" Value="M1,4 L14,4 14,12 1,12 Z M16,7 L16,9"/>
-                </DataTrigger>
-                <DataTrigger Binding="{Binding Power.IsPlugged}" Value="True">
-                <Setter Property="Data" Value="M5,1 L5,6 M11,1 L11,6 M2,6 L14,6 M3,6 L3,8 C3,14 13,14 13,8 L13,6 M8,13 L8,16"/>
-                <Setter Property="Stroke" Value="#A7D8FF"/>
-                </DataTrigger>
-                <DataTrigger Binding="{Binding Power.Code}" Value="Paused">
-                <Setter Property="Data" Value="M4,1 L4,6 M9,1 L9,6 M1,6 L12,6 M2,6 L2,8 C2,13 10,13 10,8 L10,6 M6,12 L6,16 M17,3 L17,10 M17,14 L17,15"/>
-                <Setter Property="Stroke" Value="#FFCA66"/>
-                </DataTrigger>
-                <DataTrigger Binding="{Binding Power.Code}" Value="Draining">
-                <Setter Property="Data" Value="M4,1 L4,6 M9,1 L9,6 M1,6 L12,6 M2,6 L2,8 C2,13 10,13 10,8 L10,6 M6,12 L6,16 M17,3 L17,14 M14,11 L17,14 20,11"/>
-                <Setter Property="Stroke" Value="#FF947D"/>
-                </DataTrigger>
-                <DataTrigger Binding="{Binding Power.Code}" Value="Charging">
-                <Setter Property="Data" Value="M4,1 L4,6 M9,1 L9,6 M1,6 L12,6 M2,6 L2,8 C2,13 10,13 10,8 L10,6 M6,12 L6,16 M17,3 L14,8 18,8 15,13"/>
-                <Setter Property="Stroke" Value="#57E4C0"/>
-                </DataTrigger>
-                <DataTrigger Binding="{Binding Power.Code}" Value="Full">
-                <Setter Property="Data" Value="M4,1 L4,6 M9,1 L9,6 M1,6 L12,6 M2,6 L2,8 C2,13 10,13 10,8 L10,6 M6,12 L6,16 M13,10 L15,12 20,5"/>
-                <Setter Property="Stroke" Value="#57E4C0"/>
-                </DataTrigger>
-                </Style.Triggers>
-                </Style>
-                </Path.Style>
-                </Path>
-                <TextBlock Text="{Binding Power.Percent}" VerticalAlignment="Center" FontSize="12"
-                FontWeight="SemiBold" Margin="3,0,0,0" AutomationProperties.Name="{Binding Power.Detail}">
-                <TextBlock.Style>
-                <Style TargetType="TextBlock">
-                <Setter Property="Foreground" Value="#E5EBFF"/>
-                <Style.Triggers>
-                <DataTrigger Binding="{Binding Power.Code}" Value="Charging"><Setter Property="Foreground" Value="#57E4C0"/></DataTrigger>
-                <DataTrigger Binding="{Binding Wall.BatteryAlert}" Value="True"><Setter Property="Foreground" Value="#FFCA66"/></DataTrigger>
-                </Style.Triggers>
-                </Style>
-                </TextBlock.Style>
-                </TextBlock>
-                </StackPanel>
+                <ContentPresenter Margin="4,0,10,0" VerticalAlignment="Center" Content="{Binding}" ContentTemplate="{DynamicResource BatteryBadge31X}"/>
                             </StackPanel>
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="{Binding DetailName436}" ToolTip="{Binding ClassroomAccessibleName}" TextTrimming="CharacterEllipsis" FontSize="17" Foreground="#F4F5FF" FontWeight="Bold"/>

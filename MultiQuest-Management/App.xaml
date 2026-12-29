@@ -4,6 +4,55 @@
              xmlns:local="clr-namespace:MultiQuest_Management"
              Startup="Application_Startup">
     <Application.Resources>
-         
+        <DrawingImage x:Key="MultiQuestBrand31X">
+            <DrawingImage.Drawing>
+                <DrawingGroup>
+                    <GeometryDrawing Brush="#9C89FF">
+                        <GeometryDrawing.Geometry>
+                            <GeometryGroup>
+                                <RectangleGeometry Rect="0,0,108,108" RadiusX="19" RadiusY="19"/>
+                                <RectangleGeometry Rect="0,132,108,108" RadiusX="19" RadiusY="19"/>
+                                <RectangleGeometry Rect="132,132,108,108" RadiusX="19" RadiusY="19"/>
+                            </GeometryGroup>
+                        </GeometryDrawing.Geometry>
+                    </GeometryDrawing>
+                    <GeometryDrawing Brush="#B7ACFF">
+                        <GeometryDrawing.Geometry>
+                            <RectangleGeometry Rect="132,0,108,108" RadiusX="19" RadiusY="19"/>
+                        </GeometryDrawing.Geometry>
+                    </GeometryDrawing>
+                </DrawingGroup>
+            </DrawingImage.Drawing>
+        </DrawingImage>
+        <DataTemplate x:Key="BatteryBadge31X">
+            <Grid Width="45" Height="22" Background="Transparent" VerticalAlignment="Center"
+                  ToolTip="{Binding BatteryBadge.Detail}" AutomationProperties.Name="{Binding BatteryBadge.Detail}">
+                <Border x:Name="Cell" Margin="0,0,4,0" BorderThickness="1.5" CornerRadius="5"
+                        BorderBrush="#91A5CB" Background="#18243B">
+                    <TextBlock Text="{Binding BatteryBadge.Percent}" Foreground="#F6F8FF" FontSize="12"
+                               FontWeight="SemiBold" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                </Border>
+                <Border Width="3" Height="9" CornerRadius="1.5" HorizontalAlignment="Right"
+                        Background="{Binding BorderBrush,ElementName=Cell}"/>
+            </Grid>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding BatteryBadge.IsPlugged}" Value="True">
+                    <Setter TargetName="Cell" Property="BorderBrush" Value="#88CAFF"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding BatteryBadge.Code}" Value="Charging">
+                    <Setter TargetName="Cell" Property="BorderBrush" Value="#56E7C1"/>
+                    <Setter TargetName="Cell" Property="Background" Value="#103D39"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Wall.BatteryAlert}" Value="True">
+                    <Setter TargetName="Cell" Property="BorderBrush" Value="#FFBF60"/>
+                    <Setter TargetName="Cell" Property="Background" Value="#533119"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding BatteryBadge.Code}" Value="Previous">
+                    <Setter TargetName="Cell" Property="BorderBrush" Value="#8690A9"/>
+                    <Setter TargetName="Cell" Property="Background" Value="#2A3041"/>
+                    <Setter TargetName="Cell" Property="Opacity" Value="0.82"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
     </Application.Resources>
 </Application>

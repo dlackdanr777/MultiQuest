@@ -598,7 +598,7 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
         <!-- ================== 커스텀 제목 표시줄 ================== -->
         <Grid Grid.Row="0" Background="#0B0D1B">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="18,0">
-                <Path Fill="#9889FF" Data="M0,0 H8 V8 H0 Z M11,0 H19 V8 H11 Z M0,11 H8 V19 H0 Z M11,11 H19 V19 H11 Z"/>
+                <Image Source="{DynamicResource MultiQuestBrand31X}" Width="19" Height="19" VerticalAlignment="Center" IsHitTestVisible="False"/>
                 <TextBlock Text="{x:Static local:ButtonLabels31X.Brand}" Foreground="#F2F4FF" FontWeight="Bold" FontSize="17" Margin="9,0,14,0"/>
                 <TextBlock x:Name="WallSummary" Foreground="#D6DCF2" FontSize="12" Margin="18,0,0,0" VerticalAlignment="Center" MaxWidth="414" TextTrimming="CharacterEllipsis"
                                    ToolTip="등록, 기기 응답, PC 영상, 명령 대상 자격은 별개입니다. 대상 표시를 누르면 제외 사유를 볼 수 있습니다."/>
@@ -704,11 +704,11 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                 <Button Style="{StaticResource Desk}" x:Name="CinemaButton" AutomationProperties.AutomationId="CinemaButton31X" Content="{x:Static local:ButtonLabels31X.Simple}" ToolTip="{x:Static local:ButtonLabels31X.Simple}" ContentTemplate="{StaticResource Icon31XToggleCinema}" Click="ToggleCinema" Visibility="{Binding Visibility, ElementName=PanelMetaDevice}"/>
                 <Button Style="{StaticResource Desk}" x:Name="BatteryButton31X" AutomationProperties.AutomationId="BatteryButton31X" Content="{x:Static local:ButtonLabels31X.Battery}" ContentTemplate="{StaticResource Icon31XOpenBatteryLedger_Click}" Click="OpenBatteryLedger_Click"/>
-                <Button Style="{StaticResource Desk}" x:Name="RegistrationButton" AutomationProperties.AutomationId="RegistrationButton31X" Content="{x:Static local:ButtonLabels31X.Registration}" ContentTemplate="{StaticResource Icon31XOpenSettings_Click}" Click="OpenSettings_Click" ToolTip="{x:Static local:ButtonLabels31X.Registration}"/>
+                <Button Style="{StaticResource Desk}" x:Name="RegistrationButton" Visibility="Collapsed" AutomationProperties.AutomationId="RegistrationButton31X" Content="{x:Static local:ButtonLabels31X.Registration}" ContentTemplate="{StaticResource Icon31XOpenSettings_Click}" Click="OpenSettings_Click" ToolTip="{x:Static local:ButtonLabels31X.Registration}"/>
             </StackPanel>
             <StackPanel>
                 <WrapPanel VerticalAlignment="Center">
-                <Button HorizontalAlignment="Left" Style="{StaticResource Desk}" AutomationProperties.AutomationId="ContentSwitch31X" Content="{x:Static local:ButtonLabels31X.Catalog}" ContentTemplate="{StaticResource Icon31XToggleContent436}" Click="ToggleContent436" x:Name="ContentSwitch436" ToolTip="{x:Static local:ButtonLabels31X.Catalog}"/>
+                <Button HorizontalAlignment="Left" Style="{StaticResource Desk}" AutomationProperties.AutomationId="ContentSwitch31X" Content="{x:Static local:ButtonLabels31X.Catalog}" ContentTemplate="{StaticResource Icon31XToggleContent436}" Click="ToggleContent436" x:Name="ContentSwitch436" Visibility="Collapsed" ToolTip="{x:Static local:ButtonLabels31X.Catalog}"/>
                 <Button Style="{StaticResource Desk}" Click="CapacityClick31F" ToolTipService.ShowDuration="20000"
                         AutomationProperties.Name="수업 준비 상태와 대수 다시 측정">
                     <Button.ToolTip>
@@ -736,7 +736,7 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
         </DockPanel>
         <Border x:Name="ClassToolbar" Grid.Row="1" CornerRadius="11" Background="#171B30" Margin="4,1,4,5" Padding="7,4">
             <DockPanel>
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <StackPanel Visibility="Collapsed" DockPanel.Dock="Right" Orientation="Horizontal">
                     <Button Style="{StaticResource Desk}" x:Name="DeskModeButton" AutomationProperties.AutomationId="DeskMode31X" ContentTemplate="{StaticResource Icon31XChangeMode31V}" Click="ChangeMode31V" Content="{x:Static local:ButtonLabels31X.Laptop}" ToolTip="{x:Static local:ButtonLabels31X.Laptop}"/>
                     <Button Style="{StaticResource Desk}" AutomationProperties.AutomationId="Options31X" Content="{x:Static local:ButtonLabels31X.Display}" x:Name="Options31V" ContentTemplate="{StaticResource Icon31XDeskOptions31V}" Click="DeskOptions31V"/>
                     <Button Style="{StaticResource Desk}" x:Name="ViewPicked31V" AutomationProperties.AutomationId="ViewPicked31X" Content="{x:Static local:ButtonLabels31X.Zoom}" ContentTemplate="{StaticResource Icon31XOpenPicked31V}" Click="OpenPicked31V" ToolTip="{x:Static local:ButtonLabels31X.Zoom}"/>
@@ -1309,6 +1309,46 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
                                     </UniformGrid>
                                 </StackPanel>
                                 <ScrollViewer x:Name="BoardScroll31U" PanningMode="VerticalOnly" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                                    <ScrollViewer.Resources>
+                                        <ControlTemplate x:Key="RailPage31X" TargetType="RepeatButton">
+                                            <Border Background="Transparent"/>
+                                        </ControlTemplate>
+                                        <Style TargetType="ScrollBar">
+                                            <Setter Property="Width" Value="16"/>
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="ScrollBar">
+                                                        <Grid Background="Transparent">
+                                                            <Border Margin="5,0" Background="#1B2541" CornerRadius="3"/>
+                                                            <Track x:Name="PART_Track" Orientation="Vertical" IsDirectionReversed="True">
+                                                                <Track.DecreaseRepeatButton>
+                                                                    <RepeatButton Focusable="False" Template="{StaticResource RailPage31X}" Command="{x:Static ScrollBar.PageUpCommand}"/>
+                                                                </Track.DecreaseRepeatButton>
+                                                                <Track.Thumb>
+                                                                    <Thumb MinHeight="30">
+                                                                        <Thumb.Template>
+                                                                            <ControlTemplate TargetType="Thumb">
+                                                                                <Grid Background="Transparent">
+                                                                                    <Border x:Name="Handle" Margin="4,0" Background="#58668D" CornerRadius="4"/>
+                                                                                </Grid>
+                                                                                <ControlTemplate.Triggers>
+                                                                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Handle" Property="Background" Value="#998CF8"/></Trigger>
+                                                                                    <Trigger Property="IsDragging" Value="True"><Setter TargetName="Handle" Property="Background" Value="#BCB5FF"/></Trigger>
+                                                                                </ControlTemplate.Triggers>
+                                                                            </ControlTemplate>
+                                                                        </Thumb.Template>
+                                                                    </Thumb>
+                                                                </Track.Thumb>
+                                                                <Track.IncreaseRepeatButton>
+                                                                    <RepeatButton Focusable="False" Template="{StaticResource RailPage31X}" Command="{x:Static ScrollBar.PageDownCommand}"/>
+                                                                </Track.IncreaseRepeatButton>
+                                                            </Track>
+                                                        </Grid>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </ScrollViewer.Resources>
                                     <StackPanel>
                                         <UniformGrid x:Name="BoardGroups31U" Columns="3"/>
                                         <TextBlock x:Name="BoardHint31U" MinHeight="32" TextTrimming="CharacterEllipsis" Foreground="#C3B9FF" TextWrapping="Wrap" Margin="6,8" FontSize="13"/>
@@ -1317,8 +1357,13 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
                                 </ScrollViewer>
                             </DockPanel>
                         </Border>
-                        <Thumb x:Name="Grip31V" Grid.Column="1" Grid.RowSpan="2" Cursor="SizeWE" Width="12" DragDelta="ResizePane31V" AutomationProperties.Name="목록 너비 조절">
-                            <Thumb.Template><ControlTemplate TargetType="Thumb"><Grid Background="Transparent"><Border Width="4" Height="48" CornerRadius="2" Background="#475174"/></Grid></ControlTemplate></Thumb.Template>
+                        <Thumb x:Name="Grip31V" Grid.Column="1" Grid.RowSpan="2" Cursor="SizeWE" Width="12" DragDelta="ResizePane31V" DragCompleted="CommitPaneWidth31X" AutomationProperties.Name="목록 너비 조절">
+                            <Thumb.Template><ControlTemplate TargetType="Thumb"><Grid Background="Transparent"><Border x:Name="GripLine" Width="4" Height="52" CornerRadius="2" Background="#58668D"/></Grid>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="GripLine" Property="Background" Value="#998CF8"/></Trigger>
+                                    <Trigger Property="IsDragging" Value="True"><Setter TargetName="GripLine" Property="Background" Value="#BCB5FF"/></Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate></Thumb.Template>
                         </Thumb>
                         <ScrollViewer Grid.Column="2" x:Name="TileViewport" HorizontalScrollBarVisibility="Disabled"
                                       VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
@@ -1363,68 +1408,11 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
                                                         </StackPanel>
                                                     </local:ClassroomPicker.ToolTip>
                                                     <DockPanel>
-                                                        <TextBlock DockPanel.Dock="Left" Margin="1,0,4,0" Foreground="#C7CEEA" FontWeight="Bold" FontSize="12"
-                                                               VerticalAlignment="Center" ToolTip="등록 순번">
-                                                            <Run Text="{Binding DisplayNumber, StringFormat={}#{0:D2}, Mode=OneWay}"/>
-                                                        </TextBlock>
                                                         <TextBlock Text="{Binding TileName436,Mode=OneWay}" VerticalAlignment="Center" FontWeight="Bold" FontSize="13"
                                                                    Foreground="#F2F4FF" TextTrimming="CharacterEllipsis"/>
                                                     </DockPanel>
                                                 </local:ClassroomPicker>
-                                                <!-- The power symbol and charge percentage never collapse on a narrow tile. -->
-                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="1,0,2,0"
-                                                            VerticalAlignment="Center" Background="Transparent" ToolTip="{Binding Power.Detail}"
-                                                            AutomationProperties.Name="{Binding Power.Detail}">
-                                                    <Path Width="19" Height="16" Stretch="Uniform" StrokeThickness="1.6"
-                                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round">
-                                                        <Path.Style>
-                                                            <Style TargetType="Path">
-                                                                <Setter Property="Stroke" Value="#C9D5F2"/>
-                                                                <Setter Property="Data" Value="M1,4 L14,4 14,12 1,12 Z M16,7 L16,9 M5,8 L10,8"/>
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding Power.Code}" Value="Unknown">
-                                                                        <Setter Property="Stroke" Value="#B4BBD6"/>
-                                                                    </DataTrigger>
-                                                                    <DataTrigger Binding="{Binding Power.Code}" Value="Battery">
-                                                                        <Setter Property="Data" Value="M1,4 L14,4 14,12 1,12 Z M16,7 L16,9"/>
-                                                                    </DataTrigger>
-                                                                    <DataTrigger Binding="{Binding Power.IsPlugged}" Value="True">
-                                                                        <Setter Property="Data" Value="M5,1 L5,6 M11,1 L11,6 M2,6 L14,6 M3,6 L3,8 C3,14 13,14 13,8 L13,6 M8,13 L8,16"/>
-                                                                        <Setter Property="Stroke" Value="#A7D8FF"/>
-                                                                    </DataTrigger>
-                                                                    <DataTrigger Binding="{Binding Power.Code}" Value="Paused">
-                                                                        <Setter Property="Data" Value="M4,1 L4,6 M9,1 L9,6 M1,6 L12,6 M2,6 L2,8 C2,13 10,13 10,8 L10,6 M6,12 L6,16 M17,3 L17,10 M17,14 L17,15"/>
-                                                                        <Setter Property="Stroke" Value="#FFCA66"/>
-                                                                    </DataTrigger>
-                                                                    <DataTrigger Binding="{Binding Power.Code}" Value="Draining">
-                                                                        <Setter Property="Data" Value="M4,1 L4,6 M9,1 L9,6 M1,6 L12,6 M2,6 L2,8 C2,13 10,13 10,8 L10,6 M6,12 L6,16 M17,3 L17,14 M14,11 L17,14 20,11"/>
-                                                                        <Setter Property="Stroke" Value="#FF947D"/>
-                                                                    </DataTrigger>
-                                                                    <DataTrigger Binding="{Binding Power.Code}" Value="Charging">
-                                                                        <Setter Property="Data" Value="M4,1 L4,6 M9,1 L9,6 M1,6 L12,6 M2,6 L2,8 C2,13 10,13 10,8 L10,6 M6,12 L6,16 M17,3 L14,8 18,8 15,13"/>
-                                                                        <Setter Property="Stroke" Value="#57E4C0"/>
-                                                                    </DataTrigger>
-                                                                    <DataTrigger Binding="{Binding Power.Code}" Value="Full">
-                                                                        <Setter Property="Data" Value="M4,1 L4,6 M9,1 L9,6 M1,6 L12,6 M2,6 L2,8 C2,13 10,13 10,8 L10,6 M6,12 L6,16 M13,10 L15,12 20,5"/>
-                                                                        <Setter Property="Stroke" Value="#57E4C0"/>
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </Path.Style>
-                                                    </Path>
-                                                    <TextBlock Text="{Binding Power.Percent}" VerticalAlignment="Center" FontSize="12"
-                                                               FontWeight="SemiBold" Margin="3,0,0,0" AutomationProperties.Name="{Binding Power.Detail}">
-                                                        <TextBlock.Style>
-                                                            <Style TargetType="TextBlock">
-                                                                <Setter Property="Foreground" Value="#E5EBFF"/>
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding Power.Code}" Value="Charging"><Setter Property="Foreground" Value="#57E4C0"/></DataTrigger>
-                                                                    <DataTrigger Binding="{Binding Wall.BatteryAlert}" Value="True"><Setter Property="Foreground" Value="#FFCA66"/></DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </TextBlock.Style>
-                                                    </TextBlock>
-                                                </StackPanel>
+                                                <ContentPresenter Grid.Column="1" Margin="1,0,3,0" VerticalAlignment="Center" Content="{Binding}" ContentTemplate="{DynamicResource BatteryBadge31X}"/>
                                                 <StackPanel Grid.Column="2" Orientation="Horizontal">
                                                     <TextBlock Text="{Binding Wall.Label}" MaxWidth="138" TextTrimming="CharacterEllipsis" ToolTip="{Binding Wall.Guide}" FontSize="12" Foreground="#C6CEF0" VerticalAlignment="Center" Margin="4,0,8,0">
                                                         <TextBlock.Style>
@@ -1492,7 +1480,7 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
                                                                     </DataTrigger>
                                                                     <DataTrigger Binding="{Binding HasIdentityConflict}" Value="True">
                                                                         <Setter Property="IsEnabled" Value="False"/>
-                                                                        <Setter Property="ToolTip" Value="등록 설정에서 중복된 기기 ID를 확인해 주세요."/>
+                                                                        <Setter Property="ToolTip" Value="중복된 기기 ID를 확인해 주세요."/>
                                                                     </DataTrigger>
                                                                 </Style.Triggers>
                                                             </Style>

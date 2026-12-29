@@ -57,7 +57,7 @@
                 </Button>
             </StackPanel>
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
-                <Path Fill="#9889FF" VerticalAlignment="Center" Data="M0,0 H8 V8 H0 Z M11,0 H19 V8 H11 Z M0,11 H8 V19 H0 Z M11,11 H19 V19 H11 Z"/>
+                <Image Source="{DynamicResource MultiQuestBrand31X}" Width="19" Height="19" VerticalAlignment="Center" IsHitTestVisible="False"/>
                 <TextBlock Text="MultiQuest" Foreground="#F2F4FF" FontWeight="Bold" FontSize="17" Margin="9,0,13,0"/>
             </StackPanel>
             <TextBlock Text="{Binding Tag,RelativeSource={RelativeSource AncestorType=UserControl}}" Foreground="#B8C1DF"

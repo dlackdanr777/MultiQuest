@@ -1,0 +1,275 @@
+{
+  "schemaVersion": 1,
+  "taskId": "local-234d9c28-cf8d-4f72-9f3d-29c456564c8b",
+  "project": "MultiQuest",
+  "rulesVersion": "4c8b619894b7340ed2b4f53b4d578b70e51bd943",
+  "status": "COMPLETE",
+  "recommended": {
+    "model": "mai-code-2",
+    "effort": "xhigh",
+    "mode": "Precision",
+    "divisionMode": "Director First"
+  },
+  "actual": {
+    "model": null,
+    "effort": null,
+    "mode": "Precision",
+    "reason": "runtime did not expose actual model or effort"
+  },
+  "segments": [
+    {
+      "name": "preflight",
+      "featureRunId": "234d9c28-cf8d-4f72-9f3d-29c456564c8b",
+      "result": "PASS"
+    },
+    {
+      "name": "apply",
+      "result": "PASS"
+    },
+    {
+      "name": "verify",
+      "result": "PASS_WITH_NOT_RUN"
+    },
+    {
+      "name": "package",
+      "result": "PASS"
+    }
+  ],
+  "git": {
+    "manager": {
+      "branch": "HTTP_Test",
+      "baselineHead": "32465bada7c649a91db4c1c611ee466cc4c7b8d9",
+      "changedFiles": 10,
+      "staged": false,
+      "committed": false,
+      "pushed": false
+    },
+    "agent": {
+      "branch": "main",
+      "baselineHead": "e12d6b91cfba2c36669d850791ccc8a0aa8f21fc",
+      "changedFiles": 1,
+      "staged": false,
+      "committed": false,
+      "pushed": false
+    }
+  },
+  "timingSeconds": null,
+  "build": {
+    "managerDebug": {
+      "exitCode": 0,
+      "errors": 0
+    },
+    "managerRelease": {
+      "exitCode": 0,
+      "errors": 0
+    },
+    "managerPublishDebug": {
+      "exitCode": 0
+    },
+    "managerPublishRelease": {
+      "exitCode": 0
+    },
+    "agentCloneKotlinDebug": {
+      "exitCode": 0
+    },
+    "agentCloneKotlinRelease": {
+      "exitCode": 0
+    },
+    "agentAssembleDebug": {
+      "exitCode": 0
+    },
+    "agentAssembleRelease": {
+      "exitCode": 0
+    },
+    "agentOriginalGradle": {
+      "exitCode": 1,
+      "result": "ENVIRONMENT_FAILURE",
+      "reason": "locked existing R.jar; exact-source isolated clone used for assembly"
+    }
+  },
+  "tests": {
+    "historyVersion": 1,
+    "projectKey": {
+      "manager": "local-b09c6f521328be204a6c01ac65a8df4a",
+      "agent": "local-0590ecb1281679815150db6fc845b2a6"
+    },
+    "correlationId": null,
+    "history": [
+      {
+        "platform": "WPF",
+        "testId": "r5-manager-synthetic",
+        "result": "PASS",
+        "passed": 11427,
+        "failed": 0
+      },
+      {
+        "platform": "WPF",
+        "testId": "r5-manager-identity",
+        "result": "PASS",
+        "passed": 115,
+        "failed": 0
+      },
+      {
+        "platform": "WPF",
+        "testId": "r5-manager-integration-1-10-20",
+        "result": "PASS",
+        "runs": 3,
+        "passedPerRun": 18,
+        "failed": 0
+      },
+      {
+        "platform": "WPF",
+        "testId": "r5-check-ui",
+        "result": "PASS",
+        "xamlFiles": 16
+      },
+      {
+        "platform": "Android",
+        "testId": "r5-agent-jvm",
+        "result": "PASS",
+        "simulatedSeconds": 480,
+        "renewals": 60
+      },
+      {
+        "platform": "Android",
+        "testId": "r5-agent-extended-jvm",
+        "result": "PASS"
+      },
+      {
+        "platform": "Android",
+        "testId": "r5-gradle-unit",
+        "result": "PASS",
+        "passed": 179,
+        "failed": 0,
+        "skipped": 0
+      },
+      {
+        "platform": "WPF",
+        "testId": "r5-force-kill-owned-manager",
+        "result": "PASS",
+        "managerPid": 42960,
+        "pathMatched": true,
+        "otherManagersTouched": 0
+      },
+      {
+        "platform": "WPF",
+        "testId": "r5-r4-live-uiautomation",
+        "result": "TEST_LIMITATION",
+        "cause": "legacy HF31V checkbox automation name did not match R4 UI"
+      },
+      {
+        "platform": "Android",
+        "testId": "r5-real-quest-sensor",
+        "result": "NOT_RUN",
+        "reason": "real device/ADB/install prohibited"
+      }
+    ],
+    "cadence": {
+      "version": 1,
+      "batches": [
+        {
+          "size": "D4",
+          "changes": 2,
+          "trigger": "Risk",
+          "duplicateSkips": 0
+        }
+      ],
+      "foundIssueIds": []
+    },
+    "workAllocation": {
+      "version": 1,
+      "planned": "Director First",
+      "actual": "Unknown",
+      "changeReason": "runtime did not expose actual allocation",
+      "features": [
+        {
+          "featureId": "mq.hf31x.r5",
+          "featureRunId": "234d9c28-cf8d-4f72-9f3d-29c456564c8b",
+          "requiredTests": [
+            "low-battery-sequence",
+            "lease-expiry",
+            "force-kill",
+            "service-restart",
+            "manual-stop",
+            "manager-build",
+            "agent-compile-apk"
+          ],
+          "verified": true
+        }
+      ],
+      "directorModel": "mai-code-2 recommended",
+      "source": "UserConfirmed",
+      "codeProvided": true,
+      "testsProvided": true,
+      "checks": [
+        {
+          "kind": "Static",
+          "result": "PASS",
+          "evidence": "git apply check/reverse check/diff check"
+        },
+        {
+          "kind": "Build",
+          "result": "PASS",
+          "evidence": "Manager and exact Agent clone builds"
+        },
+        {
+          "kind": "Mock",
+          "result": "PASS",
+          "evidence": "Manager 11427 and Agent 480-second JVM"
+        }
+      ],
+      "prepSeconds": null,
+      "adoption": "AsIs",
+      "executorFilesChanged": 0,
+      "reason": "validated supplied patches were applied without semantic amendment"
+    },
+    "issuesVersion": 1,
+    "issues": []
+  },
+  "rework": {
+    "productCodeRetries": 0,
+    "toolFailures": 6,
+    "firstFailures": [
+      "CheckUI default CP949 decoding",
+      "test_history mutually exclusive argument misuse",
+      "Kotlin classpath/JAR extraction argument handling",
+      "original Gradle output lock",
+      "UI harness pre-existing output directory",
+      "R4 UIAutomation checkbox mismatch"
+    ],
+    "resolution": "explicit UTF-8, corrected selectors, extracted classpath, exact-source clone, new run folder, no repeated UI retry"
+  },
+  "usage": {
+    "attribution": null,
+    "credits": null,
+    "reason": "usage ledger unavailable"
+  },
+  "changes": {
+    "manager": [
+      "MultiQuest-Management/App.xaml",
+      "MultiQuest-Management/ClassroomBar31G.xaml",
+      "MultiQuest-Management/ClassroomPower.cs",
+      "MultiQuest-Management/DeskChrome31H.xaml",
+      "MultiQuest-Management/DeviceWindow.xaml",
+      "MultiQuest-Management/MainWindow.AutoDisplay31P.cs",
+      "MultiQuest-Management/MainWindow.Classroom.cs",
+      "MultiQuest-Management/MainWindow.Desk31V.cs",
+      "MultiQuest-Management/MainWindow.xaml",
+      "MultiQuest-Management/MainWindow.xaml.cs"
+    ],
+    "agent": [
+      "app/src/main/java/tdg/oculuswirelessadb/AutoDisplay31P.kt"
+    ]
+  },
+  "risks": [
+    "actual Quest sensor return, sleep timing, and low battery were not executed",
+    "R4 live UIAutomation was not completed with the legacy HF31V harness",
+    "Agent original Gradle output R.jar was locked; APK assembly used exact-source clone",
+    "Release APK uses Android Debug signing and is not an update artifact",
+    "actual model, effort, total time, and credits are unknown"
+  ],
+  "nextSteps": [
+    "Run the field follow-up on an approved physical Quest without ADB or install automation in this task",
+    "Use an updated R4/R5 UIAutomation harness if screenshot-level live battery overlap evidence is required"
+  ]
+}

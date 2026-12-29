@@ -49,8 +49,7 @@ public partial class MainWindow
         if(!s.CommandTargetValidationSupported){phase="Agent 업데이트 확인";return false;}
         if(s.ThermalStatus>=3){phase="발열로 보류";return false;}
         if(s.BatterySampleValid!=true || s.BatterySampleAgeMs is not (>=0 and <30000) ||
-           s.Battery is <0 or >100){phase="잔량 갱신 대기";return false;}
-        if(s.Battery<15){phase="잔량 15% 미만 · 충전 필요";return false;}
+           s.Battery is <0 or >100 || !s.ReportedFields.Contains("battery",StringComparer.OrdinalIgnoreCase)){phase="잔량 갱신 대기";return false;}
         if(!inspectPause && ConnectionDiagnosticPolicy.IsManualStop(s)){phase="기기에서 화면 공유 중지됨";return false;}
         phase="Agent 자동 유지 지원 확인";
         if(
@@ -63,6 +62,8 @@ public partial class MainWindow
             !info.TryGetProperty("phase",out var st) || st.ValueKind!=JsonValueKind.String)return false;
         if(info.TryGetProperty("blocked",out var flag) && flag.ValueKind==JsonValueKind.True){
             phase="Agent에서 화면 유지 중지됨";return false;}
+        if(s.Battery<15 && (!info.TryGetProperty("lowBatteryHold",out var low) || low.ValueKind!=JsonValueKind.True)){
+            phase="저전력 화면 유지 · Agent 업데이트 필요";return false;}
         boot=b.GetString()!; phase=Phase31P(s) ?? "unknown";
         return true;
     }
@@ -117,6 +118,8 @@ public partial class MainWindow
                 "error" or "release_requested_error"=>"기기에서 유지 요청 실패",
                 _=>h.Reply
             };
+            if(d.LastAgentStatus is { Battery: <15 } batteryInfo)
+                _reason31S[d]+=$" · 잔량 {batteryInfo.Battery}% · 충전 권장";
             _supported31P++;
             if(phase=="requested")_requested31P++;
             if(at<h.At)continue;
@@ -252,6 +255,12 @@ public partial class MainWindow
             HoldMenu31S.IsEnabled=!_ending31P;
         }
         string hint=_reason31S.Count==1?_reason31S.Values.First():$"화면 유지 요청 {_requested31P}/{Devices.Count}대";
+        if(_reason31S.Count>1){
+            int lowCount=_reason31S.Values.Count(v=>v.Contains("충전 권장",StringComparison.Ordinal));
+            int upgrade=_reason31S.Values.Count(v=>v=="저전력 화면 유지 · Agent 업데이트 필요");
+            if(lowCount>0)hint+=$" · 충전 권장 {lowCount}대";
+            if(upgrade>0)hint+=$" · Agent 업데이트 {upgrade}대";
+        }
         ClassSessionStatus31M.Text="HF31U · "+(_paused31P?"화면 유지 중지":hint);
         ClassSessionStatus31M.ToolTip="연결 시 자동 요청 · 우클릭으로 중지 또는 재개 · 실제 영상은 직접 확인하세요.\n"+
             string.Join("\n",_reason31S.Select(x=>$"#{x.Key.DisplayNumber}  {x.Value}"));

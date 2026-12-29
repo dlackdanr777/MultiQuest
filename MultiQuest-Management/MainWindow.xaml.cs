@@ -12902,10 +12902,10 @@ namespace MultiQuest_Management
         public int DisplayNumber => ManagementNumber;
         public string ClassroomLabel =>
             string.IsNullOrWhiteSpace(WallLabel) ? "이름 미설정" : WallLabel;
-        public string TileName436 => WallLabel == DisplayNumber.ToString("D2") ? string.Empty : ClassroomLabel;
-        public string DetailName436 => ("#" + DisplayNumber.ToString("D2") + " " + TileName436).TrimEnd();
-        public string ClassroomAccessibleName =>
-            "#" + DisplayNumber.ToString("D2") + " " + ClassroomLabel;
+        public string TileName436 => string.IsNullOrWhiteSpace(WallLabel)
+            ? $"기기 {DisplayNumber:D2}" : ClassroomLabel;
+        public string DetailName436 => TileName436;
+        public string ClassroomAccessibleName => TileName436;
 
         // A name decision belongs to the stable ID. It must outlive the 30-second sensor sample.
         private bool? _resolvedNameCleared;
@@ -12924,6 +12924,21 @@ namespace MultiQuest_Management
 
         public ClassroomPower Power { get; private set; } =
             ClassroomPower.Read(false,false,0,null,null,null,null,0);
+
+        private readonly BatteryDisplay31X _batteryDisplay31X = new();
+        public ClassroomPower BatteryBadge { get; private set; } =
+            ClassroomPower.Read(false,false,0,null,null,null,null,0);
+        private void SetBatteryBadge31X(ClassroomPower value)
+        {
+            if(BatteryBadge==value)return;
+            BatteryBadge=value;
+            OnPropertyChanged(nameof(BatteryBadge));
+        }
+        private void ClearBadge31X()
+        {
+            _batteryDisplay31X.Clear();
+            SetBatteryBadge31X(ClassroomPower.Read(false,false,0,null,null,null,null,0));
+        }
 
         private bool _classSelected;
         public bool ClassSelected
@@ -12973,6 +12988,13 @@ namespace MultiQuest_Management
                 sample?.ReportedFields.Contains("battery")==true,sample?.Battery??-1,
                 sample?.ExternalPower,sample?.ChargingStatus,sample?.BatterySampleValid,
                 sample?.BatterySampleAgeMs,sample==null?0:Stopwatch.GetElapsedTime(_lastPowerPollTimestamp).TotalMilliseconds);
+            bool trustedBadge=IsConnected && !HasIdentityNotice &&
+                AgentIdentity.IsValidDeviceId(AgentDeviceId) && !string.IsNullOrWhiteSpace(AgentHost) &&
+                _lastPowerPollPort==(AgentStatusPort>0?AgentStatusPort:18080) &&
+                string.Equals(AgentHost,_lastPowerPollHost,StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(AgentDeviceId,_lastPowerPollStatus?.DeviceId,StringComparison.OrdinalIgnoreCase);
+            SetBatteryBadge31X(_batteryDisplay31X.Read(power,trustedBadge,_lastPowerPollTimestamp,
+                sample?.BatterySampleAgeMs,Stopwatch.GetTimestamp()));
             if(power!=Power)
             {
                 Power=power;
@@ -12985,7 +13007,7 @@ namespace MultiQuest_Management
             if(HasIdentityNotice)
             {
                 label=HasIdentityConflict?"ID 충돌":"기기 ID 확인 중";
-                guide=HasIdentityConflict?"같은 ID로 등록된 기기가 있습니다. 등록 설정에서 기기를 확인하세요.":
+                guide=HasIdentityConflict?"같은 ID로 등록된 기기가 있습니다. 기기 ID를 확인하세요.":
                     "기기 정보를 확인하고 있어요. 계속되면 헤드셋에서 MultiQuest Agent가 켜져 있는지 확인하세요.";
             }
             else if(connected && sameSource && sample!=null && ConnectionDiagnosticPolicy.IsManualStop(sample))
@@ -13307,6 +13329,7 @@ namespace MultiQuest_Management
                         !HasIdentityNotice && !string.IsNullOrWhiteSpace(AgentHost) &&
                         AgentIdentity.IsValidDeviceId(AgentDeviceId);
                     _status = value;
+                    if (!IsConnected) ClearBadge31X();
                     if (!firstPoll) Interlocked.Increment(ref _classroomRevision);
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(IsConnected));
@@ -13834,6 +13857,7 @@ namespace MultiQuest_Management
                 string.Empty;
             _lastPowerPollPort =
                 0;
+            ClearBadge31X();
             NotifyPowerEvidenceChanged();
         }
 

@@ -200,7 +200,7 @@ public partial class MainWindow
         ScopeDetail.Text=!valid?"다시 선택하거나 전체로 변경하세요":
             count>ClassroomScopeText.CommandLimit?$"한 번에 최대 {ClassroomScopeText.CommandLimit}대입니다. 기기를 체크하세요":
             all?(excluded>0?$"{excluded}대 제외 · 이유 보기":"선택을 모두 풀면 전체에 적용"):
-            string.Join("  ",_displayedScope.Take(3).Select(t=>$"#{t.Row.DisplayNumber:D2}"))+
+            string.Join("  ",_displayedScope.Take(3).Select(t=>t.Row.TileName436))+
             (count>3?$" 외 {count-3}대":"")+(excluded>0?$"   ·   제외 {excluded}대":"");
         ScopeRoster.ToolTip=ScopeText.ToolTip;
         QueueClipCheck();

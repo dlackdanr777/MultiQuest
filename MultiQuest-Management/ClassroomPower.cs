@@ -78,3 +78,37 @@ public sealed record ClassroomPower(
             "Plugged", true);
     }
 }
+
+// Visual continuity only. Never feed this cache into alarms or device eligibility.
+internal sealed class BatteryDisplay31X
+{
+    private string? _percent;
+    private long _poll;
+    private long _ageMs;
+    public void Clear() => _percent=null;
+
+    internal ClassroomPower Read(ClassroomPower live, bool trusted, long poll, long? ageMs, long now)
+    {
+        if(!trusted)
+        {
+            Clear();
+            return ClassroomPower.Read(false,false,0,null,null,null,null,0);
+        }
+        if(live.Percent!="—")
+        {
+            _percent=live.Percent;
+            _poll=poll;
+            _ageMs=ageMs??0;
+            return live;
+        }
+        if(_percent==null)return live;
+        // Age from the last actual measurement, never from the latest render or failure.
+        if(now<_poll || _ageMs+System.Diagnostics.Stopwatch.GetElapsedTime(_poll,now).TotalMilliseconds>=90_000)
+        {
+            Clear();
+            return live;
+        }
+        return new ClassroomPower(_percent,"갱신 대기",
+            $"최근 배터리 {_percent} · 갱신 대기 중입니다. 현재 전원 상태는 미확인입니다.","Previous",null);
+    }
+}

@@ -98,8 +98,9 @@ public partial class MainWindow
     }
     private async Task ReportSave31V(Task<bool> save)
     {
-        if(!await save && !_isShuttingDown && ReferenceEquals(save,_written31V))
-            DeskModeButton.Content=ButtonLabels31X.Get("SaveError");
+        var ok=await save;
+        if(_isShuttingDown || !ReferenceEquals(save,_written31V))return;
+        Fold31V.ToolTip=ok ? Fold31V.Content : ButtonLabels31X.Get("SaveError");
     }
     private Task FinishDesk31V()
     {
@@ -140,6 +141,8 @@ public partial class MainWindow
         ClassroomLaunch.ContentTemplate=(DataTemplate)FindResource("Icon31XLaunchClassroom"+suffix);
         ClassroomStop.ContentTemplate=(DataTemplate)FindResource("Icon31XAllDeviceStopAppBtn_Click"+suffix);
         Actions31V.Columns=m.Fold?1:2;
+        UI.DockPanel.SetDock(Fold31V,m.Fold?UI.Dock.Top:UI.Dock.Right);
+        Fold31V.HorizontalAlignment=System.Windows.HorizontalAlignment.Stretch;
         Fold31V.Padding=new Thickness(m.Fold?2:10,4,m.Fold?2:10,4);
         BoardChoices31U.Columns=m.Fold?1:2;
         ClassroomLaunch.MinHeight=ClassroomStop.MinHeight=_desk.Board?60:48;
@@ -160,10 +163,17 @@ public partial class MainWindow
     {
         _desk.Active.Fold=!_desk.Active.Fold;
         ApplyDesk31V();
+        QueueDesk31V();
+    }
+    private void CommitPaneWidth31X(object sender,UI.Primitives.DragCompletedEventArgs e)
+    {
+        if(!_ready31V || _isShuttingDown || _desk.Active.Fold)return;
+        SaveTick31V(null,EventArgs.Empty);
     }
     private void ResizePane31V(object sender,UI.Primitives.DragDeltaEventArgs e)
     {
         var m=_desk.Active;
+        if(!_ready31V || _isShuttingDown || m.Fold || e.HorizontalChange==0)return;
         m.Width=(int)Math.Round(BoardPane31U.Width+e.HorizontalChange);
         m.Normalize();
         BoardPane31U.Width=m.Panel(ActualWidth);

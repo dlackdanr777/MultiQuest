@@ -1,0 +1,5 @@
+[Feat] HF31X R5 저전력 자동 화면 유지 및 충전 권장 표시
+
+- 15% 미만에서도 지원 Agent의 자동 유지 요청을 계속하고 구형 Agent는 업데이트 안내로 분리
+- lowBatteryHold 상태 필드와 실제 battery reported field를 검증해 신원·발열·수동 중지 보호 유지
+- R4 UI 배터리 표시, 다중 기기 충전 권장 요약과 20대 통합 회귀 검증

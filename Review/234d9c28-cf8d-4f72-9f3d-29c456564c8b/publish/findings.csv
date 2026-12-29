@@ -1,0 +1,8 @@
+id,severity,status,area,finding,evidence
+R5-MGR-001,info,confirmed,Power,lowBatteryHold 지원 Agent에서 잔량 0~100 유지 경로 허용,Evidence/Manager/Logs/run-manager-synthetic.log
+R5-AGT-001,info,confirmed,Session,25초 독립 만료와 16초 PC 연결 손실 해제,Evidence/Agent/Logs/agent-jvm-run.log
+R5-AGT-002,info,confirmed,Recovery,broadcast 예외 1/2/4초 재시도 최대 3회,Evidence/Agent/Logs/agent-jvm-run.log
+R5-AGT-003,info,confirmed,Lifecycle,서비스 재시작 persisted owned 정리와 수동 중지/재개,Evidence/Agent/Logs/agent-extended-run.log
+R5-APK-001,warning,confirmed,Signing,Release APK는 Android Debug certificate이므로 테스트본만 해당,Evidence/Agent/apk-verification.txt
+R5-UI-001,warning,not_run,UIAutomation,기존 HF31V harness가 R4 체크박스 자동화 이름을 찾지 못함,16개 XAML CheckUI PASS
+R5-DEV-001,warning,not_run,Device,실제 Quest/센서/절전/저전력 미실행,Review/FieldFollowup.md

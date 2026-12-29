@@ -1,0 +1,4 @@
+MultiQuest-Agent-R5-Test-APKs.zip entries=2 decompressedBytes=34077795 CRC_READ=PASS
+MultiQuest-Manager-R5-Debug-win-x64.zip entries=1779 decompressedBytes=558774477 CRC_READ=PASS
+MultiQuest-Manager-R5-Release-win-x64.zip entries=1779 decompressedBytes=558477589 CRC_READ=PASS
+Release extracted files=1779 source files=1779 EXTRACT_COMPARE=PASS

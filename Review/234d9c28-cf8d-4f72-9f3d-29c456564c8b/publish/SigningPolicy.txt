@@ -1,0 +1,7 @@
+APK versionCode=55
+APK versionName=0.1.54
+Release signingConfig=debug
+Certificate CN=Android Debug
+APK Signature Scheme v2=verified
+Classification=TEST ONLY / NOT FOR UPDATE
+The release APK is not treated as a production update because the repository signing policy assigns debug signingConfig to release.
