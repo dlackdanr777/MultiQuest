@@ -53,7 +53,7 @@ namespace MultiQuest_Management
             string,
             DateTime> _integrationLastVideoEvidenceUtc =
             new(StringComparer.OrdinalIgnoreCase);
-        private DateTime _lastIntegrationSnapshotUtc;
+        private long _lastSnapshotTick31T;
         private readonly Stopwatch _receiveTestClock = new();
         private readonly List<string>
             _integrationActionResults = [];
@@ -672,18 +672,12 @@ namespace MultiQuest_Management
             {
                 DateTime snapshotNow =
                 DateTime.UtcNow;
-            double dispatcherDelayMs =
-                _lastIntegrationSnapshotUtc ==
-                    DateTime.MinValue
-                    ? 0
-                    : Math.Max(
-                        0,
-                        (snapshotNow -
-                         _lastIntegrationSnapshotUtc)
-                            .TotalMilliseconds -
-                        1_000);
-            _lastIntegrationSnapshotUtc =
-                snapshotNow;
+            // Snapshot cadence includes work done by the previous tick. It is not network latency.
+            long currentTick31T = System.Diagnostics.Stopwatch.GetTimestamp();
+            double dispatcherDelayMs = _lastSnapshotTick31T == 0 ? 0 :
+                Math.Max(0, System.Diagnostics.Stopwatch.GetElapsedTime(
+                    _lastSnapshotTick31T, currentTick31T).TotalMilliseconds - 1000);
+            _lastSnapshotTick31T = currentTick31T;
 
             if (IntegrationTestRuntime.ReceiveIsolation && IntegrationTestRuntime.UsesProductTile)
                 await RunReceiveIsolationStepAsync();
@@ -6457,6 +6451,7 @@ namespace MultiQuest_Management
                                     agent.DeviceId,
                                     StringComparison.OrdinalIgnoreCase));
                         bool isNew = conflicting == null;
+                        if (isNew && !Hf31T.CanAdd(Devices.Count)) continue;
                         conflicting ??= new Device
                         {
                             AgentDeviceId =
@@ -6493,6 +6488,7 @@ namespace MultiQuest_Management
                     if (collision)
                         continue;
                     bool isNewDevice = device == null;
+                    if (isNewDevice && !Hf31T.CanAdd(Devices.Count)) continue;
                     device ??= new Device
                     {
                         Serial = AgentIdentity.IsTrustedSerial(
@@ -9395,6 +9391,11 @@ namespace MultiQuest_Management
             if (Devices.Any(d => d.Ip == device.Ip)) { ShowMsg($"{device.Name} 기기는 이미 목록에 있습니다."); return; }
             if (device.Status != "Connected") { ShowMsg($"{device.Name} 기기가 연결되어 있지 않습니다."); return; }
 
+            if (!Hf31T.CanAdd(Devices.Count))
+            {
+                ShowMsg("목록에 20대가 있습니다. 사용하지 않는 기기를 목록에서 빼고 다시 추가하세요.");
+                return;
+            }
             device.BatteryLevel = 0; // Will be updated by status polling
             device.Name = _serialNameDic.TryGetValue(device.Serial, out string name) ? name : device.Serial;
 

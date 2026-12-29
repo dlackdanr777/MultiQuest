@@ -13,10 +13,10 @@ internal static partial class Program
         int requestedCount,
         string[] args)
     {
-        if (requestedCount is < 1 or > 30)
+        if (!global::MultiQuest_Management.Hf31T.ValidCount(requestedCount))
             throw new ArgumentOutOfRangeException(
                 nameof(requestedCount),
-                "로컬 실제 영상은 1~30대 범위만 지원합니다.");
+                "로컬 실제 영상은 1~20대 범위만 지원합니다.");
 
         int durationMinutes =
             IntOption(
@@ -263,6 +263,7 @@ internal static partial class Program
                     : Array.Empty<int>();
             int endSeconds =
                 durationSeconds;
+            var gpu31T = new global::MultiQuest_Management.GpuSampler31T();
             int nextResourceSample = 5;
 
             while (
@@ -283,6 +284,9 @@ internal static partial class Program
                             ref lastResourceUtc,
                             ref lastManagerCpu,
                             lastEncoderCpu));
+                    var engine = gpu31T.Read();
+                    resourceSamples[^1].HostGpuBusyPercent = engine.busy;
+                    resourceSamples[^1].HostGpuDecodePercent = engine.decode;
                     if (requestedCount >= 20 && elapsed <= 60)
                     {
                         object sample31;
@@ -1508,6 +1512,8 @@ internal static partial class Program
         IReadOnlyList<LocalVideoCheckpoint> checkpoints)
     {
         Directory.CreateDirectory(output);
+        if (checkpoints.Count >= 2)
+            checkpoints[^1].CompareWith(checkpoints[^2]);
         await File.WriteAllTextAsync(
             Path.Combine(
                 output,
@@ -1708,6 +1714,61 @@ internal static partial class Program
 
     private sealed class LocalVideoCheckpoint
     {
+        public double? SourceFpsMean { get; private set; }
+        public double? DisplayEventsPerSecondMean { get; private set; }
+        public double? DecodedBlocksPerSecondMean { get; private set; }
+        public long? LostDelta { get; private set; }
+        public long? PrivateBytesDelta { get; private set; }
+        public int? HandlesDelta { get; private set; }
+        public void CompareWith(LocalVideoCheckpoint old)
+        {
+            double seconds = (CapturedAtUtc - old.CapturedAtUtc).TotalSeconds;
+            if (ManagerPid != old.ManagerPid || seconds <= 0) return;
+            PrivateBytesDelta = ManagerPrivateBytes - old.ManagerPrivateBytes;
+            HandlesDelta = ManagerHandleCount - old.ManagerHandleCount;
+            int count = DeviceSnapshots.Length;
+            if (count == 0 || old.DeviceSnapshots.Length != count) return;
+            for (int i = 0; i < count; i++)
+            {
+                if (!DeviceSnapshots[i].TryGetProperty("DeviceId", out var id) ||
+                    !old.DeviceSnapshots[i].TryGetProperty("DeviceId", out var prior) ||
+                    id.ValueKind != JsonValueKind.String || prior.ValueKind != JsonValueKind.String ||
+                    string.IsNullOrWhiteSpace(id.GetString()) || id.GetString() != prior.GetString()) return;
+            }
+            for (int i = 0; i < count; i++)
+            {
+                foreach (var key in new[] { "CaptureGeneration", "PlayerSessionGeneration" })
+                {
+                    if (!DeviceSnapshots[i].TryGetProperty(key, out var current) ||
+                        !old.DeviceSnapshots[i].TryGetProperty(key, out var previous) ||
+                        current.ValueKind != JsonValueKind.Number ||
+                        current.GetRawText() != previous.GetRawText()) return;
+                }
+            }
+            long? Delta(long[] before, long[] after)
+            {
+                if (before.Length != count || after.Length != count) return null;
+                long sum = 0;
+                for (int i = 0; i < count; i++)
+                {
+                    if (before[i] < 0 || after[i] < before[i]) return null;
+                    long delta = after[i] - before[i];
+                    if (delta > long.MaxValue - sum) return null;
+                    sum += delta;
+                }
+                return sum;
+            }
+            double? Mean(long? value) => value.HasValue ?
+                Hf31T.Rate(0, value.Value, seconds * count) : null;
+            SourceFpsMean = Mean(Delta(old.SourceFrameCounts, SourceFrameCounts));
+            DisplayEventsPerSecondMean = Mean(Delta(old.Displayed, Displayed));
+            DecodedBlocksPerSecondMean = Mean(Delta(old.Decoded, Decoded));
+            LostDelta = Delta(old.Lost, Lost);
+        }
+        public int PlayerBalance => CreatedPlayers - DisposedPlayers;
+        public int MediaBalance => CreatedMedia - DisposedMedia;
+        public string DisplayedUnit => "picture-events";
+        public string DecoderExperiment => Environment.GetEnvironmentVariable("MQ_HF31T_THREADS1") == "1" ? "requested-1" : "default";
         public int ElapsedSeconds { get; init; }
         public DateTimeOffset CapturedAtUtc
         {
@@ -1752,6 +1813,9 @@ internal static partial class Program
 
     private sealed class LocalVideoResourceSample
     {
+        public int LogicalProcessors => Environment.ProcessorCount;
+        public double? HostGpuBusyPercent { get; set; }
+        public double? HostGpuDecodePercent { get; set; }
         public int ElapsedSeconds { get; init; }
         public DateTimeOffset CapturedAtUtc
         {

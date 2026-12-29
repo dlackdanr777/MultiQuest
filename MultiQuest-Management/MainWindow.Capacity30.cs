@@ -85,7 +85,7 @@ public partial class MainWindow
             var bar=new C.ProgressBar{Height=4,Margin=new W.Thickness(0,0,0,12)};
             panel.Children.Add(bar);
             var detail=Label("",15,M.Brushes.White);
-            Label("960×540 · 10 fps 기준 예상치입니다. 실제 영상은 연결 후 30초간 확인해요. 오늘 시험은 최대 20대입니다.",13,M.Brushes.LightSteelBlue);
+            Label("960×540 · 10 fps 기준 예상치입니다. 실제 영상은 연결 후 30초간 확인해요. 한 번에 최대 20대까지 연결할 수 있어요.",13,M.Brushes.LightSteelBlue);
             var actions=new C.StackPanel{Orientation=C.Orientation.Horizontal,HorizontalAlignment=W.HorizontalAlignment.Right};
             panel.Children.Add(actions);
             var retry=new C.Button{Content="다시 측정",Style=(W.Style)FindResource("Desk"),MinWidth=100};
@@ -167,8 +167,8 @@ public partial class MainWindow
         double? cpu=sample?.Cpu??Recent31F();
         _lastSystem31F=cpu;
         double? spare=sample?.Spare;
-        int? pc=cpu is double c?Math.Clamp(count+(int)Math.Floor((65-c)*Environment.ProcessorCount/40.0),0,30):null;
-        int? net=spare is double s?Math.Clamp(count+(int)Math.Floor(s/2.4),0,30):null;
+        int? pc=cpu is double c?Math.Clamp(count+(int)Math.Floor((65-c)*Environment.ProcessorCount/40.0),0,Hf31T.MaxDevices):null;
+        int? net=spare is double s?Math.Clamp(count+(int)Math.Floor(s/2.4),0,Hf31T.MaxDevices):null;
         int? total=pc.HasValue&&net.HasValue?Math.Min(pc.Value,net.Value):null;
         if(!active && count>0){total=null;pc=null;net=null;if(error=="")error="절전 또는 영상 대기 · 대수 추정 보류";}
         bool high=cpu>=65 || (count>=16 && cpu>=55);
@@ -180,7 +180,7 @@ public partial class MainWindow
             total==0?"현재 미러링 여유 부족":count>0?$"{count}대 연결 · 부하 기준 예상 {total}대":$"미러링 예상 최대 {total}대";
         string Limit(int? n)=>n.HasValue?$"{n}대":"미확인";
         string next=high?"다른 작업의 부하가 줄면 다시 확인해요.":total==null?"자동으로 다시 확인해요.":total<=count?"추가 연결을 잠시 보류하세요.":
-            count>0?"영상 진행과 손실 여부는 상단에서 확인하세요.":$"오늘 시험 권장 상한은 {Math.Min(20,total.Value)}대예요.";
+            count>0?"영상 진행과 손실 여부는 상단에서 확인하세요.":$"현재 권장 대수는 {Math.Min(Hf31T.MaxDevices,total.Value)}대예요.";
         _detail31F=$"PC 전체 {Percent31F(cpu)} · MultiQuest {Percent31F(sample?.Manager)}\n"+
             $"PC 기준 {Limit(pc)} · 통신 기준 {Limit(net)}\n{(error!=""?error:sample?.Network)}\n{next}";
         _record31F=new {pass,active,at=DateTime.UtcNow,durationMs=watch.ElapsedMilliseconds,count,cpu,managerCpu=sample?.Manager,
@@ -252,14 +252,16 @@ public partial class MainWindow
             else if (count<=ClassroomScopeText.CommandLimit)
             {
                 if (_capacity30.Stable==count && !idle && progressing==count && !loss)
-                    line=$"{count}대 영상 진행 · 30초간 5fps 이상";
+                    line=$"{count}대 영상 진행 · 30초간 초당 5회 이상 표시";
                 if((_record31F!=null && _hosts31F==string.Join("|",Hosts31F()) && _high31F) && !idle) line=$"{count}대 연결 · CPU 부하 확인";
-                if (count>20) line+=" · 현장 20대 이내";
+
             }
+            if (!Hf31T.CanAdd(Devices.Count))
+                line += " · 목록 20대 가득 참";
             CapacityHint30.Text=line;
             string load=double.IsFinite(cpu)?$"{cpu:F0}%":"확인 중";
             CapacityInfo31F.Text=$"{_estimate31}\n{_detail31F}\n최근 PC CPU {load} · 영상 진행 {progressing}/{count}대\n"+
-                $"초기 프로필 · {_initial31F}\n30초 확인은 구간별 평균 5fps 이상과 손실·버퍼링 기준입니다. 목표 10fps와 실제 화면 움직임은 별도로 확인하세요.";
+                $"초기 프로필 · {_initial31F}\n30초 확인은 구간별 초당 평균 5회 이상 표시과 손실·버퍼링 기준입니다. 목표 10fps와 실제 화면 움직임은 별도로 확인하세요.";
         }
         catch (Exception error)
         {

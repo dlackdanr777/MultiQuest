@@ -33,9 +33,9 @@ internal static partial class Program
                 DateTime.UtcNow.ToString("yyyyMMdd-HHmmss"),
                 suite));
         int requestedCount = IntOption(args, "--count", 16);
-        if (requestedCount is < 1 or > 128)
+        if (!global::MultiQuest_Management.Hf31T.ValidCount(requestedCount))
         {
-            Console.Error.WriteLine("기기 수는 1~128이어야 합니다.");
+            Console.Error.WriteLine("기기 수는 1~20이어야 합니다.");
             return 2;
         }
         string repositoryRoot = FindRepositoryRoot();
@@ -52,6 +52,20 @@ internal static partial class Program
 
         if (suite is "integration" or "all")
         {
+            await Scenario("HF31T 용량과 계측 경계", () =>
+            {
+                Require(Hf31T.MaxDevices == 20 && Hf31T.CanAdd(19) && !Hf31T.CanAdd(20), "목록 상한");
+                Require(Hf31T.ValidCount(20) && !Hf31T.ValidCount(21) &&
+                    !Hf31T.ValidCount(0) && !Hf31T.ValidCount(30), "명령 상한");
+                Require(Hf31T.Cpu(1250,1000,20) == 6.25 && Hf31T.Cpu(-1,1000,20) == null &&
+                    Hf31T.Cpu(1,0,20) == null, "CPU 정규화");
+                Require(Hf31T.Rate(10,130,10) == 12 && Hf31T.Rate(20,10,3) == null &&
+                    Hf31T.Rate(0,0,0) == null, "카운터 초기화");
+                Require(Hf31T.DecoderThreads(false,false,"1") == 2 &&
+                    Hf31T.DecoderThreads(false,true,"1") == 1 &&
+                    Hf31T.DecoderThreads(true,false,null) == 1, "운영 설정 격리");
+                return Task.CompletedTask;
+            });
             await Scenario("Android API 7 독립 송신 계약", WireParityAsync);
             await Scenario(
                 "가상 Agent 용량 및 계약",
@@ -70,8 +84,8 @@ internal static partial class Program
                 "Fleet 느린 기기 병렬 격리",
                 FleetSlowDeviceIsolationAsync);
             await Scenario(
-                "Fleet 동시 기기 16대 hard cap",
-                FleetSixteenDeviceCapAsync);
+                "Fleet 동시 기기 20대 hard cap",
+                FleetTwentyDeviceCapAsync);
             await Scenario(
                 "Fleet stage queue 취소 무늦은 실행",
                 FleetQueuedCancellationAsync);
@@ -190,8 +204,8 @@ internal static partial class Program
                 "22 전체 연결 해제 복구",
                 DiagnosticFullFleetRecoveryAsync);
             await Scenario(
-                "23 32대 정책 확장성",
-                () => DiagnosticFleetScaleAsync(32));
+                "23 20대 정책 상한",
+                () => DiagnosticFleetScaleAsync(20));
             await Scenario(
                 "24 수동 재연결 연속 클릭",
                 DiagnosticManualReconnectGuardAsync);
@@ -253,8 +267,8 @@ internal static partial class Program
 
     private static async Task CapacityAndContractAsync(int requestedCount)
     {
-        int[] counts = new[] { 1, 2, 4, 8, 16, 24, 32, requestedCount }
-            .Where(count => count is >= 1 and <= 128)
+        int[] counts = new[] { 1, 2, 4, 8, 16, 20, requestedCount }
+            .Where(count => count is >= 1 and <= 20)
             .Distinct()
             .Order()
             .ToArray();
@@ -638,12 +652,12 @@ internal static partial class Program
                 registeredProbeTimeoutMs: 1_000);
         Require(discovered.Count == 15, "정상 15대 발견 예상");
 
-        await using AgentSimulatorFleet seventeenDevices =
-            await StartFleetAsync(17);
+        await using AgentSimulatorFleet twentyDevices =
+            await StartFleetAsync(20);
         var coordinator = new QuestFleetCoordinator();
         IReadOnlyList<FleetDeviceResult> coordinatorResults =
             await coordinator.LaunchAndStartCaptureAsync(
-                seventeenDevices.Agents.Select(agent =>
+                twentyDevices.Agents.Select(agent =>
                     new QuestEndpoint
                     {
                         Name = agent.State.DeviceName,
@@ -653,11 +667,11 @@ internal static partial class Program
                     }),
                 "com.StoryWing.Integration");
         Require(
-            coordinatorResults.Count == 16,
-            $"제품 제한={coordinatorResults.Count}, expected=16");
+            coordinatorResults.Count == 20,
+            $"제품 제한={coordinatorResults.Count}, expected=20");
         Require(
             coordinatorResults.All(result => result.Success),
-            "16대 제한 내 명령 흐름 실패");
+            "20대 제한 내 명령 흐름 실패");
     }
 
     private static async Task DisconnectReconnectAndSwapAsync()
@@ -850,7 +864,7 @@ internal static partial class Program
             "느린 기기가 다른 기기의 결과에 영향을 줬습니다.");
     }
 
-    private static async Task FleetSixteenDeviceCapAsync()
+    private static async Task FleetTwentyDeviceCapAsync()
     {
         var executor =
             new DeterministicFleetExecutor(
@@ -880,22 +894,22 @@ internal static partial class Program
                 cancellationToken: cancellation.Token);
 
         await WaitUntilAsync(
-            () => executor.WakeStartedCount == 16,
+            () => executor.WakeStartedCount == 20,
             TimeSpan.FromSeconds(2));
         Require(
-            executor.WakeStartedCount == 16,
-            $"동시 wake 시작 수={executor.WakeStartedCount}, expected=16");
+            executor.WakeStartedCount == 20,
+            $"동시 wake 시작 수={executor.WakeStartedCount}, expected=20");
         cancellation.Cancel();
         IReadOnlyList<FleetDeviceResult> results =
             await run.WaitAsync(TimeSpan.FromSeconds(2));
         Require(
-            results.Count == 16 &&
+            results.Count == 20 &&
             results.All(result => result.Cancelled),
-            "32대 입력의 hard cap 또는 취소 결과가 16대와 다릅니다.");
+            "32대 입력의 hard cap 또는 취소 결과가 20대와 다릅니다.");
         await Task.Delay(50);
         Require(
-            executor.WakeStartedCount == 16,
-            "취소 뒤 17번째 기기 실행이 늦게 시작됐습니다.");
+            executor.WakeStartedCount == 20,
+            "취소 뒤 21번째 기기 실행이 늦게 시작됐습니다.");
     }
 
     private static async Task FleetQueuedCancellationAsync()
@@ -970,8 +984,8 @@ internal static partial class Program
                 "com.MultiQuest.Test");
 
         Require(
-            results.Count == 16,
-            $"32 synthetic 결과={results.Count}, expected=16");
+            results.Count == 20,
+            $"32 synthetic 결과={results.Count}, expected=20");
         Require(
             results.All(result =>
                 result.Success &&
@@ -979,9 +993,9 @@ internal static partial class Program
                 result.TotalManagerElapsedMilliseconds >= 0),
             "32대 synthetic flow에서 partial timing 결과가 손실됐습니다.");
         Require(
-            executor.WakeStartedCount == 16 &&
-            executor.MaximumActiveOperations <= 16,
-            "32대 scale에서 실행 흐름이 16대를 초과했습니다.");
+            executor.WakeStartedCount == 20 &&
+            executor.MaximumActiveOperations <= 20,
+            "32대 scale에서 실행 흐름이 20대를 초과했습니다.");
     }
 
     private static async Task IdentityCollisionAsync()
@@ -1974,7 +1988,7 @@ internal static partial class Program
             .ToArray();
         FleetDiagnosticSnapshot fleet =
             ConnectionDiagnosticPolicy.EvaluateFleet(true, devices);
-        Require(!fleet.IsVisible, "정상 32대에서 공통 오류");
+        Require(!fleet.IsVisible, "정상 20대에서 공통 오류");
         return Task.CompletedTask;
     }
 

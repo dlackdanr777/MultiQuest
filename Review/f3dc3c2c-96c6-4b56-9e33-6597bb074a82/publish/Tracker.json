@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "taskId": "local-1a9f5f72-af2f-4ad7-9f3f-c8a8f3f6a5b2",
+  "project": "MultiQuest-Management",
+  "rulesVersion": "v1.14.30",
+  "status": "PARTIAL_COMPLETE",
+  "recommended": {
+    "model": "mai-code-2",
+    "effort": "xhigh"
+  },
+  "actual": {
+    "model": "Unknown",
+    "effort": "Unknown",
+    "mode": "Precision",
+    "divisionMode": "Director First"
+  },
+  "segments": [],
+  "git": {
+    "startHead": "f12ebbea775744e86a5813db241c1c5c95b49e0d",
+    "endHead": "f12ebbea775744e86a5813db241c1c5c95b49e0d",
+    "staged": false,
+    "committed": false,
+    "pushed": false
+  },
+  "timingSeconds": {
+    "total": null,
+    "reason": "first tool-call start timestamp unavailable"
+  },
+  "build": {
+    "debug": "PASS 0 errors 645 warnings",
+    "release": "PASS 0 errors 645 warnings"
+  },
+  "tests": {
+    "correlationId": "f3dc3c2c-96c6-4b56-9e33-6597bb074a82",
+    "historyVersion": 1,
+    "issuesVersion": 1,
+    "issues": [],
+    "identity": "PASS 115/115",
+    "integration20": "PASS 18/18",
+    "count0_21_30": "PASS exit 2",
+    "replay31t": "PASS 97 hashes and 43200 seconds",
+    "localVideo": "NOT_RUN",
+    "quest": "NOT_RUN"
+  },
+  "rework": {
+    "environmentFixes": 3,
+    "productFailures": 0
+  },
+  "usage": {
+    "credits": null,
+    "source": "Unknown"
+  },
+  "changes": [
+    "12 source and test files"
+  ],
+  "risks": [
+    "Actual model effort cost and full elapsed time unknown",
+    "Loopback GPU and Quest measurements NOT_RUN"
+  ],
+  "nextSteps": [
+    "Run isolated local-video A/B after current field tests finish"
+  ]
+}

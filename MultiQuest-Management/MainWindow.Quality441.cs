@@ -113,16 +113,16 @@ public partial class MainWindow
                     raw.ValueKind==System.Text.Json.JsonValueKind.Object &&
                     raw.TryGetProperty("detail800", out var flag) &&
                     flag.ValueKind==System.Text.Json.JsonValueKind.True;
-                limit = supported && width412==800 && !viewer && count is >=1 and <=30 &&
+                limit = supported && width412==800 && !viewer && count is >=1 and <=Hf31T.MaxDevices &&
                     x.Votes==2 && cpu is >=0 and <55 && width>0 ? 1600000 : QualityBudget441.Base;
             }
             else if (width412!=0 && width412!=active || active==1280)
                 limit=QualityBudget441.Base;
-            else if (count is >=17 and <=30 && viewer && width>=640 &&
+            else if (count is >=17 and <=Hf31T.MaxDevices && viewer && width>=640 &&
                 x.Votes==2 && cpu is >=0 and <55 && c.Width==960)
                 limit=1850000;
             // Do not issue an extra detail allowance above today's field envelope.
-            if (count > 20) limit = Math.Min(limit, QualityBudget441.Base);
+            if (count > Hf31T.MaxDevices) limit = Math.Min(limit, QualityBudget441.Base);
             bool needSize=width412!=0 && (width412!=960 || active!=960 || x.LastWidth is 800 or 1280);
             if (!needSize) width412=0;
             if (x.Busy || (x.Limit==limit && x.Viewer==viewer && now-x.Sent<9000 && x.LastWidth==width412) ||

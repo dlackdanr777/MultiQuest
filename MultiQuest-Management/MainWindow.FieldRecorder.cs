@@ -352,6 +352,7 @@ public partial class MainWindow
             var lab=window._lab31R==null ? null : new StringBuilder();
 #endif
             var rows=new List<object>();
+            var activeMeters = new HashSet<int>();
             var unique=window.Devices.Where(x=>!string.IsNullOrEmpty(x.AgentDeviceId))
                 .GroupBy(x=>x.AgentDeviceId,StringComparer.OrdinalIgnoreCase)
                 .Where(g=>g.Count()==1).Select(g=>g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -414,6 +415,7 @@ public partial class MainWindow
                 if (t!=null && videoMs is long at && ms-at is >=0 and <3500)
                 {
                     int key=Key(t);
+                    activeMeters.Add(key);
                     long pic=t.DisplayedPictures, bytes=t.DemuxReadBytes, lost=t.LostPictures;
                     if (last.TryGetValue(key,out var prev) && prev.Session==t.PlayerSessionGeneration &&
                         at-prev.At is >=250 and <=3500 && pic>=prev.Pic && bytes>=prev.Bytes && lost>=prev.Lost)
@@ -425,7 +427,7 @@ public partial class MainWindow
                         lostDelta=lost-prev.Lost;
                     }
                     if (!last.TryGetValue(key,out var prior) || prior.Session!=t.PlayerSessionGeneration ||
-                        Math.Abs(at-prior.At)>=250)
+                        at-prior.At>=250)
                         last[key]=(t.PlayerSessionGeneration,at,pic,bytes,lost);
                 }
                 JsonElement? hold=s?.ClassroomDisplay is JsonElement root31 && root31.ValueKind==JsonValueKind.Object &&
@@ -442,13 +444,14 @@ public partial class MainWindow
                 };
                 string screen=!power?"미확인":s?.Interactive==true && s.MirrorDisplayState!=1 && !s.DeviceIdle?"켜짐":"꺼짐·절전";
                 lab?.AppendLine($"Q{num:00}  ·  #{d.DisplayNumber}    {show}    전원 {screen}    공유 {s?.StreamState ?? "—"}")
-                   .AppendLine($"표시 {displayFps?.ToString("0.0") ?? "—"} fps   수신 {rxMbps?.ToString("0.00") ?? "—"} Mbps   유지 {Counter("holds")?.ToString() ?? "—"}회   깨우기 {Counter("wakes")?.ToString() ?? "—"}회   남은 시간 {Counter("remaining")/1000}초");
+                   .AppendLine($"표시 {displayFps?.ToString("0.0") ?? "—"}회/초   수신 {rxMbps?.ToString("0.00") ?? "—"} Mbps   유지 {Counter("holds")?.ToString() ?? "—"}회   깨우기 {Counter("wakes")?.ToString() ?? "—"}회   남은 시간 {Counter("remaining")/1000}초");
 #endif
                 rows.Add(new {
                     reason31s=window._reason31S.TryGetValue(d,out var why31s)?why31s:null,
                     holdCount31R=Counter("holds"),wakeCount31R=Counter("wakes"),releaseCount31R=Counter("ends"),
                     holdAge31R=Counter("holdAge"),remaining31R=Counter("remaining"),
-                    displayFps,rxMbps,lostDelta,intervalMs,
+                    displayFps,displayEventsPerSecond=displayFps,uniqueVideoFps=(double?)null,
+                    rxMbps,lostDelta,intervalMs,
                     detail800=Flag("detail800"),build412=Flag("build412"), resize412=Flag("resize412"), enabled441=Flag("enabled"),
                     lease441=Flag("lease"), width412=Number("width412"), want412=Number("want412"),
                     switch412=Number("switch412"),error412=Number("error412"),result412=result,
@@ -477,6 +480,8 @@ public partial class MainWindow
                     cacheMs=t?.NetworkCaching,hwRequested=t?.HardwareDecodingRequested
                 });
             }
+            foreach (int stale in last.Keys.Where(k => !activeMeters.Contains(k)).ToArray())
+                last.Remove(stale);
 #if DEBUG
             window._latest31R=rows.Count==0?"연결된 기기를 기다리는 중":lab?.ToString() ?? "다음 표본 대기";
             window._stamp31R=Environment.TickCount64;
@@ -501,7 +506,9 @@ public partial class MainWindow
             using var pc=new StreamWriter(Path.Combine(Folder,"pc.jsonl"),false,new UTF8Encoding(false)){AutoFlush=true};
             using var process=Process.GetCurrentProcess();
             long due=0;
-            var gpu=new FieldGpu();
+            var gpu=new GpuSampler31T();
+            long previousAt=-1;
+            double previousCpu=0;
             await foreach(var item in pipe.Reader.ReadAllAsync())
             {
                 output.WriteLine(JsonSerializer.Serialize(item,Json));
@@ -509,6 +516,10 @@ public partial class MainWindow
                 if(ms<due)continue;
                 due=ms+5000;
                 process.Refresh();
+                double cpuNow=process.TotalProcessorTime.TotalMilliseconds;
+                double? normalized=previousAt<0?null:Hf31T.Cpu(cpuNow-previousCpu,ms-previousAt,Environment.ProcessorCount);
+                previousAt=ms;
+                previousCpu=cpuNow;
                 var nets=new List<object>();
                 int errors=0;
                 try
@@ -534,7 +545,7 @@ public partial class MainWindow
                 try { threads=process.Threads.Count; handles=process.HandleCount; }
                 catch(Exception) { errors++; }
                 pc.WriteLine(JsonSerializer.Serialize(new {ms,threads,handles,cores=Environment.ProcessorCount,
-                    managerCpuMs=process.TotalProcessorTime.TotalMilliseconds,privateBytes=process.PrivateMemorySize64,
+                    managerCpuMs=cpuNow,managerCpuPercent=normalized,privateBytes=process.PrivateMemorySize64,
                     workingSet=process.WorkingSet64,gpuBusy=usage.busy,gpuDecode=usage.decode,nets,errors,
                     costMs=Elapsed-ms},Json));
             }
@@ -593,39 +604,6 @@ public partial class MainWindow
                 File.Move(file+".tmp",file);
                 return file;
             }).ConfigureAwait(false);
-        }
-    }
-
-    private sealed class FieldGpu
-    {
-        private Dictionary<string,CounterSample> previous=new();
-        internal (double? busy,double? decode) Read()
-        {
-            try
-            {
-                var category=new PerformanceCounterCategory("GPU Engine");
-                var counters=category.ReadCategory()["Utilization Percentage"];
-                if(counters==null) {previous.Clear();return (null,null);}
-                var next=new Dictionary<string,CounterSample>();
-                var engines=new Dictionary<string,double>();
-                foreach(InstanceData item in counters.Values)
-                {
-                    string n=item.InstanceName;
-                    int at=n.IndexOf("luid_",StringComparison.OrdinalIgnoreCase);
-                    if(at<0)continue;
-                    next[n]=item.Sample;
-                    if (!previous.TryGetValue(n,out var old)) continue;
-                    double v=CounterSample.Calculate(old,item.Sample);
-                    if(!double.IsFinite(v)||v<0)continue;
-                    string engine=n[at..];
-                    engines[engine]=Math.Min(100,engines.GetValueOrDefault(engine)+v);
-                }
-                previous=next;
-                return (engines.Values.Select(v=>(double?)v).Max(),
-                    engines.Where(p=>p.Key.Contains("VideoDecode",StringComparison.OrdinalIgnoreCase))
-                        .Select(p=>(double?)p.Value).Max());
-            }
-            catch(Exception){previous.Clear();return (null,null);}
         }
     }
 }

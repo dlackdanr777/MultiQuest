@@ -67,8 +67,8 @@ public sealed class ClassroomTarget
 // Render only the already captured scope. Zoom never adds or removes command targets.
 public static class ClassroomScopeText
 {
-    internal const int CommandLimit = 30;
-    internal static bool CanDispatch(int count) => count > 0 && count <= CommandLimit;
+    internal const int CommandLimit = Hf31T.MaxDevices;
+    internal static bool CanDispatch(int count) => Hf31T.ValidCount(count);
 
     public static string Describe(bool valid,bool all,int count,bool zoomed,bool includesZoom)
     {

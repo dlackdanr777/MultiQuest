@@ -98,12 +98,12 @@ namespace MultiQuest_Management
     }
 
     /// <summary>
-    /// 최대 16대의 Activity/MediaProjection 요청을 제한된 작업자와
+    /// 최대 20대의 Activity/MediaProjection 요청을 제한된 작업자와
     /// 단계별 동시성으로 실행합니다.
     /// </summary>
     public sealed class QuestFleetCoordinator
     {
-        public const int MaximumConcurrentDevices = 16;
+        public const int MaximumConcurrentDevices = Hf31T.MaxDevices;
 
         private readonly SemaphoreSlim _wakeGate;
         private readonly SemaphoreSlim _launchGate;

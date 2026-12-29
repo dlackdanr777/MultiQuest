@@ -1405,7 +1405,9 @@ namespace MultiQuest_Management
             // Low/Minimal: 1스레드, 그 외: 2스레드 (n150 4코어에서 10스트림 × 무제한 = 포화)
             bool lowQuality = _currentQuality is RtspQualityManager.QualityLevel.Low
                            or RtspQualityManager.QualityLevel.Minimal;
-            media.AddOption(lowQuality ? ":avcodec-threads=1" : ":avcodec-threads=2");
+            int threads31T = Hf31T.DecoderThreads(lowQuality, IntegrationTestRuntime.IsEnabled,
+                Environment.GetEnvironmentVariable("MQ_HF31T_THREADS1"));
+            media.AddOption($":avcodec-threads={threads31T}");
 
             if (_disableHardwareDecoding)
             {
