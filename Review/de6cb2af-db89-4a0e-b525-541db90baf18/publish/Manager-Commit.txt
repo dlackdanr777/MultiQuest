@@ -1,0 +1,5 @@
+[Fix] HF31Z R3 영상 복구와 패스스루 보조 판정 통합
+
+- 지속 LostPictures를 기기·세대·세션별로 감지해 해당 PC 플레이어만 재생성하고 cooldown/clean rearm 유지
+- R6 [CT] 레이어를 보조 후보로 분리하고 후보만일 때 제어 비활성, 정식 Pass31Z UNKNOWN 유지
+- 메뉴/포커스/ADB/기기 상태를 독립 확인하고 003728 54경로·20대 UI·ko/en/F11 회귀 검증

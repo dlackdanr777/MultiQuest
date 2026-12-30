@@ -150,4 +150,14 @@
   <data name="StopOne">
     <value>Stop device</value>
   </data>
+  <data name="System31Z" xml:space="preserve"><value>Hide system UI</value></data>
+  <data name="Virtual31Z" xml:space="preserve"><value>Turn on virtual background</value></data>
+  <data name="Reality31Z" xml:space="preserve"><value>Turn off virtual background</value></data>
+  <data name="Checking31Z" xml:space="preserve"><value>Checking background…</value></data>
+  <data name="Unknown31Z" xml:space="preserve"><value>Unknown · reopen at headset home</value></data>
+  <data name="Candidate31Z" xml:space="preserve"><value>{0} · background estimate · {1} ms ago · confirmation required</value></data>
+  <data name="Fix31Z" xml:space="preserve"><value>Fix issues</value></data>
+  <data name="Frozen31Z" xml:space="preserve"><value>Video is frozen</value></data>
+  <data name="Black31Z" xml:space="preserve"><value>Black screen</value></data>
+  <data name="Link31Z" xml:space="preserve"><value>Disconnected</value></data>
 </root>

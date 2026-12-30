@@ -29,6 +29,7 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="DeskChrome31H.xaml"/>
+                <ResourceDictionary Source="Repair31Z.xaml"/>
             </ResourceDictionary.MergedDictionaries>
 
         <local:WallWidthVisibility x:Key="WallWidth"/>
@@ -1451,12 +1452,12 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
                                                             </Style>
                                                         </Button.Style>
                                                     </Button>
-                                                    <Button Width="30" MinHeight="{DynamicResource PickerHeight31V}" MinWidth="26" Margin="2,0,0,0" Padding="2"
-                                                            ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="{Binding ClassroomAccessibleName, StringFormat='{}{0} 미러링 새로고침'}"
-                                                            Click="RefreshTile_Click" CommandParameter="{Binding}">
+                                                    <Button Width="64" Content="{x:Static local:RepairLabels31Z.Fix}" FontSize="12" MinHeight="{DynamicResource PickerHeight31V}" MinWidth="26" Margin="2,0,0,0" Padding="2"
+                                                            ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="{Binding ClassroomAccessibleName, StringFormat='{}{0} 오류 해결'}"
+                                                            Tag="diagnose" Click="RepairClick31Z" CommandParameter="{Binding}">
                                                         <Button.Style>
                                                             <Style TargetType="Button" BasedOn="{StaticResource NeonMini}">
-                                                                <Setter Property="ToolTip" Value="이 기기의 미러링만 새로고침"/>
+                                                                <Setter Property="ToolTip" Value="이 기기의 연결, 영상, 열린 메뉴를 확인합니다."/>
                                                                 <Style.Triggers>
                                                                     <DataTrigger Binding="{Binding ShowDarkWarning}" Value="True">
                                                                         <Setter Property="Background" Value="#694520"/>
@@ -1485,20 +1486,24 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
                                                                 </Style.Triggers>
                                                             </Style>
                                                         </Button.Style>
-                                                        <Path Width="16" Height="16" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                                              StrokeThickness="1.7" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                                              Data="M20 10A8 8 0 1 0 19 16 M20 3V10H13"/>
-                                                    </Button>
+                                                        </Button>
                                                     <Button Content="⋯" MinHeight="{DynamicResource PickerHeight31V}" Margin="1,0,0,0" Style="{StaticResource NeonMini}" MinWidth="28" FontSize="15" Padding="2,0"
                                                             ToolTip="{x:Static local:ButtonLabels31X.Menu}" AutomationProperties.Name="{x:Static local:ButtonLabels31X.Menu}" Click="OpenCardMenu">
                                                         <Button.ContentTemplate>
                                                             <DataTemplate><Path Width="15" Height="3" Stretch="Uniform" Stroke="White" StrokeThickness="3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M2 2L2.1 2 M9 2L9.1 2 M16 2L16.1 2"/></DataTemplate>
                                                         </Button.ContentTemplate>
                                                         <Button.ContextMenu>
-                                                            <ContextMenu Background="#15192F" Foreground="#F2F4FF" BorderBrush="#39405E" Padding="5" DataContext="{Binding PlacementTarget.DataContext,RelativeSource={RelativeSource Self}}">
+                                                            <ContextMenu Opened="BackgroundOpened31Z" Style="{StaticResource Popup31Z}" DataContext="{Binding PlacementTarget.DataContext,RelativeSource={RelativeSource Self}}">
                                                                 <MenuItem Style="{StaticResource TileMenu31H}" Header="{Binding ClassroomLabel}" IsEnabled="False" FontWeight="Bold"/>
                                                                 <MenuItem Style="{StaticResource TileMenu31H}" IsEnabled="False" AutomationProperties.Name="배터리 정보"><MenuItem.Header><TextBlock Text="{Binding Wall.Battery, StringFormat='배터리 {0}'}"/></MenuItem.Header></MenuItem>
                                                                 <MenuItem Style="{StaticResource TileMenu31H}" Header="{x:Static local:ButtonLabels31X.Fullscreen}" Click="OpenDeviceBtn_Click" CommandParameter="{Binding}"/>
+                                                                <MenuItem Style="{StaticResource Symptom31Z}" Header="{x:Static local:RepairLabels31Z.System}" Tag="menu" Click="RepairClick31Z" CommandParameter="{Binding}" ToolTip="프로그램 종료창이 있으면 다시 시작하고, 열린 메뉴만 숨깁니다."/>
+                                                                <MenuItem Style="{StaticResource Symptom31Z}" Header="{x:Static local:RepairLabels31Z.Checking}" IsEnabled="False" Tag="background" Click="BackgroundClick31Z" CommandParameter="{Binding}"/>
+                                                                <MenuItem Style="{StaticResource Symptom31Z}" Header="{x:Static local:RepairLabels31Z.Frozen}" Tag="freeze" Click="RepairClick31Z" CommandParameter="{Binding}" ToolTip="이 PC의 영상만 다시 엽니다."/>
+                                                                <MenuItem Style="{StaticResource Symptom31Z}" Header="{x:Static local:RepairLabels31Z.Black}" Tag="black" Click="RepairClick31Z" CommandParameter="{Binding}" ToolTip="화면 전원을 확인하고 PC 영상을 다시 엽니다."/>
+                                                                <MenuItem Style="{StaticResource Symptom31Z}" Header="{x:Static local:RepairLabels31Z.Link}" Tag="link" Click="RepairClick31Z" CommandParameter="{Binding}" ToolTip="이 기기만 기존 다시 연결 절차를 실행합니다."/>
+                                                                <Separator Style="{StaticResource Rule31Z}"/>
+                                                                <MenuItem Style="{StaticResource TileMenu31H}" Header="문제 기록" IsEnabled="False"/>
                                                                 <MenuItem Style="{StaticResource TileMenu31H}" Header="검은 화면 기록" Tag="black" Click="Field31K_Click" CommandParameter="{Binding}"/>
                                                                 <MenuItem Style="{StaticResource TileMenu31H}" Header="화면 정지 기록" Tag="freeze" Click="Field31K_Click" CommandParameter="{Binding}"/>
                                                                 <MenuItem Style="{StaticResource TileMenu31H}" Header="패스스루 · 기기도 가상 배경" Tag="headset" Click="Field31K_Click" CommandParameter="{Binding}"/>
@@ -1507,7 +1512,7 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
                                                                 <MenuItem Style="{StaticResource TileMenu31H}" Header="정상 확인 · 신고 해제" Tag="clear" Click="Field31K_Click" CommandParameter="{Binding}"/>
                                                                 <MenuItem Style="{StaticResource TileMenu31H}" Header="진단 상세 정보" Click="OpenDiagnosticDetails_Click" CommandParameter="{Binding}" Visibility="{Binding HasDiagnostic, Converter={StaticResource VisibleWhenTrue}}"/>
 
-                                                                <Separator/>
+                                                                <Separator Style="{StaticResource Rule31Z}"/>
                                                                 <MenuItem Style="{StaticResource TileMenu31H}" Header="목록에서 제거" Foreground="#FFB5C6" Click="DeleteDeviceBtn_Click" CommandParameter="{Binding}"/>
                                                             </ContextMenu>
                                                         </Button.ContextMenu>

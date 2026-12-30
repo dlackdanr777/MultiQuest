@@ -1505,6 +1505,7 @@ namespace MultiQuest_Management
             _isStatusCheckRunning = true;
             try
             {
+                ObserveVideo31Z();
                 var targets = Devices
                     .Where(d => d != null && !string.IsNullOrWhiteSpace(d.AgentHost))
                     .ToList();
@@ -4420,6 +4421,7 @@ namespace MultiQuest_Management
 
                 if (reply?.IsAcceptedSuccess == true)
                 {
+                    QueueMenu31Z(device,epoch,deviceId,host,"launch",packageName);
                     stopwatch.Stop();
 
                     LaunchReceipt receipt = null;
@@ -5926,18 +5928,26 @@ namespace MultiQuest_Management
                 return Task.FromResult(TargetChangedReply());
             int port = pinned?.Port ?? (device.AgentStatusPort > 0 ? device.AgentStatusPort : 18080);
 
-            Interlocked.Increment(ref device.AppCommandEpoch);
+            long stopEpoch31Z=Interlocked.Increment(ref device.AppCommandEpoch);
+            string stopId31Z=pinned?.Id ?? device.AgentDeviceId;
+            string stopHost31Z=pinned?.Host ?? device.AgentHost;
             Interlocked.Exchange(ref device.ContentStopTick31U, Environment.TickCount64);
-            return AgentApi.StopAllStoryWingFastDetailedAsync(
-                host: pinned?.Host ?? device.AgentHost,
-                port: port,
-                goHome: false,
-                retryCount: 3,
-                retryIntervalMs: 1_000,
-                goHomeDelayMs: 0,
-                cancellationToken: cancellationToken,
-                expectedDeviceId:
-                    pinned?.Id ?? device.AgentDeviceId);
+            async Task<AgentCommandReply> ObserveStop31Z()
+            {
+                var reply=await AgentApi.StopAllStoryWingFastDetailedAsync(
+                    host: stopHost31Z,
+                    port: port,
+                    goHome: false,
+                    retryCount: 3,
+                    retryIntervalMs: 1_000,
+                    goHomeDelayMs: 0,
+                    cancellationToken: cancellationToken,
+                    expectedDeviceId: stopId31Z).ConfigureAwait(false);
+                if (reply?.IsAcceptedSuccess==true)
+                    QueueMenu31Z(device,stopEpoch31Z,stopId31Z,stopHost31Z,"stop",null);
+                return reply!;
+            }
+            return ObserveStop31Z();
         }
 
         /// <summary>
@@ -7898,6 +7908,7 @@ namespace MultiQuest_Management
             if (_closing31C) return;
             _closing31C = true;
             _isShuttingDown = true;
+            _repairLifetime31Z.Cancel();
             IsEnabled = false;
             // Start draining synchronously. Never re-enter Close inside the first Closing callback.
             var preferences31V = FinishDesk31V();
@@ -10213,7 +10224,7 @@ namespace MultiQuest_Management
                 "headset" => "기기도 가상 배경", "capture" => "PC만 가상 배경", _ => null });
         }
 
-        private async Task Reconnect31KAsync(Device device, bool pcOnly)
+        private async Task Reconnect31KAsync(Device device, bool pcOnly, Func<bool>? automatic31Z=null)
         {
             ArgumentNullException.ThrowIfNull(device);
             ConnectionDiagnosticSnapshot captureIntentDiagnostic =
@@ -10290,7 +10301,7 @@ namespace MultiQuest_Management
 
             if (!recoveryStarted)
             {
-                MessageBox.Show("이 기기는 이미 새로고침 중입니다.");
+                if (automatic31Z==null) MessageBox.Show("이 기기는 이미 새로고침 중입니다.");
                 return;
             }
             device.SetManualReconnectInProgress(true);
@@ -10309,8 +10320,9 @@ namespace MultiQuest_Management
                     recoveryCts.Token);
                 recoverySlotAcquired = true;
 
+                if (automatic31Z!=null && !automatic31Z()) return;
                 result = pcOnly
-                    ? await LocalPlayer31KAsync(device, host, port, recoveryCts.Token, recoveryEpoch)
+                    ? await LocalPlayer31KAsync(device, host, port, recoveryCts.Token, recoveryEpoch, automatic31Z)
                     : await RecoverMirroringAsync(
                     device,
                     host,
@@ -10820,7 +10832,7 @@ namespace MultiQuest_Management
               s.EncoderCadence.WriteTimeouts == baseline.EncoderCadence?.WriteTimeouts));
 
         private async Task<MirroringRecoveryResult> LocalPlayer31KAsync(
-            Device device, string host, int port, CancellationToken token, long epoch)
+            Device device, string host, int port, CancellationToken token, long epoch, Func<bool>? automatic31Z=null)
         {
             var original = device.LastAgentStatus;
             var tile = device.Rtsp;
@@ -10842,6 +10854,11 @@ namespace MultiQuest_Management
                 (s.AutoCapturePause is JsonElement pause && pause.ValueKind == JsonValueKind.Object &&
                  pause.TryGetProperty("paused", out var paused) && paused.ValueKind != JsonValueKind.False))
                 return MirroringRecoveryResult.Failure("기기·전원·공유 상태를 확인하세요. PC 재연결을 보류했어요.",null,s?.StreamGeneration,1);
+            if (automatic31Z!=null && (!automatic31Z() || s.ThermalStatus>=3 || !s.Interactive ||
+                s.DeviceIdle || s.PowerSampleValid!=true || s.PowerSampleAgeMs is not (>=0 and <7000) ||
+                s.FrameAgeMs is not (>=0 and <2000) || s.StreamGeneration!=original?.StreamGeneration ||
+                ConnectionDiagnosticPolicy.IsManualStop(s)))
+                return MirroringRecoveryResult.Failure("영상 자동 복구를 보류했어요.",null,s.StreamGeneration,1);
             return await RecoverPlayerOnlyAsync(host,port,device,s,token,epoch,true);
         }
 

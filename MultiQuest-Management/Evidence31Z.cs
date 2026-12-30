@@ -1,0 +1,496 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.RegularExpressions;
+
+namespace MultiQuest_Management;
+
+internal readonly record struct VideoPoint31Z(long Ms,int Session,long Generation,long Lost,long Bytes,long Frames,int Fps);
+
+internal sealed class VideoWatch31Z
+{
+    private VideoPoint31Z? previous;
+    private long since, losses, firstFrame;
+    private long cooldown;
+    private bool attempted;
+    private long cleanSince;
+    public bool Suspect { get; private set; }
+
+    internal void Reset()
+    {
+        previous=null;
+        Suspect=false;
+        since=losses=0;
+    }
+
+    internal bool Add(VideoPoint31Z p)
+    {
+        var prior=previous;
+        if (prior is {} clean && p.Session==clean.Session && p.Generation==clean.Generation &&
+            p.Ms-clean.Ms is >=500 and <=6500 && p.Lost==clean.Lost && p.Bytes>clean.Bytes)
+        {
+            if (cleanSince==0) cleanSince=clean.Ms;
+            if (p.Ms-cleanSince>=30000) attempted=false;
+        }
+        else cleanSince=0;
+        if (prior is not {} a || p.Session!=a.Session || p.Generation!=a.Generation ||
+            p.Fps!=a.Fps || p.Ms-a.Ms is <500 or >6500 || p.Bytes<=a.Bytes ||
+            p.Frames<a.Frames || p.Lost<=a.Lost || p.Fps is <=0 or >120)
+        {
+            Reset();
+            previous=p;
+            return false;
+        }
+        previous=p;
+        if (since==0) { since=a.Ms; firstFrame=a.Frames; }
+        losses+=p.Lost-a.Lost;
+        long elapsed=p.Ms-since;
+        Suspect=elapsed>=4800 && p.Frames>firstFrame && losses*1000d>=0.70*p.Fps*elapsed;
+        return Suspect;
+    }
+
+    internal bool Reserve(long now)
+    {
+        if (!Suspect || attempted || now<cooldown) return false;
+        attempted=true;
+        cooldown=now+120000;
+        return true;
+    }
+}
+
+internal enum Reality31Z { Unknown, On, Off }
+internal enum BackgroundBasis31Z
+{
+    Unknown,
+    Confirmed,
+    LayerCorroborated,
+    LayerOnly
+}
+
+internal readonly record struct BackgroundEvidence31Z(
+    Reality31Z State,
+    BackgroundBasis31Z Basis,
+    bool CanControl,
+    int LayerSamples,
+    long LayerAgeMs,
+    int? Pid,
+    string Source,
+    string Reason,
+    long DeviceNowSeconds=0,
+    long PcNowSeconds=0,
+    long ClockSkewMs=0,
+    string MenuState="")
+{
+    internal BackgroundEvidence31Z WithoutControl(string reason) =>
+        this with
+        {
+            CanControl = false,
+            Reason = reason
+        };
+
+    internal BackgroundEvidence31Z WithSourceClock31Z(
+        long deviceNow,
+        long pcNow) =>
+        this with
+        {
+            DeviceNowSeconds=deviceNow,
+            PcNowSeconds=pcNow,
+            ClockSkewMs=(deviceNow-pcNow)*1000L
+        };
+
+    internal BackgroundEvidence31Z WithMenuState31Z(
+        string menuState,
+        bool controlSafe) =>
+        this with
+        {
+            CanControl=CanControl && controlSafe,
+            MenuState=menuState,
+            Reason=controlSafe
+                ? Reason
+                : "메뉴 또는 홈 안전 조건 확인 필요"
+        };
+}
+
+internal static class Pass31Z
+{
+    private readonly record struct Signal31Z(long AtMs,Reality31Z State);
+    private readonly record struct Layer31Z(long AtMs,int Pid,int Layers);
+
+    internal static Reality31Z Read(string log,long now,long awakeMs)
+    {
+        var evidence=ReadEvidence(log,now,awakeMs);
+        return evidence.Basis==BackgroundBasis31Z.Confirmed
+            ? evidence.State
+            : Reality31Z.Unknown;
+    }
+
+    internal static BackgroundEvidence31Z ReadEvidence(
+        string log,
+        long now,
+        long awakeMs)
+    {
+        if (awakeMs<4000 || now<1000000000)
+        {
+            return Unknown31Z("기상 상태를 아직 확인하지 못함");
+        }
+
+        var latest=new Dictionary<string,Signal31Z>(
+            StringComparer.Ordinal);
+        var layers=new List<Layer31Z>();
+        bool reverse=false;
+        bool unsafeReality=false;
+        long? previousLayerMs=null;
+        foreach (string raw in log.Split('\n'))
+        {
+            string line=raw.Trim();
+            if (!TryHeader31Z(line,out long atMs,out int pid) ||
+                atMs>now*1000L || now*1000L-atMs>90000L ||
+                now*1000L-atMs+1000L>=awakeMs)
+                continue;
+
+            if (line.Contains(
+                    "CompositorVR: Passthrough usage state changed:",
+                    StringComparison.Ordinal))
+            {
+                if (Regex.IsMatch(
+                        line,
+                        @"app [1-9]|guardian [1-9]",
+                        RegexOptions.CultureInvariant))
+                    unsafeReality=true;
+                if (TryShell31Z(line,out Reality31Z shell))
+                    KeepLatest31Z(latest,"shell",new(atMs,shell));
+            }
+            if (line.Contains(
+                    "PreferenceListener: Preference 'is_displaying_passthrough_content'",
+                    StringComparison.Ordinal) &&
+                TrySuffix31Z(line,"set to ",out Reality31Z pref))
+                KeepLatest31Z(latest,"pref",new(atMs,pref));
+            if (line.Contains(
+                    "EnvironmentLoad: Transition",
+                    StringComparison.Ordinal) &&
+                TryScene31Z(line,out Reality31Z scene))
+                KeepLatest31Z(latest,"scene",new(atMs,scene));
+            if (line.Contains(
+                    "isInFullPassthrough is updated from",
+                    StringComparison.Ordinal) &&
+                TryChange31Z(line,out Reality31Z change))
+                KeepLatest31Z(latest,"change",new(atMs,change));
+
+            if (!line.Contains(
+                    "GetUpdatedLayerState",
+                    StringComparison.Ordinal))
+                continue;
+            var match=Regex.Match(
+                line,
+                @"PT is:\s+([A-Z]+)\s+numLayers:\s+(\d+)",
+                RegexOptions.CultureInvariant);
+            if (!match.Success ||
+                !int.TryParse(
+                    match.Groups[2].Value,
+                    NumberStyles.None,
+                    CultureInfo.InvariantCulture,
+                    out int layerCount))
+                continue;
+            if (!string.Equals(
+                    match.Groups[1].Value,
+                    "ON",
+                    StringComparison.Ordinal))
+            {
+                return Unknown31Z("PT OFF 독립 표본");
+            }
+            if (previousLayerMs.HasValue &&
+                atMs<previousLayerMs.Value)
+                reverse=true;
+            previousLayerMs=atMs;
+            if (layers.Any(x=>x.AtMs==atMs && x.Pid==pid &&
+                x.Layers==layerCount))
+                continue;
+            layers.Add(new(atMs,pid,layerCount));
+        }
+
+        Reality31Z independent=Independent31Z(latest);
+        bool confirmed=latest.TryGetValue("shell",out var shellSignal) &&
+            latest.TryGetValue("pref",out var prefSignal) &&
+            latest.TryGetValue("scene",out var sceneSignal) &&
+            shellSignal.State!=Reality31Z.Unknown &&
+            shellSignal.State==prefSignal.State &&
+            shellSignal.State==sceneSignal.State &&
+            (!latest.TryGetValue("change",out var changeSignal) ||
+                changeSignal.State==shellSignal.State);
+        if (unsafeReality)
+            return Unknown31Z(
+                "Guardian 또는 혼합현실 앱 사용 신호");
+
+        var layer=LayerCandidate31Z(
+            layers,
+            reverse,
+            now,
+            out string layerReason);
+        if (layer==null)
+        {
+            if (confirmed)
+                return new(
+                    shellSignal.State,
+                    BackgroundBasis31Z.Confirmed,
+                    true,
+                    0,
+                    -1,
+                    null,
+                    "confirmed",
+                    "확정 패스스루 신호");
+            return Unknown31Z(layerReason);
+        }
+
+        var point=layer.Value;
+        Reality31Z candidate=point.Layers==0
+            ? Reality31Z.Off
+            : Reality31Z.On;
+        long age=Math.Max(0L,now*1000L-point.AtMs);
+        if (point.Layers is <0 or >1)
+            return Unknown31Z("레이어 수가 0/1이 아님");
+        if (independent!=Reality31Z.Unknown &&
+            independent!=candidate)
+        {
+            return Unknown31Z(
+                "최신 독립 신호와 레이어 후보가 충돌");
+        }
+        if (confirmed)
+        {
+            return new(
+                shellSignal.State,
+                BackgroundBasis31Z.Confirmed,
+                true,
+                LayerSamples:layers
+                    .Count(x=>x.Pid==point.Pid &&
+                        x.AtMs<=point.AtMs),
+                LayerAgeMs:age,
+                Pid:point.Pid,
+                Source:"confirmed",
+                Reason:"확정 신호와 레이어 후보가 일치");
+        }
+        if (independent!=Reality31Z.Unknown)
+        {
+            return new(
+                candidate,
+                BackgroundBasis31Z.LayerCorroborated,
+                true,
+                LayerSamples:Math.Min(3,layers.Count(
+                    x=>x.Pid==point.Pid)),
+                LayerAgeMs:age,
+                Pid:point.Pid,
+                Source:"ct-independent",
+                Reason:"레이어 후보와 독립 신호가 일치");
+        }
+        return new(
+            candidate,
+            BackgroundBasis31Z.LayerOnly,
+            false,
+            LayerSamples:Math.Min(3,layers.Count(
+                x=>x.Pid==point.Pid)),
+            LayerAgeMs:age,
+            Pid:point.Pid,
+            Source:"ct-layers",
+            Reason:"레이어 후보만 있고 독립 확인 필요");
+    }
+
+    private static BackgroundEvidence31Z Unknown31Z(string reason) =>
+        new(
+            Reality31Z.Unknown,
+            BackgroundBasis31Z.Unknown,
+            false,
+            0,
+            -1,
+            null,
+            "unknown",
+            reason);
+
+    private static bool TryHeader31Z(
+        string line,
+        out long atMs,
+        out int pid)
+    {
+        atMs=0;
+        pid=0;
+        var match=Regex.Match(
+            line,
+            @"^\s*(\d+\.\d+)\s+(\d+)\s+\d+");
+        if (match.Success)
+        {
+            return decimal.TryParse(
+                    match.Groups[1].Value,
+                    NumberStyles.AllowDecimalPoint,
+                    CultureInfo.InvariantCulture,
+                    out decimal epoch) &&
+                int.TryParse(
+                    match.Groups[2].Value,
+                    NumberStyles.None,
+                    CultureInfo.InvariantCulture,
+                    out pid) &&
+                (atMs=(long)(epoch*1000m))>0;
+        }
+        match=Regex.Match(
+            line,
+            @"^\s*(\d+\.\d+)\s+");
+        pid=-1;
+        return match.Success &&
+            decimal.TryParse(
+                match.Groups[1].Value,
+                NumberStyles.AllowDecimalPoint,
+                CultureInfo.InvariantCulture,
+                out decimal epochWithoutPid) &&
+            (atMs=(long)(epochWithoutPid*1000m))>0;
+    }
+
+    private static bool TryShell31Z(
+        string line,
+        out Reality31Z state)
+    {
+        var match=Regex.Match(
+            line,
+            @"app 0, guardian 0, shell ([01]), system 0, mask 0, surface_proj 0$",
+            RegexOptions.CultureInvariant);
+        state=match.Success
+            ? match.Groups[1].Value=="1"
+                ? Reality31Z.On
+                : Reality31Z.Off
+            : Reality31Z.Unknown;
+        return match.Success;
+    }
+
+    private static bool TrySuffix31Z(
+        string line,
+        string token,
+        out Reality31Z state)
+    {
+        state=line.EndsWith(
+                token+"1",
+                StringComparison.Ordinal)
+            ? Reality31Z.On
+            : line.EndsWith(
+                token+"0",
+                StringComparison.Ordinal)
+                ? Reality31Z.Off
+                : Reality31Z.Unknown;
+        return state!=Reality31Z.Unknown;
+    }
+
+    private static bool TryScene31Z(
+        string line,
+        out Reality31Z state)
+    {
+        state=Reality31Z.Unknown;
+        if (line.Contains(
+                "ShowingNoneOrEnvironment -> ShowingPassthrough",
+                StringComparison.Ordinal))
+            state=Reality31Z.On;
+        else if (line.Contains(
+                "ShowingPassthrough -> ShowingNoneOrEnvironment",
+                StringComparison.Ordinal))
+            state=Reality31Z.Off;
+        return state!=Reality31Z.Unknown;
+    }
+
+    private static bool TryChange31Z(
+        string line,
+        out Reality31Z state)
+    {
+        var match=Regex.Match(
+            line,
+            @"to value ([01])\b",
+            RegexOptions.CultureInvariant);
+        state=match.Success
+            ? match.Groups[1].Value=="1"
+                ? Reality31Z.On
+                : Reality31Z.Off
+            : Reality31Z.Unknown;
+        return match.Success;
+    }
+
+    private static void KeepLatest31Z(
+        IDictionary<string,Signal31Z> values,
+        string key,
+        Signal31Z value)
+    {
+        if (!values.TryGetValue(key,out var current) ||
+            value.AtMs>=current.AtMs)
+            values[key]=value;
+    }
+
+    private static Reality31Z Independent31Z(
+        IReadOnlyDictionary<string,Signal31Z> values)
+    {
+        var present=values.Values
+            .Where(x=>x.State!=Reality31Z.Unknown)
+            .Select(x=>x.State)
+            .Distinct()
+            .ToArray();
+        return present.Length==1
+            ? present[0]
+            : Reality31Z.Unknown;
+    }
+
+    private static Layer31Z? LayerCandidate31Z(
+        IReadOnlyList<Layer31Z> values,
+        bool reverse,
+        long now,
+        out string reason)
+    {
+        if (reverse)
+        {
+            reason="레이어 표본 시각 역순";
+            return null;
+        }
+        if (values.Count<3)
+        {
+            reason="레이어 표본 3개 미만";
+            return null;
+        }
+        int pid=values[^1].Pid;
+        if (values.Any(x=>x.Pid!=pid))
+        {
+            reason="레이어 PID 변경";
+            return null;
+        }
+        var recent=values
+            .Where(x=>x.Pid==pid)
+            .TakeLast(3)
+            .ToArray();
+        var distinct=recent
+            .Select(x=>x.Layers)
+            .Distinct()
+            .ToArray();
+        if (distinct.Length!=1 || distinct[0] is <0 or >1)
+        {
+            reason="레이어 값 혼합 또는 범위 초과";
+            return null;
+        }
+        for (int index=1;index<recent.Length;index++)
+        {
+            long gap=recent[index].AtMs-recent[index-1].AtMs;
+            if (gap is <1000 or >3500)
+            {
+                reason="레이어 표본 간격이 1~3.5초 범위 밖";
+                return null;
+            }
+        }
+        if (now*1000L-recent[^1].AtMs is <0 or >4000)
+        {
+            reason="마지막 레이어 표본이 4초 초과";
+            return null;
+        }
+        reason="레이어 연속 표본 일치";
+        return recent[^1];
+    }
+
+    internal static bool ShouldSend(string intent, Reality31Z a, Reality31Z b) =>
+        a==b && ((a==Reality31Z.Off && intent is "diagnose" or "real") ||
+                  (a==Reality31Z.On && intent=="virtual"));
+
+    internal static bool ShouldSend(
+        string intent,
+        BackgroundEvidence31Z a,
+        BackgroundEvidence31Z b) =>
+        a.CanControl && b.CanControl &&
+        ShouldSend(intent,a.State,b.State);
+}

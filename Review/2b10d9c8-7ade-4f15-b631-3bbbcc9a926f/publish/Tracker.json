@@ -1,0 +1,302 @@
+{
+  "schemaVersion": 1,
+  "taskId": "local-2b10d9c8-7ade-4f15-b631-3bbbcc9a926f",
+  "project": "MultiQuest",
+  "rulesVersion": "1.14.41@49d7e7eb10114c09bfcf58c3566881c2207970d1",
+  "status": "COMPLETE_WITH_NOT_RUN",
+  "recommended": {
+    "model": "mai-code-2",
+    "effort": "xhigh",
+    "mode": "Precision",
+    "divisionMode": "Director First"
+  },
+  "actual": {
+    "model": null,
+    "effort": null,
+    "mode": "Precision",
+    "reason": "runtime did not expose actual model or effort"
+  },
+  "segments": [
+    {
+      "name": "r3",
+      "featureRunId": "ce53ce98-b422-437e-b281-1681557d9dfd",
+      "correlationId": "2b10d9c8-7ade-4f15-b631-3bbbcc9a926f",
+      "result": "PASS"
+    },
+    {
+      "name": "extra-pass-through-and-003728",
+      "featureRunId": "ce53ce98-b422-437e-b281-1681557d9dfd",
+      "correlationId": "de6cb2af-db89-4a0e-b525-541db90baf18",
+      "result": "PASS_WITH_BLOCKED_INPUT"
+    },
+    {
+      "name": "package",
+      "result": "PASS"
+    }
+  ],
+  "git": {
+    "branch": "HTTP_Test",
+    "baselineHead": "676fec07940b30ae38fbf2177564e13a46708bf9",
+    "changedFiles": 11,
+    "staged": false,
+    "committed": false,
+    "pushed": false
+  },
+  "timingSeconds": null,
+  "build": {
+    "debug": {
+      "exitCode": 0,
+      "errors": 0
+    },
+    "release": {
+      "exitCode": 0,
+      "errors": 0
+    },
+    "publishRelease": {
+      "exitCode": 0,
+      "runtime": "win-x64",
+      "selfContained": true
+    },
+    "publishDebug": {
+      "exitCode": 0,
+      "runtime": "win-x64",
+      "selfContained": true
+    }
+  },
+  "tests": {
+    "historyVersion": 1,
+    "projectKey": "local-b09c6f521328be204a6c01ac65a8df4a",
+    "correlationId": "2b10d9c8-7ade-4f15-b631-3bbbcc9a926f",
+    "relatedCorrelationIds": [
+      "de6cb2af-db89-4a0e-b525-541db90baf18"
+    ],
+    "runCount": null,
+    "history": [
+      {
+        "platform": "WPF",
+        "testId": "hf31z-extra-pass-through",
+        "runId": "hf31z-extra-parser-final",
+        "result": "PASS",
+        "candidates": 5,
+        "approvals": 0,
+        "checks": 33
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31z-replay-combined",
+        "runId": "hf31z-replay-final",
+        "result": "PASS",
+        "records": 9,
+        "paths": 54,
+        "combinedReplayChecks": 363
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31z-mock-adb",
+        "runId": "hf31z-mock-final",
+        "result": "PASS",
+        "passed": 34
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31z-existing-diagnostics",
+        "runId": "hf31z-existing-final",
+        "result": "PASS",
+        "passed": 1537
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31z-r6-regression",
+        "runId": "hf31z-regression-final",
+        "result": "PASS",
+        "passed": 13287
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31z-identity",
+        "runId": "hf31z-identity-final",
+        "result": "PASS",
+        "passed": 115,
+        "failed": 0
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31z-integration-20",
+        "runId": "hf31z-integration-20-final",
+        "result": "PASS",
+        "passed": 18,
+        "failed": 0
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31z-reject-0-21-30",
+        "runId": "hf31z-reject-final",
+        "result": "PASS",
+        "expectedExitCode": 2
+      },
+      {
+        "platform": "WPF",
+        "testId": "ui.design.menus.ko",
+        "runId": "hf31z-ui-ko-final",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "ui.design.menus.en",
+        "runId": "hf31z-ui-en-final",
+        "result": "PASS"
+      },
+      {
+        "platform": "WPF",
+        "testId": "ui.design.fleet20",
+        "runId": "hf31z-ui-fleet20-final",
+        "result": "PASS",
+        "allDisplayedDeltasPositive": true
+      },
+      {
+        "platform": "WPF",
+        "testId": "ui.design.fr",
+        "runId": null,
+        "result": "NOT_RUN",
+        "reason": "UIA button tree did not populate; same-cause retry stopped"
+      },
+      {
+        "platform": "WPF",
+        "testId": "ui.design.dpi125-200",
+        "runId": null,
+        "result": "NOT_RUN",
+        "reason": "only one 100% display available"
+      },
+      {
+        "platform": "WPF",
+        "testId": "actual-quest-pass-through",
+        "runId": null,
+        "result": "NOT_RUN",
+        "reason": "real Quest and ADB input prohibited"
+      }
+    ],
+    "cadence": {
+      "version": 1,
+      "batches": [
+        {
+          "size": "D4",
+          "changes": 2,
+          "trigger": "Risk",
+          "duplicateSkips": 0
+        }
+      ],
+      "foundIssueIds": [
+        "HF31Z-EXTRA-INPUT-MISSING"
+      ]
+    },
+    "workAllocation": {
+      "version": 1,
+      "planned": "Director First",
+      "actual": "Director First",
+      "changeReason": "validated supplied R3 patch, then implemented the related extra parser/replay requirements locally",
+      "features": [
+        {
+          "featureId": "mq.hf31z.ui",
+          "featureRunId": "ce53ce98-b422-437e-b281-1681557d9dfd",
+          "requiredTests": [
+            "pass-through-ct",
+            "003728",
+            "manager-build",
+            "identity",
+            "integration20",
+            "ui-ko-en-device",
+            "fleet20"
+          ],
+          "verified": true
+        }
+      ],
+      "directorModel": "mai-code-2 recommended",
+      "source": "UserConfirmed",
+      "codeProvided": true,
+      "testsProvided": false,
+      "checks": [
+        {
+          "kind": "Static",
+          "result": "PASS",
+          "evidence": "git apply, reverse check, SHA match and call-path assertion"
+        },
+        {
+          "kind": "Build",
+          "result": "PASS",
+          "evidence": "Debug/Release/publish exit 0"
+        },
+        {
+          "kind": "Mock",
+          "result": "PASS",
+          "evidence": "CT/003728/Mock ADB/replay/regression"
+        },
+        {
+          "kind": "Play",
+          "result": "PASS",
+          "evidence": "ko/en/DeviceWindow/F11/fleet20 WPF runs"
+        }
+      ],
+      "prepSeconds": null,
+      "adoption": "Modified",
+      "executorFilesChanged": 6,
+      "reason": "R3 applied as-is; extra logic split formal pass-through state from CT candidate and added localized disabled state"
+    },
+    "issuesVersion": 1,
+    "issues": [
+      {
+        "module": "Input",
+        "featureId": "mq.hf31z.ui",
+        "issueId": "HF31Z-EXTRA-INPUT-MISSING",
+        "status": "Deferred",
+        "symptom": "ExtraTests ZIP, R6-observed.json and raw 003728 rows were absent",
+        "causeStatus": "Confirmed",
+        "cause": "file not present in Downloads",
+        "fix": "reconstructed the explicitly stated normalized cases and synthetic 003728 timeline",
+        "nextCheck": "rerun with original ZIP and compare every normalized row",
+        "testRefs": [],
+        "spanIds": []
+      }
+    ]
+  },
+  "rework": {
+    "productCodeRetries": 0,
+    "testFixtureRetries": 3,
+    "toolFailures": 8,
+    "summary": "legacy timestamp-only fake logs, missing external ZIP, 003728 fixture timing/counter, UIA selection/F11/foreign menu filtering, fr-FR tree readiness",
+    "resolution": "parser compatibility split, monotonic fixtures, external geometry/UIA filtering and no repeated fr retry"
+  },
+  "usage": {
+    "attribution": {
+      "version": 1,
+      "spans": [],
+      "totalNanoAiu": null,
+      "unassignedNanoAiu": null,
+      "reason": "usage ledger unavailable"
+    },
+    "credits": null
+  },
+  "changes": [
+    "MultiQuest-Management/DeviceWindow.xaml",
+    "MultiQuest-Management/Labels/Buttons31X.en.resx",
+    "MultiQuest-Management/Labels/Buttons31X.resx",
+    "MultiQuest-Management/MainWindow.xaml",
+    "MultiQuest-Management/MainWindow.xaml.cs",
+    "MultiQuest-Management/Diagnosis31Z.cs",
+    "MultiQuest-Management/Evidence31Z.cs",
+    "MultiQuest-Management/Monitor31Z.cs",
+    "MultiQuest-Management/QuestMenu31Z.cs",
+    "MultiQuest-Management/Repair31Z.Actions.cs",
+    "MultiQuest-Management/Repair31Z.xaml"
+  ],
+  "risks": [
+    "original ExtraTests ZIP and R6-observed raw data not validated",
+    "real Quest/ADB passthrough and sensor recovery not executed",
+    "125/150/200% DPI and multi-monitor not executed",
+    "actual PC player recovery after a real freeze not executed",
+    "actual model, effort, total time and credits are unknown"
+  ],
+  "nextSteps": [
+    "Run the original ExtraTests ZIP unchanged if it becomes available",
+    "Execute FieldFollowup.md on an approved physical Quest without automated ADB input"
+  ]
+}

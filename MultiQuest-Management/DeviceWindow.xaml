@@ -37,6 +37,8 @@
 
     <!-- ================== 글로벌 리소스(팔레트/스타일) ================== -->
     <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="Repair31Z.xaml"/></ResourceDictionary.MergedDictionaries>
         <Style TargetType="ScrollBar">
             <Style.Triggers>
                 <Trigger Property="Orientation" Value="Vertical">
@@ -164,6 +166,7 @@
             <Setter Property="Foreground" Value="{StaticResource Text}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
         </Style>
+        </ResourceDictionary>
     </Window.Resources>
 
     <!-- ================== 본문 레이아웃 ================== -->
@@ -184,10 +187,10 @@
                 <Border x:Name="TeacherHeader" Grid.Row="0" Background="#14182F" Padding="14,7" DataContext="{Binding CurrentDevice}">
                     <DockPanel>
                         <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
-                            <Button Content="↻" FontSize="17" AutomationProperties.Name="미러링 새로고침" ToolTipService.ShowOnDisabled="True" Click="RefreshTile_Click" CommandParameter="{Binding}">
+                            <Button Content="{x:Static local:RepairLabels31Z.Fix}" FontSize="13" AutomationProperties.Name="{x:Static local:RepairLabels31Z.Fix}" ToolTipService.ShowOnDisabled="True" Tag="diagnose" Click="DeviceDiagnose31Z" CommandParameter="{Binding}">
                                 <Button.Style>
                                     <Style TargetType="Button" BasedOn="{StaticResource NeonMini}">
-                                        <Setter Property="ToolTip" Value="영상이 멈췄을 때 한 번만 누르세요."/>
+                                        <Setter Property="ToolTip" Value="이 기기의 연결, 영상, 열린 메뉴를 확인합니다."/>
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding DiagnosticCode}" Value="MQ-STREAM-003">
                                                 <Setter Property="IsEnabled" Value="False"/>
@@ -199,6 +202,17 @@
                             </Button>
                             <Button Content="기기 정보" Style="{StaticResource NeonMini}" Click="DeviceInfo436" ToolTip="연결과 전원 상태, ID 변경 이력"/>
                             <Button Content="도움" Style="{StaticResource NeonMini}" Click="DeviceHelp436"/>
+                            <Button Content="⋯" MinWidth="40" Style="{StaticResource NeonMini}" Click="OpenRepair31Z" ToolTip="이 기기 문제 해결" AutomationProperties.Name="이 기기 문제 해결">
+                                <Button.ContextMenu>
+                                    <ContextMenu Opened="BackgroundOpened31Z" Style="{StaticResource Popup31Z}" DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                                        <MenuItem Style="{StaticResource Symptom31Z}" Header="{x:Static local:RepairLabels31Z.System}" Tag="menu" Click="DeviceRepair31Z" CommandParameter="{Binding}" ToolTip="프로그램 종료창이 있으면 다시 시작하고, 열린 메뉴만 숨깁니다."/>
+                                        <MenuItem Style="{StaticResource Symptom31Z}" Header="{x:Static local:RepairLabels31Z.Checking}" IsEnabled="False" Tag="background" Click="BackgroundClick31Z" CommandParameter="{Binding}"/>
+                                        <MenuItem Style="{StaticResource Symptom31Z}" Header="{x:Static local:RepairLabels31Z.Frozen}" Tag="freeze" Click="DeviceRepair31Z" CommandParameter="{Binding}" ToolTip="이 PC의 영상만 다시 엽니다."/>
+                                        <MenuItem Style="{StaticResource Symptom31Z}" Header="{x:Static local:RepairLabels31Z.Black}" Tag="black" Click="DeviceRepair31Z" CommandParameter="{Binding}" ToolTip="화면 전원을 확인하고 PC 영상을 다시 엽니다."/>
+                                        <MenuItem Style="{StaticResource Symptom31Z}" Header="{x:Static local:RepairLabels31Z.Link}" Tag="link" Click="DeviceRepair31Z" CommandParameter="{Binding}" ToolTip="이 기기만 기존 다시 연결 절차를 실행합니다."/>
+                                    </ContextMenu>
+                                </Button.ContextMenu>
+                            </Button>
                             <Button x:Name="PresentButton" Content="발표 모드  ·  F11" Style="{StaticResource NeonMini}" Click="Presentation_Click"
                                 Background="#685AF7" BorderBrush="#9388FF" ToolTip="영상만 표시합니다. Esc 또는 F11로 돌아오세요."/>
                         </WrapPanel>

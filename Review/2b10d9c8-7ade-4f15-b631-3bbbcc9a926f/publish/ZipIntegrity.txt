@@ -1,0 +1,3 @@
+MultiQuest-HF31Z-R3-Extra-Debug-win-x64.zip entries=1779 decompressedBytes=558913437 CRC_READ=PASS
+MultiQuest-HF31Z-R3-Extra-Release-win-x64.zip entries=1779 decompressedBytes=558597245 CRC_READ=PASS
+Release extracted files=1779 source files=1779 EXTRACT_COMPARE=PASS

@@ -1,0 +1,11 @@
+evidenceId,kind,count,environment,result,proof
+ui.design.tile-menu.ko,ACTUAL,1,1920x1080 100%,PASS,Evidence/Visual/ko-KR/hf31z-main-menu.png
+ui.design.device-menu.ko,ACTUAL,1,1920x1080 100%,PASS,Evidence/Visual/ko-KR/hf31z-device-1-menu.png
+ui.design.f11.ko,ACTUAL,1,1920x1080 100%,PASS,Evidence/Visual/ko-KR/hf31z-device-1-f11.png
+ui.design.tile-menu.en,ACTUAL,1,1920x1080 100%,PASS,Evidence/Visual/en-US/hf31z-main-menu.png
+ui.design.device-menu.en,ACTUAL,1,1920x1080 100%,PASS,Evidence/Visual/en-US/hf31z-device-1-menu.png
+ui.design.1366x768,ACTUAL,1,1366x768 100%,PASS,Evidence/Visual/en-US/hf31z-layout-1366x768.png
+ui.design.1920,ACTUAL,1,1920x1032 100%,PASS,Evidence/Visual/en-US/hf31z-layout-1920x1032.png
+ui.design.fleet20,ACTUAL,20,1920x1080 100%,PASS,Evidence/Visual/Fleet20/main-menu.png
+pass.r6.synthetic,MOCK,5,CT parser,PASS candidates5 approvals0,Evidence/Tests
+video.003728.synthetic,MOCK,6,003728 3Hz sampling and strides,PASS requests1 per path,Evidence/Tests
