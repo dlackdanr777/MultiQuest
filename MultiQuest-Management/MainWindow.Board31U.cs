@@ -54,6 +54,17 @@ public partial class MainWindow
         AutomationProperties.SetName(b,text);
         return b;
     }
+    private UI.Button SoftTab34(string text,string key)
+    {
+        var tab=BoardButton31U(text);
+        tab.Style=(Style)FindResource("SoftNav34");
+        tab.Content=text;
+        tab.ToolTip=text;
+        tab.MinHeight=_desk.Active.Fold?54:_desk.Board?76:66;
+        tab.FontSize=_desk.Active.Fold?12:_desk.Board?16:14;
+        tab.ContentTemplate=(DataTemplate)FindResource("Icon31X"+key);
+        return tab;
+    }
     private void BuildBoard31U(LessonGroup group,ClassroomChoice? detail=null)
     {
         ClearBoard31U();
@@ -71,9 +82,7 @@ public partial class MainWindow
             ButtonLabels31X.Activity,
             ButtonLabels31X.Brain
         };
-        _mirrorTab=BoardButton31U(ButtonLabels31X.Get("Mirror"));
-        _mirrorTab.Content=ButtonLabels31X.Get("Mirror");
-        _mirrorTab.ContentTemplate=(DataTemplate)FindResource("Icon31XMirror");
+        _mirrorTab=SoftTab34(ButtonLabels31X.Get("Mirror"),"Mirror");
         AutomationProperties.SetAutomationId(_mirrorTab,"AdventureMirror");
         _mirrorTab.Click+=(_,_)=>ShowAdventure(false);
         BoardGroups31U.Children.Add(_mirrorTab);
@@ -81,12 +90,7 @@ public partial class MainWindow
         foreach(var g in Enum.GetValues<LessonGroup>())
         {
             if(!LessonAllowed(new ClassroomChoice(g,0)))continue;
-            var tab=BoardButton31U(labels[(int)g]);
-            tab.Content=labels[(int)g];
-            tab.ContentTemplate=(DataTemplate)FindResource("Icon31X"+g);
-            tab.MinHeight=_desk.Board?66:58;
-            tab.FontSize=_desk.Board?15:13;
-            tab.Padding=new Thickness(1,4,1,4);
+            var tab=SoftTab34(labels[(int)g],g.ToString());
             AutomationProperties.SetAutomationId(tab,"Group31X-"+g);
             if(g==group)_groupTab=tab;
             tab.Click+=(_,_)=>{ BuildBoard31U(g); ShowAdventure(true); };
@@ -123,6 +127,8 @@ public partial class MainWindow
                 LessonGroup.XR=>ClassroomChoice.Images[i], LessonGroup.Farm=>"SmartFarm",
                 LessonGroup.Brain=>"BrainPop",LessonGroup.Coding=>"Coding",
                 LessonGroup.English=>"EnglishTown",_=>"ActivityIcon"};
+            asset=(group is LessonGroup.XR or LessonGroup.Brain or LessonGroup.Farm
+                ? "Soft34/Lessons/" : "Adventure/")+asset;
             try
             {
                 if(!_art.TryGetValue(asset,out var img))
@@ -130,7 +136,7 @@ public partial class MainWindow
                     img=new BitmapImage();
                     img.BeginInit();
                     img.CacheOption=BitmapCacheOption.OnLoad;
-                    img.UriSource=new Uri($"pack://application:,,,/Images/Adventure/{asset}.png");
+                    img.UriSource=new Uri($"pack://application:,,,/Images/{asset}.png");
                     img.EndInit();
                     img.Freeze();
                     _art.Add(asset,img);
@@ -144,7 +150,15 @@ public partial class MainWindow
                 UI.Grid.SetRow(label,1);
                 var picture=new System.Windows.Shapes.Rectangle {Width=300,Height=300,RadiusX=55,RadiusY=55,
                     Fill=new Media.ImageBrush(img){Stretch=Media.Stretch.Uniform}};
-                panel.Children.Add(new UI.Viewbox{Child=picture,Stretch=Media.Stretch.Uniform});
+                var cover=new UI.Grid {Width=324,Height=324};
+                cover.Children.Add(picture);
+                var ring=new System.Windows.Shapes.Rectangle {RadiusX=67,RadiusY=67,StrokeThickness=4,
+                    IsHitTestVisible=false,Stroke=Media.Brushes.MediumPurple};
+                ring.SetBinding(UIElement.VisibilityProperty,new System.Windows.Data.Binding {
+                    Source=b,Path=new PropertyPath(AdventureBoard.ArmedProperty),
+                    Converter=new UI.BooleanToVisibilityConverter() });
+                cover.Children.Add(ring);
+                panel.Children.Add(new UI.Viewbox{Child=cover,Stretch=Media.Stretch.Uniform});
                 panel.Children.Add(label);
                 b.Content=panel;
             }

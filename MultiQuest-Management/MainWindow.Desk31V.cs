@@ -71,7 +71,16 @@ public partial class MainWindow
             }
         }
         BoardPane31U.Width=RailWidth();
+        SizeActions34();
         QueueDesk31V();
+    }
+    private void SizeActions34()
+    {
+        if(Actions31V==null || ClassroomLaunch==null || ClassroomStop==null)return;
+        var dims=SoftActions34.Measure(ActualWidth,ActualHeight);
+        Actions31V.Width=dims.Width;
+        ClassroomLaunch.MinHeight=ClassroomStop.MinHeight=dims.Height;
+        ClassroomLaunch.FontSize=ClassroomStop.FontSize=dims.Font;
     }
     private void QueueDesk31V(object? sender=null,EventArgs? args=null)
     {
@@ -145,8 +154,7 @@ public partial class MainWindow
         Fold31V.HorizontalAlignment=System.Windows.HorizontalAlignment.Stretch;
         Fold31V.Padding=new Thickness(m.Fold?2:10,4,m.Fold?2:10,4);
 
-        ClassroomLaunch.MinHeight=ClassroomStop.MinHeight=_desk.Board?60:48;
-        ClassroomLaunch.FontSize=ClassroomStop.FontSize=m.Fold?12:_desk.Board?16:14;
+        SizeActions34();
         foreach(var b in new[]{DeskModeButton,ViewPicked31V,Fold31V,Options31V})b.MinHeight=_desk.Board?48:40;
         if(m.Fold)Fold31V.MinHeight=56;
         Resources["PickerHeight31V"]=_desk.Board?44d:32d;
@@ -236,5 +244,15 @@ public partial class MainWindow
             System.Windows.Automation.AutomationProperties.SetName(pair.Control,pair.Text);
             pair.Control.ToolTip=pair.Text;
         }
+    }
+}
+
+internal static class SoftActions34
+{
+    internal static (double Width,double Height,double Font) Measure(double width,double height)
+    {
+        double fraction=Math.Clamp((width-820)/680,0,1);
+        double scale=Math.Min(fraction,Math.Clamp((height-500)/340,0,1));
+        return (Math.Round(304+174*fraction),Math.Round(48+16*scale),Math.Round(15+7*scale));
     }
 }

@@ -358,24 +358,24 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
             </StackPanel>
         </DataTemplate>
         <DataTemplate x:Key="Icon31XLaunchClassroom">
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <Viewbox Width="17" Height="17" Margin="0,0,5,0">
+            <Viewbox StretchDirection="DownOnly"><StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Viewbox Width="24" Height="24" Margin="0,0,9,0">
                     <Canvas Width="24" Height="24">
                         <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.9" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M6 3L20 12L6 21Z"/>
                     </Canvas>
                 </Viewbox>
                 <TextBlock Text="{Binding}" VerticalAlignment="Center"/>
-            </StackPanel>
+            </StackPanel></Viewbox>
         </DataTemplate>
         <DataTemplate x:Key="Icon31XAllDeviceStopAppBtn_Click">
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <Viewbox Width="17" Height="17" Margin="0,0,5,0">
+            <Viewbox StretchDirection="DownOnly"><StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Viewbox Width="24" Height="24" Margin="0,0,9,0">
                     <Canvas Width="24" Height="24">
                         <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.9" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M4 4H20V20H4Z"/>
                     </Canvas>
                 </Viewbox>
                 <TextBlock Text="{Binding}" VerticalAlignment="Center"/>
-            </StackPanel>
+            </StackPanel></Viewbox>
         </DataTemplate>
         <DataTemplate x:Key="Icon31XResetTargets">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -421,12 +421,33 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
                 </StackPanel>
             </Viewbox>
         </DataTemplate>
+        <Style x:Key="SoftNav34" TargetType="Button">
+            <Setter Property="Foreground" Value="#F6F7FF"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="NavFrame" CornerRadius="11" Background="{TemplateBinding Background}"
+                                BorderThickness="2" BorderBrush="Transparent" SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="local:AdventureBoard.Armed" Value="True"><Setter TargetName="NavFrame" Property="BorderBrush" Value="#AF9CFF"/></Trigger>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="NavFrame" Property="BorderBrush" Value="#C5BAFF"/></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="NavFrame" Property="BorderBrush" Value="#74F3E4"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="NavFrame" Property="Opacity" Value="0.8"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="NavFrame" Property="Opacity" Value="0.5"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="AdventureCard" TargetType="Button">
             <Setter Property="Foreground" Value="#F3F6FF"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Frame" CornerRadius="18" Background="#161F33" BorderThickness="2" BorderBrush="#283550">
+                        <Border x:Name="Frame" CornerRadius="18" Background="Transparent" BorderThickness="2" BorderBrush="Transparent">
                             <Grid>
                                 <ContentPresenter Margin="9"/>
                                 <Border x:Name="Tick" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Top"
@@ -439,8 +460,7 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
                             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Background" Value="#223152"/></Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="#78E9D8"/></Trigger>
                             <Trigger Property="local:AdventureBoard.Armed" Value="True">
-                                <Setter TargetName="Frame" Property="BorderBrush" Value="#AC9CFF"/>
-                                <Setter TargetName="Frame" Property="Background" Value="#232544"/>
+                                <Setter Property="Foreground" Value="#C6BAFF"/>
                                 <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -449,88 +469,109 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
             </Setter>
         </Style>
         <DataTemplate x:Key="Icon31XMirror">
-            <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Center">
-                <StackPanel Orientation="Vertical">
-                    <Viewbox Width="28" Height="28" Margin="0,0,0,5" HorizontalAlignment="Center">
-                        <Canvas Width="24" Height="24">
-                            <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.9" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M2 3H22V18H2Z M12 3V22 M2 10H22 M7 22H17"/>
-                        </Canvas>
-                    </Viewbox>
-                    <TextBlock Text="{Binding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                </StackPanel>
-            </Viewbox>
+            <Grid IsHitTestVisible="False">
+                <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <Border CornerRadius="9,9,2,2" Background="#DBE6F4">
+                    <Border CornerRadius="9,9,2,2" RenderOptions.BitmapScalingMode="HighQuality">
+                        <Border.Background>
+                            <ImageBrush ImageSource="Images/Soft34/Sidebar/Mirroring.png" Stretch="Uniform"/>
+                        </Border.Background>
+                    </Border>
+                </Border>
+                <Viewbox Grid.Row="1" StretchDirection="DownOnly" Margin="2,2,2,3">
+                    <TextBlock Text="{Binding}" FontWeight="SemiBold"/>
+                </Viewbox>
+            </Grid>
         </DataTemplate>
         <DataTemplate x:Key="Icon31XXR">
-            <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Center">
-                <StackPanel Orientation="Vertical">
-                    <Viewbox Width="28" Height="28" Margin="0,0,0,5" HorizontalAlignment="Center">
-                        <Canvas Width="24" Height="24">
-                            <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.9" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M5 6H19Q21 6 22 14Q22 18 18 18H16L13 15H11L8 18H6Q2 18 2 14Q3 6 5 6Z M7 11V12 M17 11V12"/>
-                        </Canvas>
-                    </Viewbox>
-                    <TextBlock Text="{Binding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                </StackPanel>
-            </Viewbox>
+            <Grid IsHitTestVisible="False">
+                <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <Border CornerRadius="9,9,2,2" Background="#DBE6F4">
+                    <Border CornerRadius="9,9,2,2" RenderOptions.BitmapScalingMode="HighQuality">
+                        <Border.Background>
+                            <ImageBrush ImageSource="Images/Soft34/Sidebar/XR.png" Stretch="Uniform"/>
+                        </Border.Background>
+                    </Border>
+                </Border>
+                <Viewbox Grid.Row="1" StretchDirection="DownOnly" Margin="2,2,2,3">
+                    <TextBlock Text="{Binding}" FontWeight="SemiBold"/>
+                </Viewbox>
+            </Grid>
         </DataTemplate>
         <DataTemplate x:Key="Icon31XCoding">
-            <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Center">
-                <StackPanel Orientation="Vertical">
-                    <Viewbox Width="28" Height="28" Margin="0,0,0,5" HorizontalAlignment="Center">
-                        <Canvas Width="24" Height="24">
-                            <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.9" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M7 7L2 12L7 17 M17 7L22 12L17 17 M14 4L10 20"/>
-                        </Canvas>
-                    </Viewbox>
-                    <TextBlock Text="{Binding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                </StackPanel>
-            </Viewbox>
+            <Grid IsHitTestVisible="False">
+                <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <Border CornerRadius="9,9,2,2" Background="#DBE6F4">
+                    <Border CornerRadius="9,9,2,2" RenderOptions.BitmapScalingMode="HighQuality">
+                        <Border.Background>
+                            <ImageBrush ImageSource="Images/Soft34/Sidebar/Coding.png" Stretch="Uniform"/>
+                        </Border.Background>
+                    </Border>
+                </Border>
+                <Viewbox Grid.Row="1" StretchDirection="DownOnly" Margin="2,2,2,3">
+                    <TextBlock Text="{Binding}" FontWeight="SemiBold"/>
+                </Viewbox>
+            </Grid>
         </DataTemplate>
         <DataTemplate x:Key="Icon31XEnglish">
-            <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Center">
-                <StackPanel Orientation="Vertical">
-                    <Viewbox Width="28" Height="28" Margin="0,0,0,5" HorizontalAlignment="Center">
-                        <Canvas Width="24" Height="24">
-                            <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.9" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M3 4H21V17H12L6 21V17H3Z M8 14L11 7H13L16 14M10 12H14"/>
-                        </Canvas>
-                    </Viewbox>
-                    <TextBlock Text="{Binding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                </StackPanel>
-            </Viewbox>
+            <Grid IsHitTestVisible="False">
+                <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <Border CornerRadius="9,9,2,2" Background="#DBE6F4">
+                    <Border CornerRadius="9,9,2,2" RenderOptions.BitmapScalingMode="HighQuality">
+                        <Border.Background>
+                            <ImageBrush ImageSource="Images/Soft34/Sidebar/Language.png" Stretch="Uniform"/>
+                        </Border.Background>
+                    </Border>
+                </Border>
+                <Viewbox Grid.Row="1" StretchDirection="DownOnly" Margin="2,2,2,3">
+                    <TextBlock Text="{Binding}" FontWeight="SemiBold"/>
+                </Viewbox>
+            </Grid>
         </DataTemplate>
         <DataTemplate x:Key="Icon31XFarm">
-            <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Center">
-                <StackPanel Orientation="Vertical">
-                    <Viewbox Width="28" Height="28" Margin="0,0,0,5" HorizontalAlignment="Center">
-                        <Canvas Width="24" Height="24">
-                            <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.9" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M12 21V13Q12 4 22 3Q22 14 12 14 M12 18Q3 18 2 9Q10 9 12 16 M7 21H17"/>
-                        </Canvas>
-                    </Viewbox>
-                    <TextBlock Text="{Binding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                </StackPanel>
-            </Viewbox>
+            <Grid IsHitTestVisible="False">
+                <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <Border CornerRadius="9,9,2,2" Background="#DBE6F4">
+                    <Border CornerRadius="9,9,2,2" RenderOptions.BitmapScalingMode="HighQuality">
+                        <Border.Background>
+                            <ImageBrush ImageSource="Images/Soft34/Sidebar/SmartFarm.png" Stretch="Uniform"/>
+                        </Border.Background>
+                    </Border>
+                </Border>
+                <Viewbox Grid.Row="1" StretchDirection="DownOnly" Margin="2,2,2,3">
+                    <TextBlock Text="{Binding}" FontWeight="SemiBold"/>
+                </Viewbox>
+            </Grid>
         </DataTemplate>
         <DataTemplate x:Key="Icon31XActivity">
-            <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Center">
-                <StackPanel Orientation="Vertical">
-                    <Viewbox Width="28" Height="28" Margin="0,0,0,5" HorizontalAlignment="Center">
-                        <Canvas Width="24" Height="24">
-                            <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.9" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M12 5A2 2 0 1 1 16 5A2 2 0 1 1 12 5 M4 12L8 9H13L17 13L21 11 M12 9L9 15L15 17L17 22 M9 15L6 20H2"/>
-                        </Canvas>
-                    </Viewbox>
-                    <TextBlock Text="{Binding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                </StackPanel>
-            </Viewbox>
+            <Grid IsHitTestVisible="False">
+                <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <Border CornerRadius="9,9,2,2" Background="#DBE6F4">
+                    <Border CornerRadius="9,9,2,2" RenderOptions.BitmapScalingMode="HighQuality">
+                        <Border.Background>
+                            <ImageBrush ImageSource="Images/Soft34/Sidebar/Activity.png" Stretch="Uniform"/>
+                        </Border.Background>
+                    </Border>
+                </Border>
+                <Viewbox Grid.Row="1" StretchDirection="DownOnly" Margin="2,2,2,3">
+                    <TextBlock Text="{Binding}" FontWeight="SemiBold"/>
+                </Viewbox>
+            </Grid>
         </DataTemplate>
         <DataTemplate x:Key="Icon31XBrain">
-            <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Center">
-                <StackPanel Orientation="Vertical">
-                    <Viewbox Width="28" Height="28" Margin="0,0,0,5" HorizontalAlignment="Center">
-                        <Canvas Width="24" Height="24">
-                            <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.9" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M12 5C11 1 5 2 6 7C1 7 1 14 4 15C2 20 8 23 12 19C16 23 22 20 20 15C23 14 23 7 18 7C19 2 13 1 12 5V19 M5 12Q9 12 8 9 M19 12Q15 12 16 9 M12 15Q8 14 8 17 M12 15Q16 14 16 17"/>
-                        </Canvas>
-                    </Viewbox>
-                    <TextBlock Text="{Binding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                </StackPanel>
-            </Viewbox>
+            <Grid IsHitTestVisible="False">
+                <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <Border CornerRadius="9,9,2,2" Background="#DBE6F4">
+                    <Border CornerRadius="9,9,2,2" RenderOptions.BitmapScalingMode="HighQuality">
+                        <Border.Background>
+                            <ImageBrush ImageSource="Images/Soft34/Sidebar/BrainPop.png" Stretch="Uniform"/>
+                        </Border.Background>
+                    </Border>
+                </Border>
+                <Viewbox Grid.Row="1" StretchDirection="DownOnly" Margin="2,2,2,3">
+                    <TextBlock Text="{Binding}" FontWeight="SemiBold"/>
+                </Viewbox>
+            </Grid>
         </DataTemplate>
         <DataTemplate x:Key="Icon31XBack">
             <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Center">
@@ -795,7 +836,7 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
             <DockPanel>
                                     <UniformGrid x:Name="Actions31V" Columns="2" DockPanel.Dock="Right" Width="298">
                                         <Button x:Name="ClassroomLaunch" AutomationProperties.AutomationId="ClassroomLaunch" Style="{StaticResource Desk}" Padding="1" Background="#6954E7" Click="LaunchClassroom" Content="{x:Static local:ButtonLabels31X.LaunchAll}" IsEnabled="False"/>
-                                        <Button x:Name="ClassroomStop" AutomationProperties.AutomationId="ClassroomStop" Style="{StaticResource Desk}" Padding="1" Background="#482438" Foreground="#FFB4C1" Click="AllDeviceStopAppBtn_Click" Content="{x:Static local:ButtonLabels31X.StopAll}" IsEnabled="False"/>
+                                        <Button x:Name="ClassroomStop" AutomationProperties.AutomationId="ClassroomStop" Style="{StaticResource Desk}" Padding="1" Background="#632B40" Foreground="#FFD2DB" Click="AllDeviceStopAppBtn_Click" Content="{x:Static local:ButtonLabels31X.StopAll}" IsEnabled="False"/>
                                     </UniformGrid>
                 <StackPanel Visibility="Collapsed" DockPanel.Dock="Right" Orientation="Horizontal">
                     <Button Style="{StaticResource Desk}" x:Name="DeskModeButton" AutomationProperties.AutomationId="DeskMode31X" ContentTemplate="{StaticResource Icon31XChangeMode31V}" Click="ChangeMode31V" Content="{x:Static local:ButtonLabels31X.Laptop}" ToolTip="{x:Static local:ButtonLabels31X.Laptop}"/>

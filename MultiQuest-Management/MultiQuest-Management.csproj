@@ -224,5 +224,7 @@
 
   <ItemGroup>
     <Resource Include="Images\Adventure\*.png" />
+    <Resource Include="Images\Soft34\Lessons\*.png" />
+    <Resource Include="Images\Soft34\Sidebar\*.png" />
   </ItemGroup>
 </Project>

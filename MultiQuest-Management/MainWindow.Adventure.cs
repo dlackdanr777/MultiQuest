@@ -24,6 +24,8 @@ public partial class MainWindow
     {
         if(!catalog && _catalogVisible)ClearBoard31U();
         _catalogVisible=catalog;
+        if(_mirrorTab!=null)AdventureBoard.SetArmed(_mirrorTab,!catalog);
+        if(_groupTab!=null)AdventureBoard.SetArmed(_groupTab,catalog);
         if(_mirrorTab!=null)_mirrorTab.Background=catalog?BoardNormal31U:BoardSelected31U;
         if(_groupTab!=null)_groupTab.Background=catalog?BoardSelected31U:BoardNormal31U;
         // Keep the video hosts attached and measured across navigation.
