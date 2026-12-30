@@ -25,19 +25,22 @@ public partial class MainWindow
         internal required string Host,Id,Boot,Session;
         internal int Port;
         internal long At,Next;
+        internal string EndReason="removed";
+        internal bool Gap;
         internal bool Busy,Cancelled;
         internal string Reply="요청 준비";
     }
     private sealed record Dispatch31P(string Device,string Host,int Port,string Boot,string Session,long At);
 
-    private bool Eligible31P(Device d,out string boot,out long at,out string phase,bool inspectPause=false)
+    private bool Eligible31P(Device d,out string boot,out long at,out string phase,bool inspectPause=false,bool inspectGap=false)
     {
         boot=phase=""; at=0;
         var s=d.LastAgentStatus;
         var stamp=d.ConnectionDiagnostic.Snapshot.LastStatusResponseUtc;
         if(ScopeBlocked || IntegrationTestRuntime.ReceiveIsolation){phase="검색 또는 격리 중";return false;}
         if(s==null || !ClassroomTarget.Connected(d)){phase="기기 응답 대기";return false;}
-        if(!stamp.HasValue || (DateTimeOffset.UtcNow-stamp.Value).TotalMilliseconds is <0 or >=7000){
+        double sampleAge=stamp.HasValue ? (DateTimeOffset.UtcNow-stamp.Value).TotalMilliseconds : -1;
+        if(!stamp.HasValue || sampleAge<0 || sampleAge >= (inspectGap ? 11000 : 7000)){
             phase="최신 상태 대기";return false;}
         if(d.HasIdentityConflict || d.HasIdentityNotice || !AgentIdentity.IsValidDeviceId(d.AgentDeviceId) ||
             !string.Equals(d.AgentDeviceId,s.DeviceId,StringComparison.OrdinalIgnoreCase) ||
@@ -72,6 +75,13 @@ public partial class MainWindow
 
     private static int Port31S(Device d)=>d.AgentStatusPort==0?18080:d.AgentStatusPort;
     private readonly Dictionary<Device,string> _reason31S=new();
+    // HF33: keep only the local record during a short poll gap. Do not
+    // extend the Agent lease or relax dispatch/startup eligibility.
+    internal static bool PollGap33(double age,int failed,string? source,bool same)
+        => same && age is >=0 and <11000 &&
+           ((failed==0 && age>=7000) ||
+            (failed is 1 or 2 && source is ("ConnectionTimeout" or "ResponseBodyTimeout" or "ConnectionInterrupted")));
+
     private void Tick31P()
     {
         _requested31P=_supported31P=0;
@@ -88,22 +98,40 @@ public partial class MainWindow
                string.Equals(d.AgentDeviceId,thermalSample.DeviceId,StringComparison.OrdinalIgnoreCase))
                 d.Heat31Y.Observe(thermalSample,at31Y,now);
             if(!d.Heat31Y.Holding)ObserveStartup31U(d);
-            if(!Eligible31P(d,out var boot,out long at,out var phase)){_reason31S[d]=phase;continue;}
-            if(_holds31P.TryGetValue(d,out var h) &&
-                (h.Boot!=boot || h.Host!=d.AgentHost || h.Id!=d.AgentDeviceId || h.Port!=Port31S(d)))continue;
-            // Never renew a hold on cached status. Give a matching, already
-            // validated lease one short polling gap without sending an early end.
+            _holds31P.TryGetValue(d,out var h);
+            bool eligible=Eligible31P(d,out var boot,out long at,out var phase);
             var diag=d.ConnectionDiagnostic.Snapshot;
-            if(diag.ConsecutiveFailures>0)
+            bool same=eligible && h!=null && h.Boot==boot && h.Host==d.AgentHost &&
+                h.Id==d.AgentDeviceId && h.Port==Port31S(d);
+            if(!eligible || (h!=null && !same) || diag.ConsecutiveFailures!=0)
             {
-                if(h!=null && diag.LastStatusResponseUtc is DateTimeOffset last &&
-                    StartupPolicy31U.WaitForPoll(diag.StatusSource,diag.ConsecutiveFailures,
-                        (DateTimeOffset.UtcNow-last).TotalMilliseconds))
+                if(h!=null)
                 {
-                    live.Add(d);
-                    h.Next=0;
+                    double age=diag.LastStatusResponseUtc is DateTimeOffset stamp
+                        ? (DateTimeOffset.UtcNow-stamp).TotalMilliseconds : -1;
+                    // Recheck every non-time guard even if the original check
+                    // stopped at a stale timestamp. Never adopt another sample.
+                    if((eligible || age>=7000) &&
+                       Eligible31P(d,out var gapBoot,out long gapAt,out _,inspectGap:true) &&
+                       PollGap33(age,diag.ConsecutiveFailures,diag.StatusSource,
+                          h.Boot==gapBoot && h.Host==d.AgentHost && h.Id==d.AgentDeviceId &&
+                          h.Port==Port31S(d) && h.At==gapAt))
+                    {
+                        live.Add(d);
+                        h.Gap=true;
+                        _reason31S[d]="상태 응답 대기 · 유지 미확인";
+                        continue;
+                    }
+                    h.EndReason=phase switch {
+                        "최신 상태 대기"=>"stale","잔량 갱신 대기"=>"battery",
+                        "발열 보호 중"=>"thermal","기기에서 화면 공유 중지됨" or "Agent에서 화면 유지 중지됨"=>"stop",
+                        "기기 응답 대기"=>"connection","검색 또는 격리 중"=>"scope",
+                        "기기 등록 확인"=>"identity","주소 또는 네트워크 확인"=>"network",
+                        _=>diag.ConsecutiveFailures!=0?"poll":"eligibility"
+                    };
+                    System.Diagnostics.Trace.WriteLine($"[HF33] end {h.EndReason} ageMs={age:F0} misses={diag.ConsecutiveFailures}");
                 }
-                _reason31S[d]="상태 응답 대기 · 유지 미확인";
+                _reason31S[d]=eligible?"상태 응답 대기 · 유지 미확인":phase;
                 continue;
             }
             if(h==null)
@@ -113,6 +141,7 @@ public partial class MainWindow
             }
             live.Add(d);
             _reason31S[d]=phase switch {
+                "backoff33"=>"화면 유지 반복 감지 · 재요청 대기",
                 "waking"=>"화면 깨우는 중",
                 "wake_limit" or "release_requested_wake_limit"=>"기기를 다시 착용해 주세요",
                 "local_stop"=>"기기에서 유지 중지",
@@ -130,7 +159,12 @@ public partial class MainWindow
                 _reason31S[d]+=$" · 잔량 {batteryInfo.Battery}% · 충전 권장";
             _supported31P++;
             if(phase=="requested")_requested31P++;
-            if(at<h.At)continue;
+            if(at<h.At || (h.Gap && at==h.At))
+            {
+                _reason31S[d]="새 상태 응답 대기";
+                continue;
+            }
+            if(h.Gap){h.Gap=false;h.Next=0;}
             h.At=at;
             if(h.Busy || now<h.Next)continue;
             h.Next=now+8000;
@@ -158,7 +192,7 @@ public partial class MainWindow
                 if(Dispatcher.HasShutdownStarted)return;
                 Dispatch31P? current=await Dispatcher.InvokeAsync(() =>
                 {
-                    if(h.Cancelled || _paused31P || _isShuttingDown || IntegrationTestRuntime.IsEnabled)return null;
+                    if(h.Cancelled || h.Gap || _paused31P || _isShuttingDown || IntegrationTestRuntime.IsEnabled)return null;
                     var row=_holds31P.FirstOrDefault(pair=>ReferenceEquals(pair.Value,h)).Key;
                     if(row==null || !Devices.Contains(row) || row.ConnectionDiagnostic.Snapshot.ConsecutiveFailures!=0 ||
                        !Eligible31P(row,out var currentBoot,out var currentAt,out _) ||
@@ -177,7 +211,7 @@ public partial class MainWindow
             using var request=new HttpRequestMessage(HttpMethod.Post,uri);
             request.Headers.Add("X-MultiQuest-Expected-DeviceId",device);
             request.Headers.Add("X-MultiQuest-Manager","MultiQuest-1");
-            request.Content=new StringContent(JsonSerializer.Serialize(new {device,boot,at,session,action}),Encoding.UTF8,"application/json");
+            request.Content=new StringContent(JsonSerializer.Serialize(new {device,boot,at,session,action,endReason33=end?h.EndReason:""}),Encoding.UTF8,"application/json");
             using var reply=await DisplayHttp31P.SendAsync(request);
             if(!end)feedback=reply.IsSuccessStatusCode?"Agent 반영 대기":$"요청 거절 HTTP {(int)reply.StatusCode}";
             if(!reply.IsSuccessStatusCode)
@@ -216,7 +250,7 @@ public partial class MainWindow
         _ending31P=true;
         var all=_holds31P.Values.ToArray();
         _holds31P.Clear();
-        foreach(var h in all)h.Cancelled=true;
+        foreach(var h in all){h.Cancelled=true;h.EndReason="explicit";}
         try { await Task.WhenAll(all.Select(h=>Send31P(h,true))).WaitAsync(TimeSpan.FromSeconds(4)); }
         catch(TimeoutException){System.Diagnostics.Debug.WriteLine("[31P] end timed out");}
         finally { _ending31P=false; }
@@ -245,7 +279,7 @@ public partial class MainWindow
            t.TryGetProperty("phase",out var v) && v.ValueKind==JsonValueKind.String)
            {
             var phase=v.GetString();
-            return phase is "waiting" or "requested" or "waking" or "wake_limit" or "guard" or
+            return phase is "backoff33" or "waiting" or "requested" or "waking" or "wake_limit" or "guard" or
                 "release_error" or "storage_error" or "local_stop" or "link" or "expired" or "sharing" or
                 "error" or "service" or "teacher" or "power" or "storage" or "reopen" or
                 "release_requested_service" or "release_requested_local_stop" or "release_requested_link" or
