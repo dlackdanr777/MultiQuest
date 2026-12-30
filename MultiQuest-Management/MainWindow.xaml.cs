@@ -266,6 +266,7 @@ namespace MultiQuest_Management
 
         private sealed class RtspRecoveryRequest
         {
+            public AutoPlayer31Z? Automatic31Z { get; set; }
             public required Device Device { get; init; }
             public required string OperationKey { get; init; }
             public required AgentRtspRecoveryTarget Target { get; set; }
@@ -8126,7 +8127,8 @@ namespace MultiQuest_Management
             Device device,
             string reason,
             CancellationToken cancellationToken = default,
-            long? recoveryEpoch = null)
+            long? recoveryEpoch = null,
+            AutoPlayer31Z? automatic31Z = null)
         {
             RtspRecoveryRequest? request =
                 CaptureRtspRecoveryRequest(
@@ -8138,6 +8140,8 @@ namespace MultiQuest_Management
             if (request == null)
                 return false;
 
+            if (automatic31Z!=null) automatic31Z.Reason="queue";
+            request.Automatic31Z=automatic31Z;
             return await QueueRtspRecoveryAsync(request);
         }
 
@@ -8424,7 +8428,7 @@ namespace MultiQuest_Management
                             CreateRtspRecoveryAgent(request);
                         RtspTileViewModel? tile =
                             request.Device.Rtsp;
-                        if (!TryReserveRestart(request))
+                        if (request.Automatic31Z?.Current()==false || !TryReserveRestart(request))
                             return;
 
                         if (tile == null)
@@ -8446,6 +8450,9 @@ namespace MultiQuest_Management
                                 Devices.Count(
                                     device =>
                                         device.Rtsp != null));
+                        linkedCancellation.Token.ThrowIfCancellationRequested();
+                        if (request.Automatic31Z?.Begin(Environment.TickCount64)==false)
+                            return;
                         tile.Start(
                             activeStreams,
                             forceRestart: true);
@@ -10224,7 +10231,7 @@ namespace MultiQuest_Management
                 "headset" => "기기도 가상 배경", "capture" => "PC만 가상 배경", _ => null });
         }
 
-        private async Task Reconnect31KAsync(Device device, bool pcOnly, Func<bool>? automatic31Z=null)
+        private async Task Reconnect31KAsync(Device device, bool pcOnly, AutoPlayer31Z? automatic31Z=null)
         {
             ArgumentNullException.ThrowIfNull(device);
             ConnectionDiagnosticSnapshot captureIntentDiagnostic =
@@ -10237,12 +10244,14 @@ namespace MultiQuest_Management
                             device.LastAgentStatus,
                             captureIntentDiagnostic,
                             DateTimeOffset.UtcNow));
-            device.LastManualRecoveryState =
-                "REQUESTED";
-            device.LastManualRecoveryMessage =
-                string.Empty;
-            device.LastManualRecoveryDurationMs = 0;
+            if (automatic31Z==null)
+            {
+                device.LastManualRecoveryState = "REQUESTED";
+                device.LastManualRecoveryMessage = string.Empty;
+                device.LastManualRecoveryDurationMs = 0;
+            }
 
+            if (automatic31Z!=null && !automatic31Z.Current()) return;
             if (device.HasIdentityConflict)
             {
                 MessageBox.Show(
@@ -10261,6 +10270,7 @@ namespace MultiQuest_Management
 
             if (string.IsNullOrWhiteSpace(host))
             {
+                if (automatic31Z!=null) return;
                 MessageBox.Show("Agent 주소를 찾을 수 없습니다.");
                 return;
             }
@@ -10275,6 +10285,7 @@ namespace MultiQuest_Management
             bool recoveryStarted = false;
             lock (_rtspHealthLock)
             {
+                if (automatic31Z!=null) automatic31Z.Reason="busy";
                 if (_rtspRecoveryPending.IsActive(
                         operationKey))
                 {
@@ -10316,11 +10327,13 @@ namespace MultiQuest_Management
 
             try
             {
+                if (automatic31Z!=null) automatic31Z.Reason="gate";
                 await _deviceRecoveryGate.WaitAsync(
                     recoveryCts.Token);
                 recoverySlotAcquired = true;
 
-                if (automatic31Z!=null && !automatic31Z()) return;
+                if (automatic31Z!=null && !automatic31Z.Current()) return;
+                if (automatic31Z!=null) automatic31Z.Reason="preflight";
                 result = pcOnly
                     ? await LocalPlayer31KAsync(device, host, port, recoveryCts.Token, recoveryEpoch, automatic31Z)
                     : await RecoverMirroringAsync(
@@ -10334,6 +10347,13 @@ namespace MultiQuest_Management
                 if (_isShuttingDown)
                     return;
 
+                if (automatic31Z!=null)
+                {
+                    automatic31Z.Verified=result.Success;
+                    if (automatic31Z.Started)
+                        automatic31Z.Reason=result.Success ? "output_verified" : "restart_unverified";
+                    return;
+                }
                 if (result.Success)
                 {
                     device.MirrorError = null;
@@ -10367,7 +10387,7 @@ namespace MultiQuest_Management
                     operationId: null,
                     streamGeneration: null,
                     level: 0);
-                if (!_isShuttingDown)
+                if (automatic31Z==null && !_isShuttingDown)
                     device.MirrorError = result.Message;
             }
             catch (Exception ex)
@@ -10378,7 +10398,7 @@ namespace MultiQuest_Management
                     streamGeneration: null,
                     level: 0);
                 Debug.WriteLine($"[Recovery] {device.Name} unexpected: {ex}");
-                if (!_isShuttingDown)
+                if (automatic31Z==null && !_isShuttingDown)
                     device.MirrorError = result.Message;
             }
             finally
@@ -10388,17 +10408,22 @@ namespace MultiQuest_Management
                     _deviceRecoveryGate.Release();
 
                 stopwatch.Stop();
-                device.LastManualRecoveryDurationMs =
-                    stopwatch.ElapsedMilliseconds;
-                device.LastManualRecoveryState =
-                    result?.Success == true
-                        ? "PASSED"
-                        : "FAILED";
-                device.LastManualRecoveryMessage =
-                    result?.Message ??
-                    "복구 결과가 생성되지 않았습니다.";
-                device.LastManualRecoveryLevel =
-                    result?.Level ?? 0;
+                if (automatic31Z!=null && !automatic31Z.Verified &&
+                    recoveryCts.IsCancellationRequested) automatic31Z.Reason="cancelled_or_timeout";
+                if (automatic31Z==null)
+                {
+                    device.LastManualRecoveryDurationMs =
+                        stopwatch.ElapsedMilliseconds;
+                    device.LastManualRecoveryState =
+                        result?.Success == true
+                            ? "PASSED"
+                            : "FAILED";
+                    device.LastManualRecoveryMessage =
+                        result?.Message ??
+                        "복구 결과가 생성되지 않았습니다.";
+                    device.LastManualRecoveryLevel =
+                        result?.Level ?? 0;
+                }
                 lock (_rtspHealthLock)
                 {
                     _rtspRecoveryEpochs
@@ -10412,7 +10437,7 @@ namespace MultiQuest_Management
                 if (result != null && !_isShuttingDown)
                 {
                     Debug.WriteLine(
-                        $"[Recovery] device={device.Name} host={host} trigger=MANUAL " +
+                        $"[Recovery] device={device.Name} host={host} trigger={(automatic31Z==null ? "MANUAL" : "AUTO31Z")} " +
                         $"level={result.Level} success={result.Success} " +
                         $"operationId={result.OperationId ?? "-"} " +
                         $"generation={result.StreamGeneration?.ToString() ?? "-"} " +
@@ -10832,7 +10857,7 @@ namespace MultiQuest_Management
               s.EncoderCadence.WriteTimeouts == baseline.EncoderCadence?.WriteTimeouts));
 
         private async Task<MirroringRecoveryResult> LocalPlayer31KAsync(
-            Device device, string host, int port, CancellationToken token, long epoch, Func<bool>? automatic31Z=null)
+            Device device, string host, int port, CancellationToken token, long epoch, AutoPlayer31Z? automatic31Z=null)
         {
             var original = device.LastAgentStatus;
             var tile = device.Rtsp;
@@ -10854,12 +10879,13 @@ namespace MultiQuest_Management
                 (s.AutoCapturePause is JsonElement pause && pause.ValueKind == JsonValueKind.Object &&
                  pause.TryGetProperty("paused", out var paused) && paused.ValueKind != JsonValueKind.False))
                 return MirroringRecoveryResult.Failure("기기·전원·공유 상태를 확인하세요. PC 재연결을 보류했어요.",null,s?.StreamGeneration,1);
-            if (automatic31Z!=null && (!automatic31Z() || s.ThermalStatus>=3 || !s.Interactive ||
+            if (automatic31Z!=null && (!automatic31Z.Current() || s.ThermalStatus>=3 || !s.Interactive ||
                 s.DeviceIdle || s.PowerSampleValid!=true || s.PowerSampleAgeMs is not (>=0 and <7000) ||
                 s.FrameAgeMs is not (>=0 and <2000) || s.StreamGeneration!=original?.StreamGeneration ||
                 ConnectionDiagnosticPolicy.IsManualStop(s)))
                 return MirroringRecoveryResult.Failure("영상 자동 복구를 보류했어요.",null,s.StreamGeneration,1);
-            return await RecoverPlayerOnlyAsync(host,port,device,s,token,epoch,true);
+            if (automatic31Z!=null) automatic31Z.ValidatedAt=Environment.TickCount64;
+            return await RecoverPlayerOnlyAsync(host,port,device,s,token,epoch,true,automatic31Z);
         }
 
         private async Task<MirroringRecoveryResult> RecoverPlayerOnlyAsync(
@@ -10867,7 +10893,7 @@ namespace MultiQuest_Management
             Device device,
             QuestAgentInfo healthyStatus,
             CancellationToken cancellationToken,
-            long recoveryEpoch, bool pcOnly = false)
+            long recoveryEpoch, bool pcOnly = false, AutoPlayer31Z? automatic31Z=null)
         {
             EnsureManualRecoveryCurrent(
                 device,
@@ -10931,7 +10957,8 @@ namespace MultiQuest_Management
                     device,
                     "manual refresh: player only",
                     cancellationToken,
-                    recoveryEpoch);
+                    recoveryEpoch,
+                    automatic31Z);
             if (!playerRestarted)
             {
                 return MirroringRecoveryResult.Failure(

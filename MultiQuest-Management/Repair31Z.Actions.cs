@@ -74,7 +74,8 @@ public partial class MainWindow
             Devices.Count(x=>string.Equals(id,x.AgentDeviceId,StringComparison.OrdinalIgnoreCase))==1;
         if (!AgentIdentity.IsValidDeviceId(id) || !Ready())
         { Tell("수업 명령이 끝난 뒤 기기 연결과 등록 정보를 확인하세요."); return; }
-        if (action!="query" && !_repairBusy31Z.Add(id))
+        bool ownsRepair = action != "query";
+        if (ownsRepair && !_repairBusy31Z.Add(id))
         { Tell("이 기기의 문제를 확인하고 있어요."); return; }
         try
         {
@@ -193,6 +194,6 @@ public partial class MainWindow
             System.Diagnostics.Debug.WriteLine("Repair31Z "+ex.GetType().Name);
             Tell(ex is RepairSetup31Z ? ex.Message : "결과를 확인하지 못했어요. 기기 연결과 헤드셋 화면을 확인하세요.");
         }
-        finally { if (observe==null) _repairBusy31Z.Remove(id); }
+        finally { if (ownsRepair) _repairBusy31Z.Remove(id); }
     }
 }

@@ -1,0 +1,331 @@
+{
+  "schemaVersion": 1,
+  "taskId": "local-9d0d0f34-2b12-4c50-b7c1-4f0f4ce8a7d1",
+  "project": "MultiQuest",
+  "rulesVersion": "1.14.42@a95e8bda0ac1505b741fad6f8ca850b6a3edfa8e",
+  "status": "COMPLETE_WITH_NOT_RUN",
+  "recommended": {
+    "model": "mai-code-2",
+    "effort": "xhigh",
+    "mode": "Precision",
+    "divisionMode": "Director First"
+  },
+  "actual": {
+    "model": "Unknown",
+    "effort": "Unknown",
+    "mode": "Precision",
+    "reason": "runtime did not expose the actual model or effort"
+  },
+  "segments": [
+    {
+      "name": "r4-windows-verification",
+      "featureId": "mq.hf31z.ui",
+      "featureRunId": "ce53ce98-b422-437e-b281-1681557d9dfd",
+      "correlationId": "dcac229a-1b4a-4f0c-ae37-9410f8de0bad",
+      "relatedCorrelationId": "97aa7b73-2a09-435d-8789-bf2f7f0410c3",
+      "result": "COMPLETE_WITH_NOT_RUN"
+    }
+  ],
+  "git": {
+    "branch": "HTTP_Test",
+    "baselineHead": "8c3a8eacdb34d3d2334334a7292c56a0755f437b",
+    "finalHead": "8c3a8eacdb34d3d2334334a7292c56a0755f437b",
+    "remoteHead": "8c3a8eacdb34d3d2334334a7292c56a0755f437b",
+    "changedProductFiles": 5,
+    "staged": false,
+    "committed": false,
+    "pushed": false
+  },
+  "timingSeconds": {
+    "startUtc": "2026-12-30T03:53:06.336Z",
+    "endUtc": "2026-12-30T04:17:17.463Z",
+    "total": 1451.127,
+    "notes": "observed task span; overlapping tool calls are not double-counted"
+  },
+  "build": {
+    "debug": {
+      "runId": "017bbf85-1982-470e-a7cb-825f3d684d25",
+      "exitCode": 0,
+      "errors": 0
+    },
+    "release": {
+      "runId": "b35c59a4-42ba-445f-9fc5-9850fb056aca",
+      "exitCode": 0,
+      "errors": 0
+    },
+    "publishDebug": {
+      "runId": "320523b4-3447-4904-897a-1a38cfadb90a",
+      "exitCode": 0
+    },
+    "publishRelease": {
+      "runId": "ff934e06-546d-46ca-95ac-a38e3c400060",
+      "exitCode": 0
+    }
+  },
+  "tests": {
+    "historyVersion": 1,
+    "projectKey": "local-b09c6f521328be204a6c01ac65a8df4a",
+    "correlationId": "dcac229a-1b4a-4f0c-ae37-9410f8de0bad",
+    "runCount": 13,
+    "history": [
+      {
+        "platform": "WPF",
+        "testId": "r4.replay",
+        "runId": "220a6286-32dd-4ff0-831b-3dda1657f326",
+        "target": ".NET 8 Windows; extracted field records and mock ADB",
+        "method": "tests/run.py",
+        "expected": "Replay 382, paths 54, Guard 16/16, R6 candidates 5/approvals 0, Mock ADB 34, diagnostics 1537",
+        "actual": "Replay 382; all stated counts passed without aggregation",
+        "result": "PASS",
+        "durationMs": 1592
+      },
+      {
+        "platform": "WPF",
+        "testId": "r4.gate",
+        "runId": "f36cd90c-009c-4b47-bc09-ea166fe456f5",
+        "target": "13 recovery situations x 20 devices",
+        "method": "tests/gate.py",
+        "expected": "85 checks; no duplicate or cross-device start; stale/current/heat/epoch/session/throw/defer boundaries",
+        "actual": "Gate checks PASS 85",
+        "result": "PASS",
+        "durationMs": 10330
+      },
+      {
+        "platform": "WPF",
+        "testId": "wpf.build.debug",
+        "runId": "017bbf85-1982-470e-a7cb-825f3d684d25",
+        "result": "PASS",
+        "durationMs": 15235
+      },
+      {
+        "platform": "WPF",
+        "testId": "wpf.build.release",
+        "runId": "b35c59a4-42ba-445f-9fc5-9850fb056aca",
+        "result": "PASS",
+        "durationMs": 13579
+      },
+      {
+        "platform": "WPF",
+        "testId": "identity.suite.115",
+        "runId": "aa54ffa8-e978-426d-8abe-0505315b7f87",
+        "expected": "115 passed, 0 failed",
+        "actual": "115 passed, 0 failed",
+        "result": "PASS",
+        "durationMs": 23296
+      },
+      {
+        "platform": "WPF",
+        "testId": "integration.20-devices.18",
+        "runId": "f908469c-e1bb-446c-94c1-10a479a108f6",
+        "expected": "18 passed, 0 failed",
+        "actual": "18 passed, 0 failed",
+        "result": "PASS",
+        "durationMs": 45531
+      },
+      {
+        "platform": "WPF",
+        "testId": "integration.count-0.exit2",
+        "runId": "96bc1643-6a17-4a55-bab5-93c6a556f3dc",
+        "expected": "exit 2",
+        "actual": "exit 2",
+        "result": "PASS",
+        "durationMs": 2241
+      },
+      {
+        "platform": "WPF",
+        "testId": "integration.count-21.exit2",
+        "runId": "c281f26d-b398-4fd4-a5d5-80c15749fda4",
+        "expected": "exit 2",
+        "actual": "exit 2",
+        "result": "PASS",
+        "durationMs": 2192
+      },
+      {
+        "platform": "WPF",
+        "testId": "integration.count-30.exit2",
+        "runId": "bc24cb30-c0bb-40ca-9307-121bb0bf8c73",
+        "expected": "exit 2",
+        "actual": "exit 2",
+        "result": "PASS",
+        "durationMs": 2132
+      },
+      {
+        "platform": "WPF",
+        "testId": "publish.win-x64.debug",
+        "runId": "320523b4-3447-4904-897a-1a38cfadb90a",
+        "expected": "self-contained exit 0 and product ZIP only",
+        "actual": "exit 0; 1788 entries; CRC PASS; forbidden 0",
+        "result": "PASS",
+        "durationMs": 127926
+      },
+      {
+        "platform": "WPF",
+        "testId": "publish.win-x64.release",
+        "runId": "ff934e06-546d-46ca-95ac-a38e3c400060",
+        "expected": "self-contained exit 0 and product ZIP only",
+        "actual": "exit 0; 1788 entries; CRC PASS; forbidden 0",
+        "result": "PASS",
+        "durationMs": 20182
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31z-extra-33",
+        "runId": null,
+        "result": "NOT_RUN",
+        "reason": "previous Guard publish retained result hashes only; executable input and original log file were unavailable"
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31z-regression-13287",
+        "runId": null,
+        "result": "NOT_RUN",
+        "reason": "previous Guard publish retained result hashes only; executable input and original log file were unavailable"
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31z-real-dispatcher-player-frame",
+        "runId": null,
+        "result": "NOT_RUN",
+        "reason": "IntegrationTestRuntime returns before ObserveVideo31Z; existing 20-device PASS is not a substitute"
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31z-two-window-fieldruns-runtime",
+        "runId": null,
+        "result": "NOT_RUN",
+        "reason": "no approved runtime UI/field harness; source connection and mock gate verified separately"
+      }
+    ],
+    "cadence": {
+      "version": 1,
+      "batches": [
+        {
+          "size": "D4",
+          "changes": 1,
+          "trigger": "Risk",
+          "duplicateSkips": 0
+        }
+      ],
+      "foundIssueIds": []
+    },
+    "workAllocation": {
+      "version": 1,
+      "planned": "Director First",
+      "actual": "Director First",
+      "changeReason": "supplied R4 patch adopted as-is; verification expanded to current product builds and Windows runners",
+      "features": [
+        {
+          "featureId": "mq.hf31z.ui",
+          "featureRunId": "ce53ce98-b422-437e-b281-1681557d9dfd",
+          "requiredTests": [
+            "r4-replay-382",
+            "r4-gate-85",
+            "debug-release",
+            "identity-115",
+            "integration-20-18",
+            "count-0-21-30-exit2",
+            "self-contained-win-x64",
+            "real-dispatcher-player-frame"
+          ],
+          "verified": false
+        }
+      ],
+      "directorModel": "mai-code-2 recommended; actual Unknown",
+      "source": "UserConfirmed",
+      "codeProvided": true,
+      "testsProvided": true,
+      "checks": [
+        {
+          "kind": "Static",
+          "result": "PASS",
+          "evidence": "forward/reverse apply checks, five-file diff and whitespace check"
+        },
+        {
+          "kind": "Build",
+          "result": "PASS",
+          "evidence": "Debug and Release exit 0 with zero errors"
+        },
+        {
+          "kind": "Mock",
+          "result": "PASS",
+          "evidence": "Replay 382 and Gate 85 with 13 situations x 20 devices"
+        },
+        {
+          "kind": "Play",
+          "result": "NOT_RUN",
+          "evidence": "IntegrationTestRuntime bypasses ObserveVideo31Z"
+        }
+      ],
+      "prepSeconds": null,
+      "adoption": "AsIs",
+      "executorFilesChanged": 0,
+      "reason": "R4 patch applied without semantic amendment; no additional product fix was required"
+    },
+    "issuesVersion": 1,
+    "issues": [
+      {
+        "module": "HF31Z-R4",
+        "featureId": "mq.hf31z.ui",
+        "issueId": "HF31Z-R4-REAL-TIMER",
+        "updatedUtc": "2026-12-30T04:17:17.463Z",
+        "status": "PendingVerification",
+        "symptom": "real DispatcherTimer to new displayed frame remains unverified",
+        "causeStatus": "Confirmed",
+        "cause": "IntegrationTestRuntime returns at ObserveVideo31Z entry",
+        "fix": null,
+        "nextCheck": "use an approved non-integration timer/player harness and validate one new displayed frame in a new session",
+        "testRefs": [],
+        "spanIds": []
+      },
+      {
+        "module": "HF31Z-R4",
+        "featureId": "mq.hf31z.ui",
+        "issueId": "HF31Z-LEGACY-EXTRA-INPUT",
+        "updatedUtc": "2026-12-30T04:17:17.463Z",
+        "status": "Deferred",
+        "symptom": "extra 33 and regression 13287 cannot be rerun from retained Guard publish",
+        "causeStatus": "Confirmed",
+        "cause": "prior review contains only result references and hashes, not executable inputs or original logs",
+        "fix": null,
+        "nextCheck": "restore the approved prior verification archive before rerunning on current R4",
+        "testRefs": [],
+        "spanIds": []
+      }
+    ]
+  },
+  "rework": {
+    "productCodeRetries": 0,
+    "testRetries": 0,
+    "runnerRecovery": 1,
+    "toolFailures": 4,
+    "summary": "one supplied patch applied as-is; Python alias/history syntax/integration stderr wrapper/ZIP inline quoting issues were corrected without changing product code"
+  },
+  "usage": {
+    "attribution": {
+      "version": 1,
+      "spans": [],
+      "totalNanoAiu": null,
+      "unassignedNanoAiu": null,
+      "reason": "usage ledger unavailable; feature, test and run IDs are preserved"
+    },
+    "credits": "Unknown"
+  },
+  "changes": [
+    "MultiQuest-Management/Evidence31Z.cs",
+    "MultiQuest-Management/MainWindow.FieldRecorder.cs",
+    "MultiQuest-Management/MainWindow.xaml.cs",
+    "MultiQuest-Management/Monitor31Z.cs",
+    "MultiQuest-Management/Repair31Z.Actions.cs"
+  ],
+  "risks": [
+    "actual taskId was unavailable; local-9d0d0f34-2b12-4c50-b7c1-4f0f4ce8a7d1 is a local report identifier only",
+    "real Quest/ADB, actual DispatcherTimer/player frame and two-window runtime remain NOT_RUN",
+    "FieldRuns autoPlayer31Z runtime samples were connected and statically checked but not emitted in this environment",
+    "legacy extra 33 and regression 13287 were not rerun because their executable inputs are unavailable",
+    "requested rules SHA and current Development-Rules main differ; the exact requested SHA was used and latest main was recorded"
+  ],
+  "nextSteps": [
+    "Run an approved field ZIP against a real supported harness and inspect autoPlayer31Z samples without adding pixel-based automation",
+    "Restore the prior Guard verification archive if extra 33 and regression 13287 must be re-run on R4"
+  ]
+}

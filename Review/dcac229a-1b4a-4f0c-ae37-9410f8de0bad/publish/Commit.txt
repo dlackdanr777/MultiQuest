@@ -1,0 +1,8 @@
+[Fix] HF31Z R4 비동기 복구 잠금과 재시작 게이트 강화
+
+기기별 조회가 다른 작업의 복구 잠금을 해제하지 않도록 보호
+Start 직전 대상 재검증과 120초 이후 30초 연속 정상 재무장 적용
+자동 복구와 수동 기록을 분리해 FieldRuns에 probes/starts/outcome 기록
+Replay·Gate·Debug/Release·Identity·20대 통합과 ZIP 무결성 검증
+
+NOT_RUN: 실타이머 새 표시 프레임, 실제 두 창/ADB/FieldRuns, 추가 33/회귀 13287 현행 재실행

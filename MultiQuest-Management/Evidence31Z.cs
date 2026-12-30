@@ -24,15 +24,22 @@ internal sealed class VideoWatch31Z
         since=losses=0;
     }
 
-    internal bool Add(VideoPoint31Z p)
+    // Samples use statistics time. Only the monotonic clock measures the lockout.
+    private long priorTick;
+    internal bool Add(VideoPoint31Z p) => Add(p,p.Ms);
+
+    internal bool Add(VideoPoint31Z p,long now)
     {
         var prior=previous;
-        if (prior is {} clean && p.Session==clean.Session && p.Generation==clean.Generation &&
+        long tick=priorTick;
+        priorTick=now;
+        if (attempted && tick>=cooldown && now-tick is >=500 and <=6500 &&
+            prior is {} clean && p.Session==clean.Session && p.Generation==clean.Generation &&
             p.Ms-clean.Ms is >=500 and <=6500 && p.Lost==clean.Lost && p.Bytes>clean.Bytes &&
             p.Frames>clean.Frames && p.Fps==clean.Fps && p.Fps is >0 and <=120)
         {
-            if (cleanSince==0) cleanSince=clean.Ms;
-            if (p.Ms-cleanSince>=30000) attempted=false;
+            if (cleanSince==0) cleanSince=tick;
+            if (now-cleanSince>=30000) attempted=false;
         }
         else cleanSince=0;
         if (prior is not {} a || p.Session!=a.Session || p.Generation!=a.Generation ||
@@ -51,9 +58,16 @@ internal sealed class VideoWatch31Z
         return Suspect;
     }
 
-    internal bool Reserve(long now)
+    internal bool CanProbe(long now) => Suspect && !attempted && now>=cooldown;
+
+    internal bool Reserve(long now) => CanProbe(now) && MarkStarting(now);
+
+    // The monitor may clear the sample window while waiting for the recovery gate.
+    // Only the owner of the captured, revalidated session calls this on the dispatcher.
+    internal bool MarkStarting(long now)
     {
-        if (!Suspect || attempted || now<cooldown) return false;
+        if (attempted || now<cooldown) return false;
+        cleanSince=0;
         attempted=true;
         cooldown=now+120000;
         return true;
@@ -498,4 +512,41 @@ internal static class Pass31Z
         BackgroundEvidence31Z b) =>
         a.CanControl && b.CanControl && a.Pid==b.Pid &&
         ShouldSend(intent,a.State,b.State);
+}
+
+internal sealed class AutoPlayer31Z
+{
+    private readonly Func<bool> _current;
+    private readonly VideoWatch31Z _video;
+    private readonly Action<string> _log;
+    internal bool Started { get; private set; }
+    internal bool Verified { get; set; }
+    internal long? ValidatedAt { get; set; }
+    internal string Reason { get; set; } = "preflight";
+
+    internal AutoPlayer31Z(Func<bool> current, VideoWatch31Z video, Action<string> log)
+    {
+        _current = current;
+        _video = video;
+        _log = log;
+    }
+
+    internal bool Current() => _current();
+
+    internal bool Begin(long now)
+    {
+        if (Started || !Current()) return false;
+        if (ValidatedAt is not long at || now-at is <0 or >3500)
+        {
+            Reason="expired_preflight";
+            return false;
+        }
+        if (!_video.MarkStarting(now)) return false;
+        Started=true;
+        Reason="player";
+        _log("starting");
+        return true;
+    }
+
+    internal string Result => !Started ? "deferred" : Verified ? "verified" : "failed";
 }

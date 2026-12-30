@@ -1,0 +1,5 @@
+[Fix] HF31Z R4 비동기 복구 잠금과 재시작 게이트 강화
+
+- 기기별 조회 잠금 해제, Start 직전 재검증, 120초 후 30초 연속 정상 재무장과 자동 복구 기록을 적용했습니다.
+- Replay 382, Gate 85, Debug/Release, Identity 115/115, 20대 통합 18/18, 0/21/30대 종료 코드 2를 검증했습니다.
+- self-contained win-x64 Debug/Release ZIP은 CRC와 테스트·로그 오염 검사를 통과했으며, 실타이머/실기기/FieldRuns와 추가 33/13287 현행 재실행은 NOT_RUN입니다.

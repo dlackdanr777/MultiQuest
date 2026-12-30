@@ -125,8 +125,30 @@ public partial class MainWindow
         internal long Epoch;
         internal bool Connected;
         internal long LastMenu=long.MinValue;
+        internal long NextProbe;
+        internal int Probes, Starts;
+        internal long LastAt;
+        internal string Outcome="idle", Reason="";
+
+        internal void Record(string outcome,string reason)
+        {
+            LastAt=Environment.TickCount64;
+            Outcome=outcome;
+            Reason=reason;
+            if (outcome=="probe") Probes++;
+            if (outcome=="starting") Starts++;
+            System.Diagnostics.Debug.WriteLine($"[31Z] auto-player {outcome} {reason} probe={Probes} start={Starts}");
+        }
     }
     private readonly ConditionalWeakTable<Device,MonitorState31Z> _monitors31Z=new();
+    private object? AutoSample31Z(Device device,long now)
+    {
+        if (!_monitors31Z.TryGetValue(device,out var m) || m.Id!=device.AgentDeviceId ||
+            m.Host!=device.AgentHost || m.Probes==0) return null;
+        return new { probes=m.Probes, starts=m.Starts, outcome=m.Outcome, reason=m.Reason,
+            ageMs=Math.Max(0L,now-m.LastAt) };
+    }
+
     private bool IsSuspect31Z(Device d)=>_monitors31Z.TryGetValue(d,out var m) &&
         m.Id==d.AgentDeviceId && m.Host==d.AgentHost && ReferenceEquals(m.Tile,d.Rtsp) && m.Video.Suspect;
 
@@ -143,6 +165,12 @@ public partial class MainWindow
             { m.Connected=false; m.Video.Reset(); continue; }
             if (!ClassroomTarget.Connected(d)) { m.Video.Reset(); continue; }
             bool connected=!m.Connected || id!=m.Id || m.Host!=d.AgentHost;
+            if (m.Id!=id || m.Host!=d.AgentHost)
+            {
+                m=new MonitorState31Z();
+                _monitors31Z.Remove(d);
+                _monitors31Z.Add(d,m);
+            }
             if (connected || !ReferenceEquals(t,m.Tile) || epoch!=m.Epoch) m.Video.Reset();
             m.Id=id; m.Host=d.AgentHost; m.Tile=t; m.Connected=true; m.Epoch=epoch;
             if (connected && (m.LastMenu==long.MinValue || Environment.TickCount64-m.LastMenu>60000)) QueueMenu31Z(d,epoch,id,d.AgentHost,"connect",null);
@@ -156,26 +184,46 @@ public partial class MainWindow
                 (DateTime.UtcNow-t.StatisticsUpdatedUtc).TotalMilliseconds is <0 or >3500)
             { m.Video.Reset(); continue; }
             int session=t.PlayerSessionGeneration;
+            long now=Environment.TickCount64;
             if (!m.Video.Add(new(t.StatisticsUpdatedUtc.Ticks/TimeSpan.TicksPerMillisecond,session,
                 s.StreamGeneration.Value,t.LostPictures,t.DemuxReadBytes,s.EncodedFrameCount.Value,
-                s.EncoderCadence?.TargetFps ?? s.StreamFps))) continue;
+                s.EncoderCadence?.TargetFps ?? s.StreamFps),now)) continue;
             var pinned=ClassroomTarget.Capture(d,Devices);
             if (pinned==null || ClassroomCommandsBlocked || _repairBusy31Z.Contains(id) ||
-                !m.Video.Reserve(Environment.TickCount64)) continue;
-            bool Current()=>!_isShuttingDown && !ClassroomCommandsBlocked && !d.Heat31Y.Holding &&
+                now<m.NextProbe || !m.Video.CanProbe(now)) continue;
+            bool SameTarget()=>!_isShuttingDown && !ClassroomCommandsBlocked && !d.Heat31Y.Holding &&
                 pinned.IsCurrent(Devices) && Interlocked.Read(ref d.AppCommandEpoch)==epoch &&
-                ReferenceEquals(t,d.Rtsp) && t.PlayerSessionGeneration==session &&
-                d.LastAgentStatus?.StreamGeneration==s.StreamGeneration;
-            _=RecoverVideo31Z(d,id,Current);
+                ReferenceEquals(t,d.Rtsp) &&
+                d.IsConnected && !d.HasIdentityNotice && !d.HasIdentityConflict &&
+                d.AgentDeviceId==id && d.AgentHost==m.Host &&
+                d.LastAgentStatus is {} latest && latest.DeviceId==id &&
+                latest.StreamGeneration==s.StreamGeneration && latest.StreamState=="RUNNING" &&
+                latest.Interactive && !latest.DeviceIdle && latest.ThermalStatus<3 &&
+                latest.PowerSampleValid==true && latest.PowerSampleAgeMs is >=0 and <7000 &&
+                !ConnectionDiagnosticPolicy.IsManualStop(latest);
+            bool Current()=>SameTarget() && t.PlayerSessionGeneration==session && t.IsPlaying;
+            _=RecoverVideo31Z(d,id,Current,m,SameTarget);
         }
     }
 
-    private async Task RecoverVideo31Z(Device d,string id,Func<bool> current)
+    private async Task RecoverVideo31Z(Device d,string id,Func<bool> current,MonitorState31Z m,Func<bool> sameTarget)
     {
+        var attempt=new AutoPlayer31Z(current,m.Video,state=>m.Record(state,"player"));
         if (!current() || !_repairBusy31Z.Add(id)) return;
-        try { await Reconnect31KAsync(d,true,current); }
-        catch (Exception ex) { System.Diagnostics.Debug.WriteLine("PC recovery "+ex.GetType().Name); }
-        finally { _repairBusy31Z.Remove(id); }
+        try
+        {
+            m.Record("probe","preflight");
+            await Reconnect31KAsync(d,true,attempt);
+            if (attempt.Started && attempt.Verified && sameTarget()) d.MirrorError=null;
+        }
+        catch (OperationCanceledException) { attempt.Reason="cancelled"; }
+        catch (Exception ex) { attempt.Reason=ex.GetType().Name; }
+        finally
+        {
+            _repairBusy31Z.Remove(id);
+            if (!attempt.Started) m.NextProbe=Environment.TickCount64+15000;
+            m.Record(attempt.Result,attempt.Reason);
+        }
     }
 
     private async void QueueMenu31Z(Device d,long epoch,string id,string host,string intent,string? package)

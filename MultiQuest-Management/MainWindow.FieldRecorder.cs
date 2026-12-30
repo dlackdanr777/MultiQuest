@@ -505,6 +505,7 @@ public partial class MainWindow
                         "capture_first_frame_timeout" => "firstFrameTimeout",
                         _ => "other"
                     },
+                    autoPlayer31Z=window.AutoSample31Z(d,now),
                     issue31K=d.Issue31K, stream31K=s?.StreamState switch { "IDLE" => "IDLE", "RUNNING" => "RUNNING", "STOPPED" => "STOPPED", "FROZEN" => "FROZEN", "STARTING" => "STARTING", "ERROR" => "ERROR", _ => "unknown" }, capture31K=s?.CaptureServiceAlive,
                     frozen=t?.IsFrozen,receiving=t?.Receiving436,displaying=t?.DisplayRecent436,
                     meter=t?.DisplayMeter436,videoMs,bytes=t?.DemuxReadBytes,pictures=t?.DisplayedPictures,
