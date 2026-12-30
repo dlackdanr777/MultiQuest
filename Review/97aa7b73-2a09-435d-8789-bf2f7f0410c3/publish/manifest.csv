@@ -1,0 +1,10 @@
+evidenceId,kind,count,result,proof
+guard.replay,MOCK,380,PASS,Evidence/Logs/original-guard-tests.log
+guard.blocked,MOCK,16,PASS,Evidence/Logs/original-guard-tests.log
+guard.r6,R6 normalized,5,PASS candidate5 approval0,Evidence/Inputs/R6-observed.json
+guard.003728,RAW,233,PASS six paths,Evidence/Inputs/tests/video.csv
+guard.callsite,MOCK,5,PASS,Evidence/Logs/original-callsite-guard.log
+guard.regression,MOCK,13287,PASS,Evidence/Logs/original-regression13287.log
+guard.extra,MOCK,33,PASS,Evidence/Logs/original-extra33.log
+guard.identity,BUILD,115,PASS,Evidence/Logs/original-identity.log
+guard.integration20,BUILD,18,PASS,Evidence/Logs/original-integration20.log

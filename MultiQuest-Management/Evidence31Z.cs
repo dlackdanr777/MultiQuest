@@ -28,7 +28,8 @@ internal sealed class VideoWatch31Z
     {
         var prior=previous;
         if (prior is {} clean && p.Session==clean.Session && p.Generation==clean.Generation &&
-            p.Ms-clean.Ms is >=500 and <=6500 && p.Lost==clean.Lost && p.Bytes>clean.Bytes)
+            p.Ms-clean.Ms is >=500 and <=6500 && p.Lost==clean.Lost && p.Bytes>clean.Bytes &&
+            p.Frames>clean.Frames && p.Fps==clean.Fps && p.Fps is >0 and <=120)
         {
             if (cleanSince==0) cleanSince=clean.Ms;
             if (p.Ms-cleanSince>=30000) attempted=false;
@@ -135,6 +136,9 @@ internal static class Pass31Z
             return Unknown31Z("기상 상태를 아직 확인하지 못함");
         }
 
+        // logcat is collected before date +%s. Use the upper bound of
+        // that second for expiry, including the last partial second.
+        long upperMs=now*1000L+999L;
         var latest=new Dictionary<string,Signal31Z>(
             StringComparer.Ordinal);
         var layers=new List<Layer31Z>();
@@ -145,7 +149,7 @@ internal static class Pass31Z
         {
             string line=raw.Trim();
             if (!TryHeader31Z(line,out long atMs,out int pid) ||
-                atMs>now*1000L || now*1000L-atMs>90000L ||
+                atMs>upperMs || upperMs-atMs>90000L ||
                 now*1000L-atMs+1000L>=awakeMs)
                 continue;
 
@@ -155,7 +159,7 @@ internal static class Pass31Z
             {
                 if (Regex.IsMatch(
                         line,
-                        @"app [1-9]|guardian [1-9]",
+                        @"(?:app|guardian|system|mask|surface_proj) [1-9]",
                         RegexOptions.CultureInvariant))
                     unsafeReality=true;
                 if (TryShell31Z(line,out Reality31Z shell))
@@ -183,15 +187,15 @@ internal static class Pass31Z
                 continue;
             var match=Regex.Match(
                 line,
-                @"PT is:\s+([A-Z]+)\s+numLayers:\s+(\d+)",
+                @"PT is:\s+([A-Z]+)\s+numLayers:\s+(\d+)\s*$",
                 RegexOptions.CultureInvariant);
             if (!match.Success ||
                 !int.TryParse(
                     match.Groups[2].Value,
                     NumberStyles.None,
                     CultureInfo.InvariantCulture,
-                    out int layerCount))
-                continue;
+                    out int layerCount) || pid<=0)
+                return Unknown31Z("레이어 표본 형식 또는 PID 미확인");
             if (!string.Equals(
                     match.Groups[1].Value,
                     "ON",
@@ -220,7 +224,7 @@ internal static class Pass31Z
                 changeSignal.State==shellSignal.State);
         if (unsafeReality)
             return Unknown31Z(
-                "Guardian 또는 혼합현실 앱 사용 신호");
+                "시스템 또는 혼합현실 레이어 사용 신호");
 
         var layer=LayerCandidate31Z(
             layers,
@@ -229,7 +233,8 @@ internal static class Pass31Z
             out string layerReason);
         if (layer==null)
         {
-            if (confirmed)
+            // Invalid samples must veto older transition evidence.
+            if (confirmed && layers.Count==0)
                 return new(
                     shellSignal.State,
                     BackgroundBasis31Z.Confirmed,
@@ -246,7 +251,7 @@ internal static class Pass31Z
         Reality31Z candidate=point.Layers==0
             ? Reality31Z.Off
             : Reality31Z.On;
-        long age=Math.Max(0L,now*1000L-point.AtMs);
+        long age=Math.Max(0L,upperMs-point.AtMs);
         if (point.Layers is <0 or >1)
             return Unknown31Z("레이어 수가 0/1이 아님");
         if (independent!=Reality31Z.Unknown &&
@@ -474,7 +479,7 @@ internal static class Pass31Z
                 return null;
             }
         }
-        if (now*1000L-recent[^1].AtMs is <0 or >4000)
+        if (now*1000L+999L-recent[^1].AtMs is <0 or >4000)
         {
             reason="마지막 레이어 표본이 4초 초과";
             return null;
@@ -491,6 +496,6 @@ internal static class Pass31Z
         string intent,
         BackgroundEvidence31Z a,
         BackgroundEvidence31Z b) =>
-        a.CanControl && b.CanControl &&
+        a.CanControl && b.CanControl && a.Pid==b.Pid &&
         ShouldSend(intent,a.State,b.State);
 }

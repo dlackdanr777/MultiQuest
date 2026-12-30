@@ -1,0 +1,8 @@
+id,severity,status,area,finding,evidence
+GUARD-CT-001,info,confirmed,Passthrough,16 invalid/conflict cases blocked 16/16,Evidence/Logs/original-guard-tests.log
+GUARD-CT-002,info,confirmed,Passthrough,R6 candidate 5/5 and control 0/5,Evidence/Logs/original-guard-tests.log
+GUARD-ADB-001,info,confirmed,Callsite,OFF diagnose broadcast 1; ON/conflict/insufficient/mixed broadcast 0,Evidence/Logs/original-callsite-guard.log
+GUARD-VIDEO-001,info,confirmed,Video,003728 233 rows and 6 paths request once at 00:41:47~49,Evidence/Logs/original-guard-tests.log
+GUARD-VIDEO-002,info,confirmed,Recovery,rearm requires 120s cooldown plus 30s Bytes/Frames progressing clean window,Evidence/Logs/original-guard-tests.log
+GUARD-TIMER-001,warning,not_run,Runtime,real timer/player recreation not executed because IntegrationTestRuntime short-circuits ObserveVideo31Z,Review.md
+GUARD-DEVICE-001,warning,not_run,Device,real Quest/ADB transition not executed,FieldFollowup.md

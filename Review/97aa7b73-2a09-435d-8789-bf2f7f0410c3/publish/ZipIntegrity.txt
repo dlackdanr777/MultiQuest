@@ -1,0 +1,4 @@
+MultiQuest-HF31Z-R3-Guard-Debug-win-x64.zip entries=1779 decompressedBytes=558913977 CRC_READ=PASS
+MultiQuest-HF31Z-R3-Guard-Release-win-x64.zip entries=1779 decompressedBytes=558597785 CRC_READ=PASS
+MultiQuest-HF31Z-R3-Guard-Verification.zip entries=54 decompressedBytes=4100241 CRC_READ=PASS
+Release extracted files=1779 source files=1779 EXTRACT_COMPARE=PASS

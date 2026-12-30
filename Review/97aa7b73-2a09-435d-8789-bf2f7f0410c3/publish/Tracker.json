@@ -1,0 +1,219 @@
+{
+  "schemaVersion": 1,
+  "taskId": "local-97aa7b73-2a09-435d-8789-bf2f7f0410c3",
+  "project": "MultiQuest",
+  "rulesVersion": "1.14.41@6dac3a0b4a2c0ff83e584ee78b4615e117035d61",
+  "status": "COMPLETE_WITH_NOT_RUN",
+  "recommended": {
+    "model": "mai-code-2",
+    "effort": "xhigh",
+    "mode": "Precision",
+    "divisionMode": "Director First"
+  },
+  "actual": {
+    "model": null,
+    "effort": null,
+    "mode": "Precision",
+    "reason": "runtime did not expose actual model or effort"
+  },
+  "segments": [
+    {
+      "name": "guard-review",
+      "featureRunId": "ce53ce98-b422-437e-b281-1681557d9dfd",
+      "correlationId": "97aa7b73-2a09-435d-8789-bf2f7f0410c3",
+      "relatedCorrelationId": "de6cb2af-db89-4a0e-b525-541db90baf18",
+      "result": "PASS_WITH_NOT_RUN"
+    }
+  ],
+  "git": {
+    "branch": "HTTP_Test",
+    "baselineHead": "58a10484632a92fb2af7d156d2144650f3478ce8",
+    "changedFiles": 1,
+    "staged": false,
+    "committed": false,
+    "pushed": false
+  },
+  "timingSeconds": null,
+  "build": {
+    "debug": {
+      "exitCode": 0,
+      "errors": 0
+    },
+    "release": {
+      "exitCode": 0,
+      "errors": 0
+    },
+    "publishDebug": {
+      "exitCode": 0
+    },
+    "publishRelease": {
+      "exitCode": 0
+    }
+  },
+  "tests": {
+    "historyVersion": 1,
+    "projectKey": "local-b09c6f521328be204a6c01ac65a8df4a",
+    "correlationId": "97aa7b73-2a09-435d-8789-bf2f7f0410c3",
+    "runCount": null,
+    "history": [
+      {
+        "platform": "WPF",
+        "testId": "hf31z-guard-original-suite",
+        "runId": "guard-original-01",
+        "result": "PASS",
+        "replay": 380,
+        "paths": 54,
+        "guardBlocked": 16,
+        "mockAdb": 34,
+        "diagnostics": 1537,
+        "r6Candidates": 5,
+        "r6Approvals": 0
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31z-guard-rearm",
+        "runId": "guard-rearm-01",
+        "result": "PASS",
+        "clean": true,
+        "flat": false,
+        "rollback": false
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31z-guard-callsite",
+        "runId": "guard-callsite-01",
+        "result": "PASS",
+        "offBroadcast": 1,
+        "onBroadcast": 0,
+        "conflictBroadcast": 0,
+        "insufficientBroadcast": 0,
+        "mixedBroadcast": 0
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31z-extra-33",
+        "runId": "guard-extra-01",
+        "result": "PASS",
+        "passed": 33
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31z-regression-13287",
+        "runId": "guard-regression-01",
+        "result": "PASS",
+        "passed": 13287
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31z-identity",
+        "runId": "guard-identity-01",
+        "result": "PASS",
+        "passed": 115,
+        "failed": 0
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31z-integration-20",
+        "runId": "guard-integration-20-01",
+        "result": "PASS",
+        "passed": 18,
+        "failed": 0
+      },
+      {
+        "platform": "WPF",
+        "testId": "hf31z-real-player-recreate",
+        "runId": null,
+        "result": "NOT_RUN",
+        "reason": "IntegrationTestRuntime returns before ObserveVideo31Z; real player/timer evidence unavailable"
+      }
+    ],
+    "cadence": {
+      "version": 1,
+      "batches": [
+        {
+          "size": "D4",
+          "changes": 1,
+          "trigger": "Risk",
+          "duplicateSkips": 0
+        }
+      ],
+      "foundIssueIds": []
+    },
+    "workAllocation": {
+      "version": 1,
+      "planned": "Director First",
+      "actual": "Director First",
+      "changeReason": "validated supplied one-file patch and added external callsite/rearm evidence only",
+      "features": [
+        {
+          "featureId": "mq.hf31z.ui",
+          "featureRunId": "ce53ce98-b422-437e-b281-1681557d9dfd",
+          "requiredTests": [
+            "guard16",
+            "r6-candidate5",
+            "003728-54-path",
+            "rearm-clean",
+            "mock-callsite",
+            "identity",
+            "integration20"
+          ],
+          "verified": true
+        }
+      ],
+      "directorModel": "mai-code-2 recommended",
+      "source": "UserConfirmed",
+      "codeProvided": true,
+      "testsProvided": true,
+      "checks": [
+        {
+          "kind": "Static",
+          "result": "PASS",
+          "evidence": "one-file apply/reverse and SHA clone match"
+        },
+        {
+          "kind": "Build",
+          "result": "PASS",
+          "evidence": "Debug/Release/publish exit 0"
+        },
+        {
+          "kind": "Mock",
+          "result": "PASS",
+          "evidence": "Replay380 Guard16 callsite and ADB"
+        }
+      ],
+      "prepSeconds": null,
+      "adoption": "AsIs",
+      "executorFilesChanged": 0,
+      "reason": "Guard patch applied without semantic amendment; tests remained external"
+    },
+    "issuesVersion": 1,
+    "issues": []
+  },
+  "rework": {
+    "productCodeRetries": 0,
+    "testRetries": 0,
+    "toolFailures": 0,
+    "summary": "one supplied patch applied and all requested tests passed first on isolated and original sources"
+  },
+  "usage": {
+    "attribution": {
+      "version": 1,
+      "spans": [],
+      "totalNanoAiu": null,
+      "unassignedNanoAiu": null,
+      "reason": "usage ledger unavailable"
+    },
+    "credits": null
+  },
+  "changes": [
+    "MultiQuest-Management/Evidence31Z.cs"
+  ],
+  "risks": [
+    "real Quest/ADB background transition not executed",
+    "real 3-second timer to PC player recreation not executed because integration mode short-circuits ObserveVideo31Z",
+    "actual model, effort, total time and credits are unknown"
+  ],
+  "nextSteps": [
+    "Run an approved real-device or dedicated non-integration player harness for timer recreation evidence"
+  ]
+}
