@@ -11,7 +11,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 using Button = System.Windows.Controls.Button;
-using MessageBox = System.Windows.MessageBox;
+using MessageBox = MultiQuest_Management.NoticeService31Z;
 using Window = System.Windows.Window;
 
 namespace MultiQuest_Management
@@ -69,6 +69,36 @@ namespace MultiQuest_Management
             BuildContentSelectorButtons();
             ApplyDeviceContentEditionVisibility();
             Loaded+=AttachOutput;
+            SourceInitialized += (_, _) =>
+            {
+                if (System.Windows.PresentationSource.FromVisual(this) is System.Windows.Interop.HwndSource source &&
+                    source.CompositionTarget is { } target)
+                    target.BackgroundColor = System.Windows.Media.Color.FromRgb(11, 13, 27);
+            };
+            StateChanged += RestoreDetail31Z;
+        }
+
+        private WindowState _lastState31Z = WindowState.Normal;
+
+        private void RestoreDetail31Z(object? sender, EventArgs args)
+        {
+            var previous = _lastState31Z;
+            _lastState31Z = WindowState;
+            if (previous != WindowState.Maximized || WindowState != WindowState.Normal ||
+                _adjustingPresentation || IsPresenting || IsClosingOrClosed) return;
+
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
+            {
+                if (!IsVisible || IsClosingOrClosed || WindowState != WindowState.Normal ||
+                    _adjustingPresentation || IsPresenting) return;
+                var area = MonitorBounds(false);
+                if (area.Width <= 0 || area.Height <= 0 ||
+                    ActualWidth < area.Width - 2 || ActualHeight < area.Height - 2) return;
+                var x = MainWindow.RestoreAxis31Z(area.Width, MinWidth, null, null);
+                var y = MainWindow.RestoreAxis31Z(area.Height, MinHeight, null, null);
+                ApplyPresentationBounds(new System.Windows.Rect(area.Left + x.Position,
+                    area.Top + y.Position, x.Size, y.Size), area);
+            }));
         }
 
         private void AttachOutput(object sender,RoutedEventArgs e)

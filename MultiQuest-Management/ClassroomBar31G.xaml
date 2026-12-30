@@ -38,7 +38,7 @@
                 <Button Style="{StaticResource CaptionKey}" Click="Minimize" ToolTip="최소화" AutomationProperties.Name="최소화">
                     <Path Data="M0,5 H11" Stroke="White" StrokeThickness="1.25" Width="12" Height="11"/>
                 </Button>
-                <Button Style="{StaticResource CaptionKey}" Click="ToggleSize" ToolTip="최대화 또는 이전 크기" AutomationProperties.Name="최대화 또는 이전 크기">
+                <Button Style="{StaticResource CaptionKey}" Click="ToggleSize" PreviewMouseLeftButtonDown="OnSizePress31Z" ToolTip="최대화 또는 이전 크기" AutomationProperties.Name="최대화 또는 이전 크기">
                     <Path Stroke="White" StrokeThickness="1.2" Width="14" Height="14">
                         <Path.Style>
                             <Style TargetType="Path">

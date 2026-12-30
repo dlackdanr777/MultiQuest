@@ -1,0 +1,5 @@
+[Fix] HF31Z R5 창 복원과 영상 새로 그리기 및 균등 배치 개선
+
+- 제목 표시줄/복원 버튼, HWND 영상 배경, 1~20대 균등 배치와 lastPass31Z/Notice 경로를 통합했습니다.
+- Replay 382, Gate 85, 회귀 13287, Window 1944/180/22, Identity 115/115, 통합 18/18 및 1/8/20 loopback 실영상을 통과했습니다.
+- Debug/Release win-x64 self-contained ZIP CRC와 추출 실행은 통과했으며, Quest/DWM 30회 녹화/DPI 고대비/추가 33/원본 Field 420행은 NOT_RUN입니다.

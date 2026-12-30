@@ -11,6 +11,11 @@ public partial class ClassroomBar31G : System.Windows.Controls.UserControl
         if (Window.GetWindow(this) is Window owner) SystemCommands.MinimizeWindow(owner);
     }
 
+    private void OnSizePress31Z(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (e.ClickCount == 2) e.Handled = true;
+    }
+
     private void ToggleSize(object sender, RoutedEventArgs e)
     {
         if (Window.GetWindow(this) is not Window owner) return;

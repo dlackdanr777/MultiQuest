@@ -25,7 +25,7 @@ using System.Windows.Shell;
 using System.Windows.Threading;
 using LibVLCSharp.Shared;
 using Button = System.Windows.Controls.Button;
-using MessageBox = System.Windows.MessageBox;
+using MessageBox = MultiQuest_Management.NoticeService31Z;
 using Window = System.Windows.Window;
 
 
@@ -8014,13 +8014,15 @@ namespace MultiQuest_Management
             {
                 WindowState = WindowState.Normal;
                 // Keep every edge accessible on 720p and high-DPI displays.
-                MinWidth = Math.Min(820d, work.Width);
-                MinHeight = Math.Min(500d, work.Height);
+                MinWidth = Math.Min(820d, work.Width * 0.90);
+                MinHeight = Math.Min(500d, work.Height * 0.90);
                 var saved = _normalClientBounds;
-                Width = fill ? work.Width : Math.Clamp(saved?.Width ?? 1280d, MinWidth, work.Width);
-                Height = fill ? work.Height : Math.Clamp(saved?.Height ?? 750d, MinHeight, work.Height);
-                double x = saved?.Left ?? (work.Width - Width) / 2;
-                double y = saved?.Top ?? (work.Height - Height) / 2;
+                var horizontal = RestoreAxis31Z(work.Width, MinWidth, saved?.Width, saved?.Left);
+                var vertical = RestoreAxis31Z(work.Height, MinHeight, saved?.Height, saved?.Top);
+                Width = fill ? work.Width : horizontal.Size;
+                Height = fill ? work.Height : vertical.Size;
+                double x = horizontal.Position;
+                double y = vertical.Position;
                 Left = work.Left + (fill ? 0 : Math.Clamp(x, 0d, work.Width - Width));
                 Top = work.Top + (fill ? 0 : Math.Clamp(y, 0d, work.Height - Height));
                 _sizedToWorkArea = fill;
@@ -8032,7 +8034,20 @@ namespace MultiQuest_Management
             }
         }
 
-        private void MaximizeRestoreWindow_Click(object sender, RoutedEventArgs e)
+        internal static (double Size, double Position) RestoreAxis31Z(
+            double extent, double minimum, double? saved, double? offset)
+        {
+            bool valid = saved is double value && double.IsFinite(value) && value > 0 && value < extent - 2;
+            double size = Math.Clamp(valid ? saved.GetValueOrDefault() : extent * 0.85,
+                Math.Min(minimum, extent), extent);
+            double position = valid && offset is double origin && double.IsFinite(origin)
+                ? origin : (extent - size) / 2;
+            return (size, Math.Clamp(position, 0, extent - size));
+        }
+
+        private void MaximizeRestoreWindow_Click(object sender, RoutedEventArgs e) => ToggleBounds31Z();
+
+        private void ToggleBounds31Z()
         {
             var work = CurrentMonitorWorkArea();
             if (WindowState == WindowState.Maximized || _sizedToWorkArea)
@@ -9534,7 +9549,34 @@ namespace MultiQuest_Management
 
         private void Window_SourceInitialized(object sender, EventArgs e)
         {
-            // 초기화 완료, Loaded에서 최대화 처리
+            if (System.Windows.PresentationSource.FromVisual(this) is System.Windows.Interop.HwndSource source)
+            {
+                if (source.CompositionTarget is { } target)
+                    target.BackgroundColor = System.Windows.Media.Color.FromRgb(11, 13, 27);
+                MaximizeRestoreButton.PreviewMouseLeftButtonDown += (_, e) =>
+                {
+                    if (e.ClickCount == 2) e.Handled = true;
+                };
+                source.AddHook(CaptionHook31Z);
+                Closed += (_, _) =>
+                {
+                    if (ReferenceEquals(System.Windows.PresentationSource.FromVisual(this), source))
+                        source.RemoveHook(CaptionHook31Z);
+                };
+            }
+        }
+
+        private IntPtr CaptionHook31Z(IntPtr hwnd, int message, IntPtr hit, IntPtr data, ref bool handled)
+        {
+            const int NonClientDoubleClick = 0x00A3;
+            const int Caption = 2;
+            if (message == NonClientDoubleClick && hit == (IntPtr)Caption &&
+                IsLoaded && !_isShuttingDown && !_applyingWorkArea && WindowState != WindowState.Minimized)
+            {
+                handled = true;
+                ToggleBounds31Z();
+            }
+            return IntPtr.Zero;
         }
 
         private void Window_Loaded(object sender, RoutedEventArgs e)

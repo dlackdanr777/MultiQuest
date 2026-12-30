@@ -1,0 +1,663 @@
+﻿{
+    "schemaVersion":  1,
+    "taskId":  "e024c7dd-8593-4d1d-a28d-e8df9fac8c4d",
+    "project":  "MultiQuest",
+    "rulesVersion":  "1.14.42@41fa3bdef4a725c0de4a6d34954672e03b1c44fb",
+    "status":  "COMPLETE_WITH_NOT_RUN",
+    "recommended":  {
+                        "model":  "mai-code-2",
+                        "effort":  "xhigh",
+                        "mode":  "Precision",
+                        "divisionMode":  "Director First"
+                    },
+    "actual":  {
+                   "model":  "Unknown",
+                   "effort":  "Unknown",
+                   "mode":  "Precision",
+                   "reason":  "runtime did not expose actual model or effort"
+               },
+    "segments":  [
+                     {
+                         "name":  "r5-windows-integration",
+                         "featureId":  "mq.hf31z.ui",
+                         "featureRunId":  "ce53ce98-b422-437e-b281-1681557d9dfd",
+                         "correlationId":  "bdfe2e52-291f-46b4-90dc-73a3d716c5b7",
+                         "relatedCorrelationId":  "dcac229a-1b4a-4f0c-ae37-9410f8de0bad",
+                         "result":  "COMPLETE_WITH_NOT_RUN"
+                     }
+                 ],
+    "git":  {
+                "branch":  "HTTP_Test",
+                "baselineHead":  "e199d7d5c1742af5fdd89e3165699a6e8de61f49",
+                "finalHead":  "dc31cf898b20adf66a16da0f76cb85e320b4ddf0",
+                "remoteHeadAtFinal":  "dc31cf898b20adf66a16da0f76cb85e320b4ddf0",
+                "headDrift":  "external fast-forward pull at 2026-12-30T05:11:29Z; only three Review files differed from baseline, product tree unchanged",
+                "productFilesModified":  10,
+                "productFilesAdded":  2,
+                "staged":  false,
+                "committed":  false,
+                "pushed":  false,
+                "latestRulesMainAtTaskEnd":  "625a7dcad2edaec09d2c0bbba25ebbb95837617e"
+            },
+    "timingSeconds":  {
+                          "startUtc":  "2026-12-30T05:10:10.378Z",
+                          "endUtc":  "2026-12-30T05:51:46.1323160Z",
+                          "total":  2495.754,
+                          "notes":  "observed task span; overlapping tool calls not double-counted"
+                      },
+    "build":  {
+                  "debug":  {
+                                "runId":  "8e49e056-24a5-4fbc-8d79-f7e396c55831",
+                                "exitCode":  0,
+                                "errors":  0
+                            },
+                  "release":  {
+                                  "runId":  "523682c3-10c7-4575-b6d2-cfadf917f4e6",
+                                  "exitCode":  0,
+                                  "errors":  0
+                              },
+                  "publishDebug":  {
+                                       "runId":  "9f00f25c-1e8a-474e-8658-d06ce605267e",
+                                       "exitCode":  0
+                                   },
+                  "publishRelease":  {
+                                         "runId":  "b5faf9b9-bc5b-47c9-836a-59bad5c33786",
+                                         "exitCode":  0
+                                     }
+              },
+    "tests":  {
+                  "historyVersion":  1,
+                  "projectKey":  "local-b09c6f521328be204a6c01ac65a8df4a",
+                  "correlationId":  "bdfe2e52-291f-46b4-90dc-73a3d716c5b7",
+                  "runCount":  30,
+                  "history":  [
+                                  {
+                                      "platform":  "WPF",
+                                      "testId":  "identity.build.release",
+                                      "runId":  "9e4bdeb4-1dcc-4c16-9879-919add0bbfa2",
+                                      "reuseTopic":  "wpf.async",
+                                      "expected":  "exit 0",
+                                      "actual":  "exit 0",
+                                      "result":  "PASS",
+                                      "durationMs":  21201
+                                  },
+                                  {
+                                      "platform":  "WPF",
+                                      "testId":  "identity.suite.115",
+                                      "runId":  "96ff4d69-1058-462c-8993-feb4c553cea8",
+                                      "reuseTopic":  "wpf.async",
+                                      "expected":  "exit 0",
+                                      "actual":  "exit 0",
+                                      "result":  "PASS",
+                                      "durationMs":  23824
+                                  },
+                                  {
+                                      "platform":  "WPF",
+                                      "testId":  "integration.20-devices.18",
+                                      "runId":  "c9cd1f9f-ab50-4b56-b722-f363136f34cd",
+                                      "reuseTopic":  "wpf.async",
+                                      "expected":  "exit 0",
+                                      "actual":  "exit 0",
+                                      "result":  "PASS",
+                                      "durationMs":  30293
+                                  },
+                                  {
+                                      "platform":  "WPF",
+                                      "testId":  "integration.build.debug",
+                                      "runId":  "b495da2d-4638-4e4e-8c46-b3002b8cb627",
+                                      "reuseTopic":  "wpf.async",
+                                      "expected":  "exit 0",
+                                      "actual":  "exit 0",
+                                      "result":  "PASS",
+                                      "durationMs":  17316
+                                  },
+                                  {
+                                      "platform":  "WPF",
+                                      "testId":  "integration.count-0.exit2",
+                                      "runId":  "d310f8c2-2f86-4ddd-be61-5a55ece64206",
+                                      "reuseTopic":  "wpf.async",
+                                      "expected":  "exit 2",
+                                      "actual":  "exit 2",
+                                      "result":  "FAIL",
+                                      "durationMs":  1029,
+                                      "causeType":  "Tool",
+                                      "causeStatus":  "Confirmed",
+                                      "cause":  "Start-Process split C:\\Program Files\\dotnet into multiple arguments",
+                                      "prevention":  "Use native argument handling and bind win-x64 restore to publish",
+                                      "symptom":  "runner exited 2 before the intended final result"
+                                  },
+                                  {
+                                      "platform":  "WPF",
+                                      "testId":  "integration.count-21.exit2",
+                                      "runId":  "37fac7e8-9161-4561-abe3-596888cc08c0",
+                                      "reuseTopic":  "wpf.async",
+                                      "expected":  "exit 2",
+                                      "actual":  "exit 2",
+                                      "result":  "FAIL",
+                                      "durationMs":  1019,
+                                      "causeType":  "Tool",
+                                      "causeStatus":  "Confirmed",
+                                      "cause":  "Start-Process split C:\\Program Files\\dotnet into multiple arguments",
+                                      "prevention":  "Use native argument handling and bind win-x64 restore to publish",
+                                      "symptom":  "runner exited 2 before the intended final result"
+                                  },
+                                  {
+                                      "platform":  "WPF",
+                                      "testId":  "integration.count-30.exit2",
+                                      "runId":  "5d182a18-3fd4-491f-aa41-a89e685135cb",
+                                      "reuseTopic":  "wpf.async",
+                                      "expected":  "exit 2",
+                                      "actual":  "exit 2",
+                                      "result":  "FAIL",
+                                      "durationMs":  1021,
+                                      "causeType":  "Tool",
+                                      "causeStatus":  "Confirmed",
+                                      "cause":  "Start-Process split C:\\Program Files\\dotnet into multiple arguments",
+                                      "prevention":  "Use native argument handling and bind win-x64 restore to publish",
+                                      "symptom":  "runner exited 2 before the intended final result"
+                                  },
+                                  {
+                                      "platform":  "WPF",
+                                      "testId":  "publish.win-x64.debug",
+                                      "runId":  "9f00f25c-1e8a-474e-8658-d06ce605267e",
+                                      "reuseTopic":  "wpf.async",
+                                      "expected":  "exit 0",
+                                      "actual":  "exit 0",
+                                      "result":  "PASS",
+                                      "durationMs":  16183,
+                                      "previousRunId":  "e492ccb5-18f6-40f4-8943-72e4b70e08cd",
+                                      "retryReason":  "runner/environment fix without product change",
+                                      "fix":  "RID restore coupled to publish",
+                                      "resolution":  "Fixed"
+                                  },
+                                  {
+                                      "platform":  "WPF",
+                                      "testId":  "publish.win-x64.debug",
+                                      "runId":  "e492ccb5-18f6-40f4-8943-72e4b70e08cd",
+                                      "reuseTopic":  "wpf.async",
+                                      "expected":  "exit 0",
+                                      "actual":  "exit 1",
+                                      "result":  "FAIL",
+                                      "durationMs":  1030,
+                                      "causeType":  "Environment",
+                                      "causeStatus":  "Confirmed",
+                                      "cause":  "win-x64 target missing or overwritten by concurrent restore",
+                                      "prevention":  "Use native argument handling and bind win-x64 restore to publish",
+                                      "symptom":  "runner exited 1 before the intended final result"
+                                  },
+                                  {
+                                      "platform":  "WPF",
+                                      "testId":  "publish.win-x64.release",
+                                      "runId":  "78a73b29-7eea-4829-a247-d3d04effc4c5",
+                                      "reuseTopic":  "wpf.async",
+                                      "expected":  "exit 0",
+                                      "actual":  "exit 1",
+                                      "result":  "FAIL",
+                                      "durationMs":  1066,
+                                      "causeType":  "Environment",
+                                      "causeStatus":  "Confirmed",
+                                      "cause":  "win-x64 target missing or overwritten by concurrent restore",
+                                      "prevention":  "Use native argument handling and bind win-x64 restore to publish",
+                                      "symptom":  "runner exited 1 before the intended final result"
+                                  },
+                                  {
+                                      "platform":  "WPF",
+                                      "testId":  "publish.win-x64.release",
+                                      "runId":  "b5faf9b9-bc5b-47c9-836a-59bad5c33786",
+                                      "reuseTopic":  "wpf.async",
+                                      "expected":  "exit 0",
+                                      "actual":  "exit 0",
+                                      "result":  "PASS",
+                                      "durationMs":  20174,
+                                      "previousRunId":  "78a73b29-7eea-4829-a247-d3d04effc4c5",
+                                      "retryReason":  "runner/environment fix without product change",
+                                      "fix":  "RID restore coupled to publish",
+                                      "resolution":  "Fixed"
+                                  },
+                                  {
+                                      "platform":  "WPF",
+                                      "testId":  "r5.gate",
+                                      "runId":  "d092d676-7d57-4869-81c3-7fd8883dc8ad",
+                                      "reuseTopic":  "wpf.async",
+                                      "expected":  "exit 0",
+                                      "actual":  "exit 0",
+                                      "result":  "PASS",
+                                      "durationMs":  10368,
+                                      "previousRunId":  "dff31114-371e-4bd7-8834-f5cce82bfdc1",
+                                      "retryReason":  "runner/environment fix without product change",
+                                      "fix":  "native PowerShell call preserving SDK path",
+                                      "resolution":  "Fixed"
+                                  },
+                                  {
+                                      "platform":  "WPF",
+                                      "testId":  "r5.gate",
+                                      "runId":  "dff31114-371e-4bd7-8834-f5cce82bfdc1",
+                                      "reuseTopic":  "wpf.async",
+                                      "expected":  "exit 0",
+                                      "actual":  "exit 1",
+                                      "result":  "FAIL",
+                                      "durationMs":  1017,
+                                      "causeType":  "Tool",
+                                      "causeStatus":  "Confirmed",
+                                      "cause":  "Start-Process split C:\\Program Files\\dotnet into multiple arguments",
+                                      "prevention":  "Use native argument handling and bind win-x64 restore to publish",
+                                      "symptom":  "runner exited 1 before the intended final result"
+                                  },
+                                  {
+                                      "platform":  "WPF",
+                                      "testId":  "r5.pair-test-ps51",
+                                      "runId":  "e0918586-4a2e-43d9-be39-b88e7ae6207d",
+                                      "reuseTopic":  "wpf.async",
+                                      "expected":  "exit 0",
+                                      "actual":  "exit 0",
+                                      "result":  "PASS",
+                                      "durationMs":  2033
+                                  },
+                                  {
+                                      "platform":  "WPF",
+                                      "testId":  "r5.pixel-test-ps51",
+                                      "runId":  "390996e5-aa81-480e-935c-fc8e3310dbad",
+                                      "reuseTopic":  "wpf.async",
+                                      "expected":  "exit 0",
+                                      "actual":  "exit 0",
+                                      "result":  "PASS",
+                                      "durationMs":  1058
+                                  },
+                                  {
+                                      "platform":  "WPF",
+                                      "testId":  "r5.regression-13287",
+                                      "runId":  "b8c4530b-37c4-41c4-b04a-e0e286beabe8",
+                                      "reuseTopic":  "wpf.async",
+                                      "expected":  "exit 0",
+                                      "actual":  "exit 1",
+                                      "result":  "FAIL",
+                                      "durationMs":  1026,
+                                      "causeType":  "Tool",
+                                      "causeStatus":  "Confirmed",
+                                      "cause":  "Start-Process split C:\\Program Files\\dotnet into multiple arguments",
+                                      "prevention":  "Use native argument handling and bind win-x64 restore to publish",
+                                      "symptom":  "runner exited 1 before the intended final result"
+                                  },
+                                  {
+                                      "platform":  "WPF",
+                                      "testId":  "r5.regression-13287",
+                                      "runId":  "eb65c083-9dde-411d-b365-e0e7cc93d062",
+                                      "reuseTopic":  "wpf.async",
+                                      "expected":  "exit 0",
+                                      "actual":  "exit 0",
+                                      "result":  "PASS",
+                                      "durationMs":  5547,
+                                      "previousRunId":  "b8c4530b-37c4-41c4-b04a-e0e286beabe8",
+                                      "retryReason":  "runner/environment fix without product change",
+                                      "fix":  "native PowerShell call preserving SDK path",
+                                      "resolution":  "Fixed"
+                                  },
+                                  {
+                                      "platform":  "WPF",
+                                      "testId":  "r5.replay",
+                                      "runId":  "5153ac61-4761-4d68-92eb-7515de98ec44",
+                                      "reuseTopic":  "wpf.async",
+                                      "expected":  "exit 0",
+                                      "actual":  "exit 0",
+                                      "result":  "PASS",
+                                      "durationMs":  1654,
+                                      "previousRunId":  "8b62d86c-c3ee-4fcd-b94f-5105d00a6b7d",
+                                      "retryReason":  "runner/environment fix without product change",
+                                      "fix":  "native PowerShell call preserving SDK path",
+                                      "resolution":  "Fixed"
+                                  },
+                                  {
+                                      "platform":  "WPF",
+                                      "testId":  "r5.replay",
+                                      "runId":  "8b62d86c-c3ee-4fcd-b94f-5105d00a6b7d",
+                                      "reuseTopic":  "wpf.async",
+                                      "expected":  "exit 0",
+                                      "actual":  "exit 1",
+                                      "result":  "FAIL",
+                                      "durationMs":  1033,
+                                      "causeType":  "Tool",
+                                      "causeStatus":  "Confirmed",
+                                      "cause":  "Start-Process split C:\\Program Files\\dotnet into multiple arguments",
+                                      "prevention":  "Use native argument handling and bind win-x64 restore to publish",
+                                      "symptom":  "runner exited 1 before the intended final result"
+                                  },
+                                  {
+                                      "platform":  "WPF",
+                                      "testId":  "r5.window-test",
+                                      "runId":  "513acdea-f504-4b1e-8854-23c42f1ab213",
+                                      "reuseTopic":  "wpf.windowing",
+                                      "expected":  "exit 0",
+                                      "actual":  "exit 1",
+                                      "result":  "FAIL",
+                                      "durationMs":  1030,
+                                      "causeType":  "Tool",
+                                      "causeStatus":  "Confirmed",
+                                      "cause":  "Start-Process split C:\\Program Files\\dotnet into multiple arguments",
+                                      "prevention":  "Use native argument handling and bind win-x64 restore to publish",
+                                      "symptom":  "runner exited 1 before the intended final result"
+                                  },
+                                  {
+                                      "platform":  "WPF",
+                                      "testId":  "r5.window-test",
+                                      "runId":  "f3172c9e-2576-4f8c-9657-968d63648d5d",
+                                      "reuseTopic":  "wpf.windowing",
+                                      "expected":  "exit 0",
+                                      "actual":  "exit 0",
+                                      "result":  "PASS",
+                                      "durationMs":  1026,
+                                      "previousRunId":  "513acdea-f504-4b1e-8854-23c42f1ab213",
+                                      "retryReason":  "runner/environment fix without product change",
+                                      "fix":  "native PowerShell call preserving SDK path",
+                                      "resolution":  "Fixed"
+                                  },
+                                  {
+                                      "platform":  "WPF",
+                                      "testId":  "restore.win-x64",
+                                      "runId":  "b1ac331a-ed4d-4b95-b095-34e4557ff0b4",
+                                      "reuseTopic":  "wpf.async",
+                                      "expected":  "exit 0",
+                                      "actual":  "exit 0",
+                                      "result":  "PASS",
+                                      "durationMs":  1084
+                                  },
+                                  {
+                                      "platform":  "WPF",
+                                      "testId":  "uia.local-video.1",
+                                      "runId":  "327b3614-266e-4ba4-bd1c-0ae7c4069775",
+                                      "reuseTopic":  "wpf.mirroring",
+                                      "expected":  "exit 0",
+                                      "actual":  "exit 0",
+                                      "result":  "PASS",
+                                      "durationMs":  null
+                                  },
+                                  {
+                                      "platform":  "WPF",
+                                      "testId":  "uia.local-video.1",
+                                      "runId":  "e833b36b-9a3a-4ff5-b77f-73efcfe34e93",
+                                      "reuseTopic":  "wpf.mirroring",
+                                      "expected":  "exit 0",
+                                      "actual":  "exit 0",
+                                      "result":  "PASS",
+                                      "durationMs":  null
+                                  },
+                                  {
+                                      "platform":  "WPF",
+                                      "testId":  "uia.local-video.20",
+                                      "runId":  "504c2210-a80f-4514-a1b0-91fccb9e6620",
+                                      "reuseTopic":  "wpf.mirroring",
+                                      "expected":  "exit 0",
+                                      "actual":  "exit 0",
+                                      "result":  "PASS",
+                                      "durationMs":  null
+                                  },
+                                  {
+                                      "platform":  "WPF",
+                                      "testId":  "uia.local-video.8",
+                                      "runId":  "0edfc27d-8489-4ac0-ae54-f60ca0561bc8",
+                                      "reuseTopic":  "wpf.mirroring",
+                                      "expected":  "exit 0",
+                                      "actual":  "exit 0",
+                                      "result":  "PASS",
+                                      "durationMs":  null
+                                  },
+                                  {
+                                      "platform":  "WPF",
+                                      "testId":  "wpf.build.debug",
+                                      "runId":  "8e49e056-24a5-4fbc-8d79-f7e396c55831",
+                                      "reuseTopic":  "wpf.windowing",
+                                      "expected":  "exit 0",
+                                      "actual":  "exit 0",
+                                      "result":  "PASS",
+                                      "durationMs":  17074
+                                  },
+                                  {
+                                      "platform":  "WPF",
+                                      "testId":  "wpf.build.release",
+                                      "runId":  "523682c3-10c7-4575-b6d2-cfadf917f4e6",
+                                      "reuseTopic":  "wpf.windowing",
+                                      "expected":  "exit 0",
+                                      "actual":  "exit 0",
+                                      "result":  "PASS",
+                                      "durationMs":  15969
+                                  },
+                                  {
+                                      "platform":  "WPF",
+                                      "testId":  "zip.extracted.debug",
+                                      "runId":  "e598ffbc-c2b0-452b-8824-570a31c207d6",
+                                      "reuseTopic":  "wpf.async",
+                                      "expected":  "exit 0",
+                                      "actual":  "exit 0",
+                                      "result":  "PASS",
+                                      "durationMs":  null
+                                  },
+                                  {
+                                      "platform":  "WPF",
+                                      "testId":  "zip.extracted.release",
+                                      "runId":  "1e2483d4-c18d-4ef9-8702-dd18a7cd8630",
+                                      "reuseTopic":  "wpf.async",
+                                      "expected":  "exit 0",
+                                      "actual":  "exit 0",
+                                      "result":  "PASS",
+                                      "durationMs":  null
+                                  },
+                                  {
+                                      "platform":  "WPF",
+                                      "testId":  "hf31z-extra-33",
+                                      "runId":  null,
+                                      "result":  "NOT_RUN",
+                                      "reason":  "original extra 33 runner was absent"
+                                  },
+                                  {
+                                      "platform":  "WPF",
+                                      "testId":  "field.raw-replay-420-419",
+                                      "runId":  null,
+                                      "result":  "NOT_RUN",
+                                      "reason":  "MQ-Field-20261230-133959-503.zip was absent; pt5 kit ran independently"
+                                  },
+                                  {
+                                      "platform":  "WPF",
+                                      "testId":  "hf31z-real-dispatcher-player-frame",
+                                      "runId":  null,
+                                      "result":  "NOT_RUN",
+                                      "reason":  "IntegrationTestRuntime bypasses ObserveVideo31Z and real Quest control was prohibited"
+                                  },
+                                  {
+                                      "platform":  "WPF",
+                                      "testId":  "ui.notice.multi-language-high-contrast-dpi",
+                                      "runId":  null,
+                                      "result":  "NOT_RUN",
+                                      "reason":  "system high contrast and 100-200 percent DPI matrix were not available without changing OS settings"
+                                  },
+                                  {
+                                      "platform":  "WPF",
+                                      "testId":  "ui.dwm-resize-30-recording",
+                                      "runId":  null,
+                                      "result":  "NOT_RUN",
+                                      "reason":  "continuous DWM 30-cycle recording could not be persisted; visual flicker remains unverified"
+                                  },
+                                  {
+                                      "platform":  "WPF",
+                                      "testId":  "ui.notice.remove-restart-two-window-lock",
+                                      "runId":  null,
+                                      "result":  "NOT_RUN",
+                                      "reason":  "IntegrationTestRuntime used the product-tile pause branch and external UI harness button dispatch was blocked"
+                                  }
+                              ],
+                  "cadence":  {
+                                  "version":  1,
+                                  "batches":  [
+                                                  {
+                                                      "size":  "D4",
+                                                      "changes":  1,
+                                                      "trigger":  "Risk",
+                                                      "duplicateSkips":  0
+                                                  }
+                                              ],
+                                  "foundIssueIds":  [
+
+                                                    ]
+                              },
+                  "workAllocation":  {
+                                         "version":  1,
+                                         "planned":  "Director First",
+                                         "actual":  "Director First",
+                                         "changeReason":  "supplied full R5 patch selected from R4 baseline; no product source amendment after supplied patch",
+                                         "features":  [
+                                                          {
+                                                              "featureId":  "mq.hf31z.ui",
+                                                              "featureRunId":  "ce53ce98-b422-437e-b281-1681557d9dfd",
+                                                              "requiredTests":  [
+                                                                                    "replay-382",
+                                                                                    "field5-35",
+                                                                                    "window-1944-180-22",
+                                                                                    "gate-85",
+                                                                                    "regression-13287",
+                                                                                    "debug-release",
+                                                                                    "identity-115",
+                                                                                    "integration-20-18",
+                                                                                    "loopback-1-8-20",
+                                                                                    "zip-extract"
+                                                                                ],
+                                                              "verified":  false
+                                                          }
+                                                      ],
+                                         "directorModel":  "mai-code-2 recommended; actual Unknown",
+                                         "source":  "UserConfirmed",
+                                         "codeProvided":  true,
+                                         "testsProvided":  true,
+                                         "checks":  [
+                                                        {
+                                                            "kind":  "Static",
+                                                            "result":  "PASS",
+                                                            "evidence":  "12-file diff, forward/reverse apply and whitespace checks"
+                                                        },
+                                                        {
+                                                            "kind":  "Build",
+                                                            "result":  "PASS",
+                                                            "evidence":  "Debug and Release exit 0 with zero errors"
+                                                        },
+                                                        {
+                                                            "kind":  "Mock",
+                                                            "result":  "PASS",
+                                                            "evidence":  "Replay 382, Field5 35, Timing 12, Gate 85, regression 13287"
+                                                        },
+                                                        {
+                                                            "kind":  "Play",
+                                                            "result":  "PARTIAL",
+                                                            "evidence":  "1/8/20 loopback and actual Notice/DeviceWindow observed; 30-cycle DWM and DPI matrix not run"
+                                                        },
+                                                        {
+                                                            "kind":  "Device",
+                                                            "result":  "NOT_RUN",
+                                                            "evidence":  "Quest/ADB control prohibited"
+                                                        }
+                                                    ],
+                                         "prepSeconds":  null,
+                                         "adoption":  "AsIs",
+                                         "executorFilesChanged":  0,
+                                         "reason":  "one full patch applied; external harnesses and evidence only"
+                                     },
+                  "issuesVersion":  1,
+                  "issues":  [
+                                 {
+                                     "module":  "HF31Z-R5",
+                                     "featureId":  "mq.hf31z.ui",
+                                     "issueId":  "HF31Z-R5-DWM-VIDEO",
+                                     "updatedUtc":  "2026-12-30T05:47:35.846Z",
+                                     "status":  "PendingVerification",
+                                     "symptom":  "flicker fix lacks persisted DWM before/after 30-cycle evidence",
+                                     "causeStatus":  "Unknown",
+                                     "cause":  "continuous resize and recording automation did not complete",
+                                     "fix":  null,
+                                     "nextCheck":  "capture same moving source on same machine before/after; compare white/black/ghosting and session counters",
+                                     "testRefs":  [
+
+                                                  ],
+                                     "spanIds":  [
+
+                                                 ]
+                                 },
+                                 {
+                                     "module":  "HF31Z-R5",
+                                     "featureId":  "mq.hf31z.ui",
+                                     "issueId":  "HF31Z-R5-REAL-TIMER",
+                                     "updatedUtc":  "2026-12-30T05:47:35.846Z",
+                                     "status":  "PendingVerification",
+                                     "symptom":  "real DispatcherTimer to new displayed recovery frame remains unverified",
+                                     "causeStatus":  "Confirmed",
+                                     "cause":  "IntegrationTestRuntime returns before ObserveVideo31Z",
+                                     "fix":  null,
+                                     "nextCheck":  "approved non-integration harness or real-device follow-up",
+                                     "testRefs":  [
+
+                                                  ],
+                                     "spanIds":  [
+
+                                                 ]
+                                 },
+                                 {
+                                     "module":  "HF31Z-R5",
+                                     "featureId":  "mq.hf31z.ui",
+                                     "issueId":  "HF31Z-R5-LEGACY-INPUTS",
+                                     "updatedUtc":  "2026-12-30T05:47:35.846Z",
+                                     "status":  "Deferred",
+                                     "symptom":  "extra 33 and raw Field 420/419 cannot be rerun",
+                                     "causeStatus":  "Confirmed",
+                                     "cause":  "required archives and executable inputs were absent",
+                                     "fix":  null,
+                                     "nextCheck":  "restore approved archives before rerun",
+                                     "testRefs":  [
+
+                                                  ],
+                                     "spanIds":  [
+
+                                                 ]
+                                 }
+                             ]
+              },
+    "rework":  {
+                   "productCodeRetries":  0,
+                   "testRetries":  6,
+                   "toolFailures":  10,
+                   "summary":  "six runner/publish retries fixed outside product code; Notice/UI harness limitations remained NOT_RUN"
+               },
+    "usage":  {
+                  "attribution":  {
+                                      "version":  1,
+                                      "spans":  [
+
+                                                ],
+                                      "totalNanoAiu":  null,
+                                      "unassignedNanoAiu":  null,
+                                      "reason":  "usage ledger unavailable; correlation, feature, test and run IDs are preserved"
+                                  },
+                  "credits":  "Unknown"
+              },
+    "changes":  [
+                    "MultiQuest-Management/ClassroomBar31G.xaml",
+                    "MultiQuest-Management/ClassroomBar31G.xaml.cs",
+                    "MultiQuest-Management/ClassroomWall.cs",
+                    "MultiQuest-Management/DeviceWindow.xaml.cs",
+                    "MultiQuest-Management/Evidence31Z.cs",
+                    "MultiQuest-Management/MainWindow.FieldRecorder.cs",
+                    "MultiQuest-Management/MainWindow.xaml.cs",
+                    "MultiQuest-Management/MirrorSurfaceHost.cs",
+                    "MultiQuest-Management/QuestMenu31Z.cs",
+                    "MultiQuest-Management/Repair31Z.Actions.cs",
+                    "MultiQuest-Management/Notice31Z.xaml",
+                    "MultiQuest-Management/Notice31Z.xaml.cs"
+                ],
+    "risks":  [
+                  "actual model, effort and credits are Unknown",
+                  "external fast-forward changed local HEAD during task but changed no product file",
+                  "DWM 30-cycle flicker evidence and persisted screenshots are unavailable",
+                  "real Quest/ADB, real R4 recovery timer, DPI/high contrast and two-language Notice matrix remain NOT_RUN",
+                  "extra 33 and original Field 420/419 remain NOT_RUN because inputs were absent",
+                  "owned Notice harness windows could not be normally closed and were not force-terminated"
+              ],
+    "nextSteps":  [
+                      "run DWM recording and 30-cycle resize on the same moving source before claiming flicker resolution",
+                      "run DPI 100-200/high-contrast and default-No Notice UIA on an approved UI harness",
+                      "run Field raw and extra 33 only if their original archives are restored"
+                  ]
+}

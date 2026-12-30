@@ -1,0 +1,8 @@
+[Fix] HF31Z R5 창 복원과 영상 새로 그리기 및 균등 배치 개선
+
+제목 표시줄/복원 버튼 동작과 전체 크기 복원값 보정
+영상 HWND resize 시 이전 화면 복사와 배경 노출 완화
+1~20대 균등 배치, lastPass31Z 기록, 메뉴 timing과 다크 Notice 통합
+Replay/Gate/회귀/Windows 빌드·UIA·loopback·ZIP CRC 검증
+
+NOT_RUN: Quest/ADB, 실타이머 복구 새 프레임, DPI/고대비/30회 DWM 녹화, 추가 33/Field raw 420/419

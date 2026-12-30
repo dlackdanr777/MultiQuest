@@ -133,7 +133,8 @@ internal static class QuestMenu31Z
     // Only an explicit menu request can start this sequence. Neither input is retried.
     internal static async Task<string> Run(Func<Task<Overlay31Z>> sample,
         Func<Task<Restart?>> checkButton, Func<Task<bool>> current, Func<string[],Task> send,
-        Func<Task> settle, Func<Task<bool>> confirmRestart)
+        Func<Task> settle, Func<Task<bool>> confirmRestart,
+        Func<int, Task>? waitHidden = null)
     {
         const string changed="기기나 메뉴가 바뀌어 추가 입력을 취소했어요.";
         const string pending="다시 시작을 한 번 눌렀지만 프로그램 실행을 확인하지 못했어요. 헤드셋을 확인하세요.";
@@ -165,11 +166,22 @@ internal static class QuestMenu31Z
             return "메뉴를 확인할 수 없어요. 헤드셋에서 진행 중인 작업과 경고를 확인하세요.";
         if (!await current() || await sample()!=state) return changed;
         await send(new[]{"input","-d","0","keyevent","125"});
-        await settle();
-        if (!await current()) return changed;
-        var expected=state==Overlay31Z.App ? Overlay31Z.AppHidden : Overlay31Z.Hidden;
-        if (await sample()!=expected || await sample()!=expected)
-            return "메뉴 숨김을 한 번 요청했어요. 헤드셋 화면을 확인하세요.";
+        var expected = state == Overlay31Z.App ? Overlay31Z.AppHidden : Overlay31Z.Hidden;
+        const string unconfirmed = "메뉴 숨김을 한 번 요청했어요. 헤드셋 화면을 확인하세요.";
+        // 125는 토글이다. 지연된 창은 읽기만 반복하고 입력은 재전송하지 않는다.
+        foreach (int delay in new[] { 450, 450, 750, 1350 })
+        {
+            if (waitHidden == null) await settle();
+            else await waitHidden(delay);
+            if (!await current()) return changed;
+            var observed = await sample();
+            if (observed == expected)
+            {
+                if (await sample() != expected) return unconfirmed;
+                break;
+            }
+            if (observed != state || waitHidden == null || delay == 1350) return unconfirmed;
+        }
         return restart ? "프로그램이 다시 시작됐고 메뉴가 닫혔어요." : "메뉴가 닫혔어요.";
     }
 
@@ -203,7 +215,8 @@ internal static class QuestMenu31Z
         string intent="menu",
         Action<Reality31Z>? observe=null,
         string? expectedPackage=null,
-        Action<BackgroundEvidence31Z>? observeBackground=null)
+        Action<BackgroundEvidence31Z>? observeBackground=null,
+        Action<BackgroundEvidence31Z>? trace = null)
     {
         if (!IPAddress.TryParse(host,out var ip) || ip.AddressFamily!=System.Net.Sockets.AddressFamily.InterNetwork)
             return "헤드셋의 Wi-Fi 주소를 확인할 수 없어요.";
@@ -236,28 +249,38 @@ internal static class QuestMenu31Z
             .Where(x=>x.Length==2 && x[1]=="device" && Regex.IsMatch(x[0],@"^[\w.:\-]+$")).ToArray();
         if (devices.Length>20) return "ADB 기기가 너무 많아 대상을 확인할 수 없어요.";
         string? found=null;
-        foreach (var parts in devices)
+        foreach (var batch in devices.Chunk(2))
         {
-            if (!await Matches(parts[0])) continue;
-            if (found!=null) return "같은 주소의 ADB 연결이 여러 개예요. 중복 연결을 확인하세요.";
-            found=parts[0];
+            var matched = await Task.WhenAll(batch.Select(row => Matches(row[0])));
+            for (int i = 0; i < batch.Length; i++)
+            {
+                if (!matched[i]) continue;
+                if (found != null) return "같은 주소의 ADB 연결이 여러 개예요. 중복 연결을 확인하세요.";
+                found = batch[i][0];
+            }
         }
         if (found==null) return "이 기기의 ADB 연결을 찾지 못했어요. 관리 PC의 연결 승인을 확인하세요.";
         string id=found;
         Task<string> ShellCmd(params string[] words)=>Call(new[]{"-s",id,"shell"}.Concat(words).ToArray());
         string? pinned=null;
+        async Task<(Overlay31Z State, string? Active)> ReadWindows()
+        {
+            // 기기별로 읽기 전용 조회 두 개만 겹친다. 확인 전후의 표본은 공유하지 않는다.
+            var first = await Task.WhenAll(ShellCmd("dumpsys","activity","activities"),
+                ShellCmd("dumpsys","window","displays"));
+            var second = await Task.WhenAll(ShellCmd("dumpsys","SurfaceFlinger","--list"),
+                ShellCmd("ps","-A"));
+            var state = Read(first[0], first[1], second[0], second[1], catalog, out var app);
+            return (state, app);
+        }
         async Task<Overlay31Z> Snapshot()
         {
-            var state=Read(await ShellCmd("dumpsys","activity","activities"),
-                await ShellCmd("dumpsys","window","displays"),await ShellCmd("dumpsys","SurfaceFlinger","--list"),
-                await ShellCmd("ps","-A"),catalog,out var active);
-            if (state==Overlay31Z.Desktop)
+            var (state, active) = await ReadWindows();
+            if (state == Overlay31Z.Desktop)
             {
                 if (!SafePanel(await PanelXml(),false)) return Overlay31Z.Unknown;
-                var final=Read(await ShellCmd("dumpsys","activity","activities"),
-                    await ShellCmd("dumpsys","window","displays"),await ShellCmd("dumpsys","SurfaceFlinger","--list"),
-                    await ShellCmd("ps","-A"),catalog,out _);
-                if (final!=state) return Overlay31Z.Unknown;
+                var final = await ReadWindows();
+                if (final.State != state || final.Active != active) return Overlay31Z.Unknown;
             }
             if (intent=="launch" && (active==null || active!=expectedPackage)) return Overlay31Z.Unknown;
             if (intent=="stop" && active!=null) return Overlay31Z.Unknown;
@@ -290,19 +313,29 @@ internal static class QuestMenu31Z
             return plan;
         }
         async Task<bool> Valid()=>await Matches(id) && await current();
-        async Task<string> Hide()=>await Run(Snapshot,Target,Valid,
+        async Task<string> Hide(Action<Overlay31Z>? initial = null)
+        {
+            async Task<Overlay31Z> Observe()
+            {
+                var value = await Snapshot();
+                initial?.Invoke(value);
+                initial = null;
+                return value;
+            }
+            return await Run(Observe,Target,Valid,
             async words=>{
                 if (!await Valid()) throw new OperationCanceledException();
                 await ShellCmd(words);
-            },()=>Task.Delay(3000,token),confirmRestart);
+            },()=>Task.Delay(3000,token),confirmRestart,ms => Task.Delay(ms,token));
+        }
 
         if (intent is "launch" or "connect" or "stop") return await Hide();
         if (intent=="menu") return await Hide();
         string prefix="";
         if (intent=="diagnose")
         {
-            var start=await Snapshot();
-            prefix=await Hide();
+            var start = Overlay31Z.Unknown;
+            prefix = await Hide(value => start = value);
             if (start is not (Overlay31Z.Desktop or Overlay31Z.Hidden) ||
                 await Snapshot()!=Overlay31Z.Hidden) return prefix;
             prefix+="\n";
@@ -335,6 +368,8 @@ internal static class QuestMenu31Z
                 pcNow),wake.Groups[1].Value,now,log);
         }
         var a=await ReadPass();
+        trace?.Invoke(a.State.WithMenuState31Z(homeState.ToString(),
+            valid && buildSafe && (homeState is Overlay31Z.Hidden or Overlay31Z.Desktop)));
         if (intent=="query")
         {
             bool stable=await Valid() &&
@@ -358,17 +393,21 @@ internal static class QuestMenu31Z
             !valid || !buildSafe)
             return prefix+unclear;
         if (!Pass31Z.ShouldSend(intent,a.State,a.State))
-            return prefix+(a.State.State==Reality31Z.Unknown ? unclear : "현재 배경을 유지했어요.");
+            return prefix + (a.State.State == Reality31Z.Unknown ? unclear + "\n" + a.State.Reason :
+                !a.State.CanControl ? "배경 전환을 보류했어요. " + a.State.Reason :
+                a.State.State == Reality31Z.On ? "패스스루가 이미 켜져 있어요." : "가상 배경을 유지했어요.");
         if (!SafePanel(await PanelXml(),homeState==Overlay31Z.Hidden) || !await Valid() || await Snapshot()!=homeState)
             return prefix+unclear;
         if (await Snapshot()!=homeState || !await Valid()) return prefix+unclear;
         var b=await ReadPass();
+        trace?.Invoke(b.State.WithMenuState31Z(homeState.ToString(), valid && buildSafe));
         if (a.Wake!=b.Wake || b.Now<a.Now || b.Now-a.Now>15 ||
             !Pass31Z.ShouldSend(intent,a.State,b.State) || !await Valid()) return prefix+unclear;
         string reply=await ShellCmd("am","broadcast","-a","com.oculus.vrshell.intent.action.UPDATE_FULL_PASSTHROUGH",
             "-n","com.oculus.vrshell/.ShellControlBroadcastReceiver","--es","toggle_point","QuickActionMenu");
         await Task.Delay(4000,token);
         var after=await ReadPass();
+        trace?.Invoke(after.State with { MenuState = "post-read", CanControl = false });
         var goal=b.State.State==Reality31Z.On ? Reality31Z.Off : Reality31Z.On;
         string transition=goal==Reality31Z.On ? "from 0 to value 1" : "from 1 to value 0";
         bool changed=after.Log.Split('\n').Except(b.Log.Split('\n')).Any(line=>

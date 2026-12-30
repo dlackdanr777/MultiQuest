@@ -13,8 +13,11 @@ namespace MultiQuest_Management;
 // changes the player binding. Only a real stream replacement changes Player.
 internal sealed class MirrorSurfaceHost : HwndHost
 {
-    private const uint ChildVisibleClipChildren = 0x52000004; // STATIC SS_BLACKRECT during surface creation
-    private const uint TransparentToPaint = 0x20;
+    private const uint ChildVisibleClipChildren = 0x56000004; // STATIC SS_BLACKRECT during surface creation
+    private const int EraseBackground = 0x0014;
+    private const int WindowPositionChanging = 0x0046;
+    private const int NoSize = 0x0001;
+    private const int NoCopyBits = 0x0100;
     private IntPtr _output;
 
     internal MirrorSurfaceHost()
@@ -84,9 +87,46 @@ internal sealed class MirrorSurfaceHost : HwndHost
         }
     }
 
+    // 크기가 달라질 때 이전 영상 영역을 새 크기로 복사하지 않는다.
+    protected override IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (hwnd == _output && hwnd != IntPtr.Zero)
+        {
+            if (msg == WindowPositionChanging && lParam != IntPtr.Zero)
+            {
+                // WINDOWPOS: HWND 두 개, 좌표와 크기 네 개 다음에 UINT flags가 온다.
+                int offset = IntPtr.Size * 2 + sizeof(int) * 4;
+                int flags = Marshal.ReadInt32(lParam, offset);
+                if ((flags & NoSize) == 0)
+                    Marshal.WriteInt32(lParam, offset, flags | NoCopyBits);
+            }
+            else if (msg == EraseBackground && wParam != IntPtr.Zero &&
+                GetClientRect(hwnd, out var rect) && FillRect(wParam, ref rect, GetStockObject(4)) != 0)
+            {
+                // WS_CLIPCHILDREN으로 디코더 자식 창을 제외하고 노출된 바탕만 검게 칠한다.
+                handled = true;
+                return (IntPtr)1;
+            }
+        }
+        return base.WndProc(hwnd, msg, wParam, lParam, ref handled);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ClientRect31Z
+    {
+        internal int Left, Top, Right, Bottom;
+    }
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern bool GetClientRect(IntPtr hwnd, out ClientRect31Z rect);
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern int FillRect(IntPtr dc, ref ClientRect31Z rect, IntPtr brush);
+    [DllImport("gdi32.dll", ExactSpelling = true)]
+    private static extern IntPtr GetStockObject(int index);
+
     protected override HandleRef BuildWindowCore(HandleRef hwndParent)
     {
-        var window=CreateWindowExW(TransparentToPaint,"STATIC","",ChildVisibleClipChildren,
+        var window=CreateWindowExW(0,"STATIC","",ChildVisibleClipChildren,
             0,0,0,0,hwndParent.Handle,IntPtr.Zero,IntPtr.Zero,IntPtr.Zero);
         if(window==IntPtr.Zero)throw new Win32Exception(Marshal.GetLastWin32Error());
         _output=window;

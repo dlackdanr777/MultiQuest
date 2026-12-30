@@ -49,31 +49,35 @@ public sealed class ClassroomWall : System.Windows.Controls.Panel
     }
 
     private static int Columns(double width)=>Math.Max(1,(int)(width/MinimumCellWidth));
-    internal static double RequiredHeight(double width,double view,int count)=>
-        Math.Max(view,Math.Ceiling((double)count/Columns(width))*MinimumCellHeight);
+    private static int GridColumns(double width, int count, int limit)
+    {
+        int available = Columns(width);
+        if (limit > 0) available = Math.Min(available, limit);
+        int preferred = (int)Math.Ceiling(Math.Sqrt(Math.Max(1, count)));
+        return Math.Min(available, preferred);
+    }
+
+    internal static double RequiredHeight(double width, double view, int count)
+    {
+        int columns = GridColumns(width, count, 0);
+        int rows = (count + columns - 1) / columns;
+        return Math.Max(view, rows * MinimumCellHeight);
+    }
 
     internal int ColumnLimit { get; set; }
-    private int GridRows(double width,double height,int n)
+
+    private int GridRows(double width, double height, int n)
     {
-        int columns=Columns(width);
-        if(ColumnLimit>0)columns=Math.Min(columns,ColumnLimit);
-        int minRows=(n+columns-1)/columns;
-        int maxRows=Math.Min(n,Math.Max(minRows,(int)(height/MinimumCellHeight)));
-        int rows=minRows;
-        double best=-1;
-        for(int r=minRows;r<=maxRows;r++)
-        {
-            double score=0;
-            for(int j=0;j<r;j++)
-            {
-                int k=n/r+(j<n%r?1:0);
-                double w=width/k,h=height/r;
-                double video=Math.Min(Math.Max(0,w-18),Math.Max(0,h-46)*16/9);
-                score+=k*video*video*Math.Min(1,w/246)*Math.Min(1,h/136);
-            }
-            if(score>best){best=score;rows=r;}
-        }
-        return rows;
+        int columns = GridColumns(width, n, ColumnLimit);
+        return (n + columns - 1) / columns;
+    }
+
+    private static (double Left, double Top, double Width, double Height) CellBounds(
+        int slot, int columns, int rows, double width, double height)
+    {
+        double cellWidth = width / columns;
+        double cellHeight = height / rows;
+        return (slot % columns * cellWidth, slot / columns * cellHeight, cellWidth, cellHeight);
     }
 
     private Size Layout(Size box,bool measuring)
@@ -93,16 +97,14 @@ public sealed class ClassroomWall : System.Windows.Controls.Panel
         void Fill(int count,Rect zone)
         {
             if(count==0)return;
-            int rows=GridRows(zone.Width,zone.Height,count);
-            for(int j=0;j<rows;j++)
+            // 마지막 행의 빈칸은 실제 컨트롤을 만들지 않고 그대로 남긴다.
+            int columns = GridColumns(zone.Width, count, ColumnLimit);
+            int rows = GridRows(zone.Width, zone.Height, count);
+            for (int slot = 0; slot < count; slot++)
             {
-                int k=count/rows+(j<count%rows?1:0);
-                double y=zone.Top+zone.Height*j/rows, bottom=zone.Top+zone.Height*(j+1)/rows;
-                for(int i=0;i<k;i++)
-                {
-                    double x=zone.Left+zone.Width*i/k, right=zone.Left+zone.Width*(i+1)/k;
-                    Cell(items[index++],new Rect(x,y,right-x,bottom-y));
-                }
+                var cell = CellBounds(slot, columns, rows, zone.Width, zone.Height);
+                Cell(items[index++], new Rect(zone.Left + cell.Left, zone.Top + cell.Top,
+                    cell.Width, cell.Height));
             }
         }
         if(focus==null || n==1)Fill(n,new Rect(box));

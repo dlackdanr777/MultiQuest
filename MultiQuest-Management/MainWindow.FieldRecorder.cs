@@ -79,7 +79,7 @@ public partial class MainWindow
         catch (Exception ex)
         {
             Debug.WriteLine("[Recorder] shutdown "+ex.GetType().Name);
-            System.Windows.MessageBox.Show(this,
+            NoticeService31Z.Show(this,
                 "기록 저장 완료를 확인하지 못했습니다. FieldRuns 폴더의 원본을 확인해 주세요.",
                 "미러링 시험 기록");
         }
@@ -162,7 +162,7 @@ public partial class MainWindow
                     }
                     catch(Exception exportError)
                     {
-                        System.Windows.MessageBox.Show(this,
+                        NoticeService31Z.Show(this,
                             "다운로드에 복사하지 못했습니다. 백업 ZIP 위치\n"+file+"\n"+exportError.GetType().Name,
                             "미러링 시험 기록");
                     }
@@ -175,13 +175,13 @@ public partial class MainWindow
                     catch(Exception ex) { Debug.WriteLine(ex.GetType().Name); }
                 }
                 if (!_isShuttingDown)
-                    System.Windows.MessageBox.Show(this,
+                    NoticeService31Z.Show(this,
                         $"종료 사유 {reason} · 기록 {finished.Samples}회 · 대기열 누락 {finished.Drops}회\n{file}\n분석할 때 이 ZIP을 첨부하세요.",
                         "미러링 시험 기록");
             }
             catch(Exception ex)
             {
-                System.Windows.MessageBox.Show(this,
+                NoticeService31Z.Show(this,
                     "저장 실패 · 원본 폴더 확인\n"+finished.Folder+"\n"+ex.GetType().Name);
             }
             finally
@@ -238,7 +238,7 @@ public partial class MainWindow
         button.Click+=async (_,_)=>{
             if(automatic)
             {
-                if(run!=null && !saving && System.Windows.MessageBox.Show(this,
+                if(run!=null && !saving && NoticeService31Z.Show(this,
                     "현재 기록을 저장하고 자동 기록을 끝낼까요? 다음 실행 때 다시 시작합니다.",
                     "시험 기록",System.Windows.MessageBoxButton.YesNo)==System.Windows.MessageBoxResult.Yes)
                     await Finish("operator");
@@ -506,6 +506,7 @@ public partial class MainWindow
                         _ => "other"
                     },
                     autoPlayer31Z=window.AutoSample31Z(d,now),
+                    lastPass31Z=window.PassSample31Z(d),
                     issue31K=d.Issue31K, stream31K=s?.StreamState switch { "IDLE" => "IDLE", "RUNNING" => "RUNNING", "STOPPED" => "STOPPED", "FROZEN" => "FROZEN", "STARTING" => "STARTING", "ERROR" => "ERROR", _ => "unknown" }, capture31K=s?.CaptureServiceAlive,
                     frozen=t?.IsFrozen,receiving=t?.Receiving436,displaying=t?.DisplayRecent436,
                     meter=t?.DisplayMeter436,videoMs,bytes=t?.DemuxReadBytes,pictures=t?.DisplayedPictures,

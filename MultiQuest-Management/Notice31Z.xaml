@@ -1,0 +1,50 @@
+<Window x:Class="MultiQuest_Management.Notice31Z"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Width="484" SizeToContent="Height" WindowStyle="None" ResizeMode="NoResize"
+    WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="#101624"
+    Foreground="#F4F5FF" FontSize="15" UseLayoutRounding="True" PreviewKeyDown="OnDialogKey">
+    <Window.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Height" Value="48"/>
+            <Setter Property="Padding" Value="16,0"/>
+            <Setter Property="Margin" Value="5,0"/>
+            <Setter Property="Foreground" Value="#F6F7FF"/>
+            <Setter Property="Background" Value="#25314B"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border CornerRadius="9" BorderThickness="2" Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" RecognizesAccessKey="True"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter Property="BorderBrush" Value="#A294FF"/></Trigger>
+                <Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="BorderBrush" Value="White"/></Trigger>
+                <Trigger Property="IsPressed" Value="True"><Setter Property="Opacity" Value="0.75"/></Trigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+    <Border BorderBrush="#424C69" BorderThickness="1">
+        <StackPanel>
+            <DockPanel Background="#181F34" MouseLeftButtonDown="MoveTitle" LastChildFill="True">
+                <Image Width="22" Height="22" Margin="22,0,12,0" Source="{DynamicResource MultiQuestBrand31X}"/>
+                <Button x:Name="Dismiss" DockPanel.Dock="Right" Width="46" Padding="0" Margin="6" FontSize="20"
+                    Background="Transparent" Content="×" Click="CancelNotice"/>
+                <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
+                    VerticalAlignment="Center" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            </DockPanel>
+            <ScrollViewer x:Name="Body" VerticalScrollBarVisibility="Auto" Margin="24,22,22,22">
+                <TextBlock x:Name="Detail" TextWrapping="Wrap" Foreground="#E1E6FA" LineHeight="25"/>
+            </ScrollViewer>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="12,0,16,20">
+                <Button x:Name="Negative" MinWidth="105" Click="CancelNotice"/>
+                <Button x:Name="Positive" MinWidth="116" Background="#644FCE" Click="AcceptNotice"/>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>

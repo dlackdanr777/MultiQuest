@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
-using MessageBox=System.Windows.MessageBox;
+using MessageBox= MultiQuest_Management.NoticeService31Z;
 using Item31Z=System.Windows.Controls.MenuItem;
 
 namespace MultiQuest_Management;
@@ -36,6 +36,20 @@ public partial class MainWindow
 {
     private readonly CancellationTokenSource _repairLifetime31Z=new();
     private readonly HashSet<string> _repairBusy31Z=new(StringComparer.OrdinalIgnoreCase);
+
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Device, PassTrace31Z> _passTrace31Z = new();
+
+    private sealed class PassTrace31Z
+    {
+        internal object? Latest;
+        internal string DeviceId = "";
+        internal string Host = "";
+    }
+
+    private object? PassSample31Z(Device device) =>
+        _passTrace31Z.TryGetValue(device, out var trace) &&
+        trace.DeviceId == device.AgentDeviceId && trace.Host == device.AgentHost
+            ? Volatile.Read(ref trace.Latest) : null;
 
     private async void RepairClick31Z(object sender, RoutedEventArgs e)
     {
@@ -182,8 +196,24 @@ public partial class MainWindow
             try
             {
                 if (!Ready() || !target.IsCurrent(Devices)) return;
+                var trace = _passTrace31Z.GetValue(d, _ => new PassTrace31Z());
+                if (trace.DeviceId != id || trace.Host != target.Host)
+                {
+                    _passTrace31Z.Remove(d);
+                    trace = _passTrace31Z.GetValue(d, _ => new PassTrace31Z { DeviceId = id, Host = target.Host });
+                }
+                void Record(BackgroundEvidence31Z evidence)
+                {
+                    Volatile.Write(ref trace.Latest, new
+                    {
+                        utc = DateTimeOffset.UtcNow, action,
+                        state = evidence.State.ToString(), basis = evidence.Basis.ToString(),
+                        evidence.CanControl, evidence.Source, evidence.Reason,
+                        evidence.LayerSamples, evidence.LayerAgeMs, evidence.MenuState
+                    });
+                }
                 string result=await Task.Run(()=>QuestMenu31Z.Repair(target.Host,catalog,Current,ConfirmRestart,
-                    token,action,observe,expectedPackage,observeBackground),token);
+                    token,action,observe,expectedPackage,observeBackground,Record),token);
                 if (Ready() && target.IsCurrent(Devices)) Tell(result);
             }
             finally { _adbGate31Z.Release(); }

@@ -157,7 +157,10 @@ internal static class Pass31Z
             StringComparer.Ordinal);
         var layers=new List<Layer31Z>();
         bool reverse=false;
-        bool unsafeReality=false;
+        long transientAt = -1;
+        long lastUsage = -1;
+        int sourcePid = 0;
+        bool blocked = false;
         long? previousLayerMs=null;
         foreach (string raw in log.Split('\n'))
         {
@@ -171,11 +174,18 @@ internal static class Pass31Z
                     "CompositorVR: Passthrough usage state changed:",
                     StringComparison.Ordinal))
             {
-                if (Regex.IsMatch(
-                        line,
-                        @"(?:app|guardian|system|mask|surface_proj) [1-9]",
-                        RegexOptions.CultureInvariant))
-                    unsafeReality=true;
+                // 경계, 마스크, 투사 또는 알 수 없는 사용자는 홈 복귀로 해제하지 않는다.
+                if (atMs <= lastUsage || (sourcePid != 0 && pid != sourcePid))
+                    blocked = true;
+                sourcePid = pid;
+                lastUsage = atMs;
+                if (!TryShell31Z(line, out _))
+                {
+                    if (Regex.IsMatch(line, @"usage state changed: (?:app 1, guardian 0, shell 0, system 0|app 0, guardian 0, shell 0, system 1), mask 0, surface_proj 0$"))
+                        transientAt = atMs;
+                    else
+                        blocked = true;
+                }
                 if (TryShell31Z(line,out Reality31Z shell))
                     KeepLatest31Z(latest,"shell",new(atMs,shell));
             }
@@ -236,7 +246,7 @@ internal static class Pass31Z
             shellSignal.State==sceneSignal.State &&
             (!latest.TryGetValue("change",out var changeSignal) ||
                 changeSignal.State==shellSignal.State);
-        if (unsafeReality)
+        if (blocked)
             return Unknown31Z(
                 "시스템 또는 혼합현실 레이어 사용 신호");
 
@@ -245,6 +255,17 @@ internal static class Pass31Z
             reverse,
             now,
             out string layerReason);
+        if (transientAt >= 0)
+        {
+            // 과거 앱/시스템 사용 기록은 복귀 후 켜짐 판단에만 예외를 허용한다.
+            if (!confirmed || shellSignal.State != Reality31Z.On ||
+                shellSignal.AtMs <= transientAt || shellSignal.AtMs != lastUsage ||
+                !latest.TryGetValue("scene", out var homeScene) ||
+                homeScene.AtMs < shellSignal.AtMs ||
+                sourcePid <= 0 || layer is not { Layers: 1 } current || current.Pid != sourcePid ||
+                layers.TakeLast(3).Any(x => x.AtMs <= homeScene.AtMs || x.Layers != 1))
+                return Unknown31Z("앱 또는 시스템 사용 후 홈 복귀 확인 대기");
+        }
         if (layer==null)
         {
             // Invalid samples must veto older transition evidence.
@@ -285,7 +306,7 @@ internal static class Pass31Z
                         x.AtMs<=point.AtMs),
                 LayerAgeMs:age,
                 Pid:point.Pid,
-                Source:"confirmed",
+                Source:transientAt >= 0 ? "home-return" : "confirmed",
                 Reason:"확정 신호와 레이어 후보가 일치");
         }
         if (independent!=Reality31Z.Unknown)
