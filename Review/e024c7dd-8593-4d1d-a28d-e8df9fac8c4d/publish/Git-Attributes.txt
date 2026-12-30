@@ -1,0 +1,8 @@
+﻿MultiQuest-Management/Images/Adventure/ActivityIcon.png: filter: unspecified
+MultiQuest-Management/Images/Adventure/ActivityIcon.png: diff: unspecified
+MultiQuest-Management/Images/Adventure/ActivityIcon.png: merge: unspecified
+MultiQuest-Management/Images/Adventure/ActivityIcon.png: text: auto
+Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/Review.md: filter: unspecified
+Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/Review.md: diff: unspecified
+Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/Review.md: merge: unspecified
+Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/Review.md: text: auto

@@ -1,0 +1,21 @@
+{
+  "Count": 11,
+  "ManagerCpu": {
+    "Average": 3.4773944638806213,
+    "P50": 3.776688765033503,
+    "P95": 4.2199732038971,
+    "Maximum": 4.2199732038971
+  },
+  "EncoderCpu": {
+    "Average": 0.17669939640541135,
+    "P50": 0.15424499400216488,
+    "P95": 0.38575249085259256,
+    "Maximum": 0.38575249085259256
+  },
+  "ManagerPrivateMaxBytes": 396001280,
+  "ManagerWorkingSetMaxBytes": 399986688,
+  "ManagerHandleMax": 2314,
+  "ManagerThreadMax": 215,
+  "EncoderWorkingSetMaxBytes": 76345344,
+  "EncoderPrivateMaxBytes": 82161664
+}

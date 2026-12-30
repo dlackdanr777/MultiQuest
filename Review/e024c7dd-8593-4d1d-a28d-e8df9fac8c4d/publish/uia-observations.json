@@ -1,0 +1,71 @@
+﻿{
+    "platform":  "WindowsWPF",
+    "capturedUtc":  "2026-12-30T13:56:07.5937432+00:00",
+    "display":  {
+                    "width":  1920,
+                    "height":  1080,
+                    "dpi":  96,
+                    "scalePercent":  100,
+                    "highContrast":  false
+                },
+    "count8":  {
+                   "tiles":  8,
+                   "rows":  [
+                                3,
+                                3,
+                                2
+                            ],
+                   "tileSize":  "578x303",
+                   "xrTitles":  [
+                                    "영어마을",
+                                    "해양탐험",
+                                    "한국사",
+                                    "태양계 탐사",
+                                    "소방안전",
+                                    "쥬라기공원",
+                                    "브레인팝",
+                                    "스마트팜",
+                                    "박물관",
+                                    "세계여행"
+                                ],
+                   "brainChildren":  4,
+                   "farmChildren":  3,
+                   "selectedDevices":  2,
+                   "firstClickDispatch":  0,
+                   "secondClickDispatch":  1,
+                   "dispatchDeviceCount":  2,
+                   "returnToMirroring":  true
+               },
+    "tabSwitch":  {
+                      "cycles":  30,
+                      "transitions":  60,
+                      "players":  4,
+                      "media":  4,
+                      "tiles":  4,
+                      "generation":  1,
+                      "displayedMin":  1892,
+                      "displayedMax":  1931
+                  },
+    "release":  {
+                    "devices":  4,
+                    "maximizeRestoreToggles":  30,
+                    "captionDoubleClick":  true,
+                    "recordButtonVisible":  false
+                },
+    "dwm":  {
+                "hotkeyExecuted":  true,
+                "resizeTogglesDuringAttempt":  30,
+                "mp4Created":  false,
+                "status":  "NOT_RUN"
+            },
+    "notRun":  [
+                   "820x500",
+                   "1280x720",
+                   "1366x768",
+                   "125/150/200% DPI",
+                   "high contrast",
+                   "persistent whole-window screenshot",
+                   "DWM flash/ghost analysis",
+                   "real Quest"
+               ]
+}

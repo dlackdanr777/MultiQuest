@@ -91,7 +91,9 @@ public partial class MainWindow
             Content="시험 기록", ToolTip="전체 미러링 통계를 최대 20분간 기록합니다. 다시 누르면 종료합니다. 기록 중 우클릭으로 이상 시각을 남깁니다.",
             Style=BtnSearchDevice.Style
         };
+#if DEBUG
         SecondaryTools.Children.Add(button);
+#endif
         var timer=new DispatcherTimer(DispatcherPriority.Background, Dispatcher){Interval=TimeSpan.FromSeconds(1)};
         FieldRun? run=null;
         bool saving=false;

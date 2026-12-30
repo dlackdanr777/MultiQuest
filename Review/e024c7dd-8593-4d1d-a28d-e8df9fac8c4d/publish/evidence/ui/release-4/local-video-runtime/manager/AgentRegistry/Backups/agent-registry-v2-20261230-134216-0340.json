@@ -1,0 +1,55 @@
+{
+  "FormatVersion": 2,
+  "SavedAtUtc": "2026-12-30T13:42:07.2808903Z",
+  "Registrations": [
+    {
+      "DeviceId": "86F39A51CA9F94B8",
+      "UserId": null,
+      "LastGoodUserId": null,
+      "TrustedSerial": "MQSIM000001",
+      "LastKnownIp": "127.0.0.1",
+      "LastSeenUtc": "2026-12-30T13:42:07.0274889Z",
+      "NameExplicitlyCleared": false,
+      "LastAgentRevision": 0,
+      "LastLocalSequence": 0,
+      "History": []
+    },
+    {
+      "DeviceId": "AD128F2FE4192A65",
+      "UserId": null,
+      "LastGoodUserId": null,
+      "TrustedSerial": "MQSIM000004",
+      "LastKnownIp": "127.0.0.1",
+      "LastSeenUtc": "2026-12-30T13:42:07.0282953Z",
+      "NameExplicitlyCleared": false,
+      "LastAgentRevision": 0,
+      "LastLocalSequence": 0,
+      "History": []
+    },
+    {
+      "DeviceId": "B8BB72A992A6E7FD",
+      "UserId": null,
+      "LastGoodUserId": null,
+      "TrustedSerial": "MQSIM000003",
+      "LastKnownIp": "127.0.0.1",
+      "LastSeenUtc": "2026-12-30T13:42:07.0283159Z",
+      "NameExplicitlyCleared": false,
+      "LastAgentRevision": 0,
+      "LastLocalSequence": 0,
+      "History": []
+    },
+    {
+      "DeviceId": "CC367CBD917DCA56",
+      "UserId": null,
+      "LastGoodUserId": null,
+      "TrustedSerial": "MQSIM000002",
+      "LastKnownIp": "127.0.0.1",
+      "LastSeenUtc": "2026-12-30T13:42:07.0283096Z",
+      "NameExplicitlyCleared": false,
+      "LastAgentRevision": 0,
+      "LastLocalSequence": 0,
+      "History": []
+    }
+  ],
+  "UntrustedLegacyAliases": {}
+}

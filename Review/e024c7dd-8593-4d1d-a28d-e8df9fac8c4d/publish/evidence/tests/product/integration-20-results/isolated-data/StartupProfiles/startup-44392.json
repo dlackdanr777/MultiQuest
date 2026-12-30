@@ -1,0 +1,80 @@
+{
+  "processId": 44392,
+  "processStartedUtc": "2026-12-30T13:29:34.0701914Z",
+  "managedElapsedSource": "System.Diagnostics.Stopwatch",
+  "capturedAtUtc": "2026-12-30T13:29:35.4056683Z",
+  "milestones": [
+    {
+      "Name": "managed-entry",
+      "ManagedElapsedMs": 0.7712,
+      "TimestampUtc": "2026-12-30T13:29:34.4591568Z",
+      "Detail": null
+    },
+    {
+      "Name": "app-onstartup-enter",
+      "ManagedElapsedMs": 119.3139,
+      "TimestampUtc": "2026-12-30T13:29:34.5776783Z",
+      "Detail": null
+    },
+    {
+      "Name": "mutex-acquire-start",
+      "ManagedElapsedMs": 121.0594,
+      "TimestampUtc": "2026-12-30T13:29:34.5794239Z",
+      "Detail": null
+    },
+    {
+      "Name": "mutex-acquire-complete",
+      "ManagedElapsedMs": 123.469,
+      "TimestampUtc": "2026-12-30T13:29:34.5818338Z",
+      "Detail": "acquired"
+    },
+    {
+      "Name": "app-initialization-complete",
+      "ManagedElapsedMs": 123.6077,
+      "TimestampUtc": "2026-12-30T13:29:34.5819715Z",
+      "Detail": null
+    },
+    {
+      "Name": "test-mode-main-window-constructor-start",
+      "ManagedElapsedMs": 123.6374,
+      "TimestampUtc": "2026-12-30T13:29:34.5820010Z",
+      "Detail": null
+    },
+    {
+      "Name": "main-window-constructor-start",
+      "ManagedElapsedMs": 258.0355,
+      "TimestampUtc": "2026-12-30T13:29:34.7163997Z",
+      "Detail": null
+    },
+    {
+      "Name": "main-window-initializecomponent-complete",
+      "ManagedElapsedMs": 603.8859,
+      "TimestampUtc": "2026-12-30T13:29:35.0622503Z",
+      "Detail": null
+    },
+    {
+      "Name": "main-window-constructor-complete",
+      "ManagedElapsedMs": 609.4768,
+      "TimestampUtc": "2026-12-30T13:29:35.0678410Z",
+      "Detail": null
+    },
+    {
+      "Name": "main-window-loaded",
+      "ManagedElapsedMs": 798.785,
+      "TimestampUtc": "2026-12-30T13:29:35.2571492Z",
+      "Detail": null
+    },
+    {
+      "Name": "main-window-content-rendered",
+      "ManagedElapsedMs": 945.9566,
+      "TimestampUtc": "2026-12-30T13:29:35.4043218Z",
+      "Detail": null
+    },
+    {
+      "Name": "main-window-libvlc-initialize-start",
+      "ManagedElapsedMs": 946.8956,
+      "TimestampUtc": "2026-12-30T13:29:35.4052600Z",
+      "Detail": null
+    }
+  ]
+}

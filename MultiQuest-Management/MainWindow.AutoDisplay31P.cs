@@ -275,6 +275,8 @@ public partial class MainWindow
         }
         int held=Devices.Count(d=>d.Heat31Y.Holding && !d.HasIdentityNotice);
         if(held>0 && Devices.Count>1)hint=$"발열 보호 {held}대 · "+hint;
+        ClassSessionStatus31M.Visibility=held>0 || _paused31P || _reason31S.Count>0
+            ?System.Windows.Visibility.Visible:System.Windows.Visibility.Collapsed;
         ClassSessionStatus31M.Text=(_paused31P?"화면 유지 중지":hint);
         ClassSessionStatus31M.ToolTip=$"MultiQuest {Build31Y} · 연결 시 자동 요청 · 우클릭으로 중지 또는 재개 · 실제 영상은 직접 확인하세요.\n"+
             string.Join("\n",_reason31S.Select(x=>$"{x.Key.TileName436}  {x.Value}"));

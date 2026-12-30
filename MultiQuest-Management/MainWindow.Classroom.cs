@@ -180,7 +180,7 @@ public partial class MainWindow
         int eligible=Devices.Count(d=>ClassroomTarget.Eligible(d,Devices));
         int excluded=Devices.Count-eligible;
         WallSummary.Text=$"등록 {Devices.Count}   연결 {Devices.Count(d=>d.Wall.Connected)}   표시 확인 {Devices.Count(d=>d.Wall.Video)}   명령 가능 {eligible}   제외 {excluded}";
-        NoDevices.Visibility=Devices.Count==0?Visibility.Visible:Visibility.Collapsed;
+        NoDevices.Visibility=Devices.Count==0 && !_catalogVisible?Visibility.Visible:Visibility.Collapsed;
         bool valid=SelectionValid();
         bool all=_classTargets.Count==0 && valid;
         _displayedScope=!valid?Array.Empty<ClassroomTarget>():all
@@ -202,7 +202,9 @@ public partial class MainWindow
             all?(excluded>0?$"{excluded}대 제외 · 이유 보기":"선택을 모두 풀면 전체에 적용"):
             string.Join("  ",_displayedScope.Take(3).Select(t=>t.Row.TileName436))+
             (count>3?$" 외 {count-3}대":"")+(excluded>0?$"   ·   제외 {excluded}대":"");
-        ScopeRoster.ToolTip=ScopeText.ToolTip;
+        ScopeDetail.Visibility=!valid || excluded>0 || count>ClassroomScopeText.CommandLimit
+            ?Visibility.Visible:Visibility.Collapsed;
+        ScopeRoster.ToolTip=ScopeText.ToolTip+"\n"+ClassSessionStatus31M.Text+" · 우클릭으로 화면 유지 설정";
         QueueClipCheck();
     }
 
@@ -231,7 +233,7 @@ public partial class MainWindow
             if(box.DataContext is not Device d || !seen.Add(d) ||
                box.IsChecked!=d.ClassSelected || !Devices.Any(x=>ReferenceEquals(x,d)))return false;
         }
-        return !Tiles.IsVisible || seen.Count==Devices.Count;
+        return (!Tiles.IsVisible && !_catalogVisible) || seen.Count==Devices.Count;
     }
 
     private void RejectSelection()
@@ -418,6 +420,12 @@ public partial class MainWindow
     {
         bool compact=SecondaryTools.Visibility==Visibility.Visible;
         SecondaryTools.Visibility=compact?Visibility.Collapsed:Visibility.Visible;
+        if(_ready31V)
+        {
+            if(compact)ShowAdventure(false);
+            BoardPane31U.Visibility=compact?Visibility.Collapsed:Visibility.Visible;
+            Grip31V.Visibility=compact || _desk.Active.Fold?Visibility.Collapsed:Visibility.Visible;
+        }
         if(compact)
         {
             SupportPane.Visibility=Visibility.Collapsed;

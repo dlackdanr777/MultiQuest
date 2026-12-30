@@ -1,0 +1,183 @@
+﻿HEAD=9e3a6292f87e16eda5f08f9b31162b075a31e1bd
+STATUS_COUNT=170
+PRODUCT_PATHS=31
+ICONS=12
+PUBLISH_FILES=138
+GITIGNORE_FILES=1
+IGNORED_REVIEW_FILES=258
+OVERSIZED_REGISTRATION_CANDIDATES=0
+STAGED_FILES=0
+UNEXPECTED_REVIEW_ROOT_LOCAL=0
+LFS=false
+COMMIT=none PUSH=none PR=none
+--- STATUS ---
+ M .gitignore
+ M MultiQuest-Management/DeviceWindow.xaml
+ M MultiQuest-Management/Labels/Buttons31X.en.resx
+ M MultiQuest-Management/Labels/Buttons31X.resx
+ M MultiQuest-Management/LessonWindow.xaml
+ M MultiQuest-Management/MainWindow.AutoDisplay31P.cs
+ M MultiQuest-Management/MainWindow.Board31U.cs
+ M MultiQuest-Management/MainWindow.Bulk.cs
+ M MultiQuest-Management/MainWindow.Classroom.cs
+ M MultiQuest-Management/MainWindow.Desk31V.cs
+ M MultiQuest-Management/MainWindow.FieldRecorder.cs
+ M MultiQuest-Management/MainWindow.xaml
+ M MultiQuest-Management/MainWindow.xaml.cs
+ M MultiQuest-Management/MultiQuest-Management.csproj
+ M MultiQuest-Management/Notice31Z.xaml
+ M MultiQuest-Management/Notice31Z.xaml.cs
+ M MultiQuest-Management/QuestMenu31Z.cs
+ M MultiQuest-Management/Repair31Z.Actions.cs
+?? MultiQuest-Management/AdventurePolicy.cs
+?? MultiQuest-Management/Images/Adventure/ActivityIcon.png
+?? MultiQuest-Management/Images/Adventure/BrainPop.png
+?? MultiQuest-Management/Images/Adventure/Coding.png
+?? MultiQuest-Management/Images/Adventure/EnglishTown.png
+?? MultiQuest-Management/Images/Adventure/FireSafety.png
+?? MultiQuest-Management/Images/Adventure/Jurassic.png
+?? MultiQuest-Management/Images/Adventure/KoreaHistory.png
+?? MultiQuest-Management/Images/Adventure/Musium.png
+?? MultiQuest-Management/Images/Adventure/OceanAdventure.png
+?? MultiQuest-Management/Images/Adventure/SmartFarm.png
+?? MultiQuest-Management/Images/Adventure/SolarSystem.png
+?? MultiQuest-Management/Images/Adventure/WorldMap.png
+?? MultiQuest-Management/MainWindow.Adventure.cs
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/Commit.txt
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/Final-Status.txt
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/Git-Attributes.txt
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/Git-Cleanup.md
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/Git-Excluded.txt
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/Git-Registration.txt
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/Product-SHA256SUMS.txt
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/Review.md
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/Tracker.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/build/SHA256SUMS.txt
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/build/build-debug.log
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/build/build-release.log
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/build/dotnet-info.log
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/build/extracted-debug.log
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/build/extracted-release.log
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/build/origin-build-debug.log
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/build/publish-debug.log
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/build/publish-release.log
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/build/replay.log
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/build/restore-project-win-x64.log
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/build/restore.log
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/patch/Manifest.sha256
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/patch/MultiQuest-HF32.patch
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/patch/Patched.sha256
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/tests/product/boundary-0.log
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/tests/product/boundary-21.log
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/tests/product/boundary-30.log
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/tests/product/identity.log
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/tests/product/integration-20-results/discovery-manifest.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/tests/product/integration-20-results/isolated-data/AgentRegistry/agent-registry-v2.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/tests/product/integration-20-results/isolated-data/StartupProfiles/startup-44392.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/tests/product/integration-20-results/isolated-data/Video/manager-video.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/tests/product/integration-20-results/isolated-data/Video/rtsp-lifetime-final.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/tests/product/integration-20-results/isolated-data/exit-diagnostics.jsonl
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/tests/product/integration-20-results/isolated-data/process-manifest.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/tests/product/integration-20-results/result.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/tests/product/integration-20-results/summary.txt
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/tests/product/integration-20.log
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/tests/product/summary.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/tests/r5/gate.log
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/tests/r5/pair.log
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/tests/r5/pixel.log
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/tests/r5/regression-fixed.log
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/tests/r5/regression-fixed/CheckUI.py
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/tests/r5/regression-fixed/DeskTests.cs
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/tests/r5/regression-fixed/Fixture.cs
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/tests/r5/regression-fixed/ParallelFailure.log
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/tests/r5/regression-fixed/Run.log
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/tests/r5/regression-fixed/Run.py
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/tests/r5/regression-fixed/serial2.log
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/tests/r5/regression.log
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/tests/r5/run.log
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/tests/r5/window.log
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/counts-summary.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/dwm-record-4/local-video-runtime/checkpoints.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/dwm-record-4/local-video-runtime/manager/AgentRegistry/agent-registry-v2.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/dwm-record-4/local-video-runtime/manager/StartupProfiles/startup-37516.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/dwm-record-4/local-video-runtime/manager/UserSettings/desk-v1.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/dwm-record-4/local-video-runtime/manager/Video/Snapshots/86F39A51CA9F94B8/session-1-86F39A51CA9F94B8.png
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/dwm-record-4/local-video-runtime/manager/Video/Snapshots/AD128F2FE4192A65/session-1-AD128F2FE4192A65.png
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/dwm-record-4/local-video-runtime/manager/Video/Snapshots/B8BB72A992A6E7FD/session-1-B8BB72A992A6E7FD.png
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/dwm-record-4/local-video-runtime/manager/Video/Snapshots/CC367CBD917DCA56/session-1-CC367CBD917DCA56.png
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/dwm-record-4/local-video-runtime/manager/Video/manager-video.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/dwm-record-4/local-video-runtime/manager/exit-diagnostics.jsonl
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/dwm-record-4/local-video-runtime/manifest.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/dwm-record-4/local-video-runtime/performance-summary.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/dwm-record-4/local-video-runtime/resource-samples.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/dwm-record-4/result.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/dwm-record-4/summary.txt
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/local-video-2/local-video-runtime/checkpoints.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/local-video-2/local-video-runtime/manager/AgentRegistry/Backups/agent-registry-v2-20261230-133059-7071.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/local-video-2/local-video-runtime/manager/AgentRegistry/agent-registry-v2.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/local-video-2/local-video-runtime/manager/StartupProfiles/startup-46848.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/local-video-2/local-video-runtime/manager/UserSettings/desk-v1.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/local-video-2/local-video-runtime/manager/Video/Snapshots/86F39A51CA9F94B8/session-1-86F39A51CA9F94B8.png
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/local-video-2/local-video-runtime/manager/Video/Snapshots/CC367CBD917DCA56/session-1-CC367CBD917DCA56.png
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/local-video-2/local-video-runtime/manager/Video/manager-video.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/local-video-2/local-video-runtime/manager/exit-diagnostics.jsonl
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/local-video-2/local-video-runtime/manifest.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/local-video-2/local-video-runtime/performance-summary.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/local-video-2/local-video-runtime/resource-samples.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/local-video-2/result.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/local-video-2/summary.txt
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/local-video-8-uia/local-video-runtime/checkpoints.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/local-video-8-uia/local-video-runtime/manager/AgentRegistry/agent-registry-v2.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/local-video-8-uia/local-video-runtime/manager/StartupProfiles/startup-29760.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/local-video-8-uia/local-video-runtime/manager/UI/desk-dispatch.jsonl
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/local-video-8-uia/local-video-runtime/manager/UserSettings/desk-v1.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/local-video-8-uia/local-video-runtime/manager/Video/Snapshots/13051E15943271C0/session-1-13051E15943271C0.png
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/local-video-8-uia/local-video-runtime/manager/Video/Snapshots/4A9672BC811A2CD9/session-1-4A9672BC811A2CD9.png
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/local-video-8-uia/local-video-runtime/manager/Video/Snapshots/4BD330640E7E7ECE/session-1-4BD330640E7E7ECE.png
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/local-video-8-uia/local-video-runtime/manager/Video/Snapshots/5FB2384F2462C2C4/session-1-5FB2384F2462C2C4.png
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/local-video-8-uia/local-video-runtime/manager/Video/Snapshots/86F39A51CA9F94B8/session-1-86F39A51CA9F94B8.png
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/local-video-8-uia/local-video-runtime/manager/Video/Snapshots/AD128F2FE4192A65/session-1-AD128F2FE4192A65.png
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/local-video-8-uia/local-video-runtime/manager/Video/Snapshots/B8BB72A992A6E7FD/session-1-B8BB72A992A6E7FD.png
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/local-video-8-uia/local-video-runtime/manager/Video/Snapshots/CC367CBD917DCA56/session-1-CC367CBD917DCA56.png
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/local-video-8-uia/local-video-runtime/manager/Video/manager-video.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/local-video-8-uia/local-video-runtime/manager/exit-diagnostics.jsonl
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/local-video-8-uia/local-video-runtime/manifest.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/local-video-8-uia/local-video-runtime/performance-summary.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/local-video-8-uia/local-video-runtime/resource-samples.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/local-video-8-uia/result.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/local-video-8-uia/summary.txt
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/release-4/local-video-runtime/checkpoints.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/release-4/local-video-runtime/manager/AgentRegistry/Backups/agent-registry-v2-20261230-134216-0340.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/release-4/local-video-runtime/manager/AgentRegistry/agent-registry-v2.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/release-4/local-video-runtime/manager/StartupProfiles/startup-34504.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/release-4/local-video-runtime/manager/Video/Snapshots/86F39A51CA9F94B8/session-1-86F39A51CA9F94B8.png
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/release-4/local-video-runtime/manager/Video/Snapshots/AD128F2FE4192A65/session-1-AD128F2FE4192A65.png
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/release-4/local-video-runtime/manager/Video/Snapshots/B8BB72A992A6E7FD/session-1-B8BB72A992A6E7FD.png
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/release-4/local-video-runtime/manager/Video/Snapshots/CC367CBD917DCA56/session-1-CC367CBD917DCA56.png
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/release-4/local-video-runtime/manager/Video/manager-video.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/release-4/local-video-runtime/manager/exit-diagnostics.jsonl
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/release-4/local-video-runtime/manifest.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/release-4/local-video-runtime/performance-summary.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/release-4/local-video-runtime/resource-samples.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/release-4/result.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/release-4/summary.txt
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/tab-switch-4x30/local-video-runtime/checkpoints.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/tab-switch-4x30/local-video-runtime/manager/AgentRegistry/agent-registry-v2.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/tab-switch-4x30/local-video-runtime/manager/StartupProfiles/startup-31976.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/tab-switch-4x30/local-video-runtime/manager/UserSettings/desk-v1.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/tab-switch-4x30/local-video-runtime/manager/Video/Snapshots/86F39A51CA9F94B8/session-1-86F39A51CA9F94B8.png
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/tab-switch-4x30/local-video-runtime/manager/Video/Snapshots/AD128F2FE4192A65/session-1-AD128F2FE4192A65.png
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/tab-switch-4x30/local-video-runtime/manager/Video/Snapshots/B8BB72A992A6E7FD/session-1-B8BB72A992A6E7FD.png
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/tab-switch-4x30/local-video-runtime/manager/Video/Snapshots/CC367CBD917DCA56/session-1-CC367CBD917DCA56.png
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/tab-switch-4x30/local-video-runtime/manager/Video/manager-video.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/tab-switch-4x30/local-video-runtime/manager/exit-diagnostics.jsonl
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/tab-switch-4x30/local-video-runtime/manifest.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/tab-switch-4x30/local-video-runtime/performance-summary.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/tab-switch-4x30/local-video-runtime/resource-samples.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/tab-switch-4x30/result.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/tab-switch-4x30/summary.txt
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/video-summary.csv
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/evidence/ui/video-summary.json
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/manifest.csv
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/tests.csv
+?? Review/e024c7dd-8593-4d1d-a28d-e8df9fac8c4d/publish/uia-observations.json

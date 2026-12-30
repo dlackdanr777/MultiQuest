@@ -1,0 +1,27 @@
+{
+  "kind": "multiquest-agent-simulator",
+  "seed": 303,
+  "count": 2,
+  "agents": [
+    {
+      "index": 0,
+      "host": "127.0.0.1",
+      "port": 24000,
+      "deviceId": "86F39A51CA9F94B8",
+      "name": "Quest-Sim-01",
+      "rtspHost": "127.0.0.1",
+      "rtspPort": 34000,
+      "source": "local-rtsp"
+    },
+    {
+      "index": 1,
+      "host": "127.0.0.1",
+      "port": 24001,
+      "deviceId": "CC367CBD917DCA56",
+      "name": "Quest-Sim-02",
+      "rtspHost": "127.0.0.1",
+      "rtspPort": 34001,
+      "source": "local-rtsp"
+    }
+  ]
+}

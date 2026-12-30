@@ -1,0 +1,128 @@
+{
+  "processId": 46848,
+  "processStartedUtc": "2026-12-30T13:30:52.0476396Z",
+  "managedElapsedSource": "System.Diagnostics.Stopwatch",
+  "capturedAtUtc": "2026-12-30T13:30:59.4899713Z",
+  "milestones": [
+    {
+      "Name": "managed-entry",
+      "ManagedElapsedMs": 0.9086,
+      "TimestampUtc": "2026-12-30T13:30:52.1049440Z",
+      "Detail": null
+    },
+    {
+      "Name": "app-onstartup-enter",
+      "ManagedElapsedMs": 124.9844,
+      "TimestampUtc": "2026-12-30T13:30:52.2289896Z",
+      "Detail": null
+    },
+    {
+      "Name": "mutex-acquire-start",
+      "ManagedElapsedMs": 126.8661,
+      "TimestampUtc": "2026-12-30T13:30:52.2308705Z",
+      "Detail": null
+    },
+    {
+      "Name": "mutex-acquire-complete",
+      "ManagedElapsedMs": 130.1521,
+      "TimestampUtc": "2026-12-30T13:30:52.2341573Z",
+      "Detail": "acquired"
+    },
+    {
+      "Name": "app-initialization-complete",
+      "ManagedElapsedMs": 140.6542,
+      "TimestampUtc": "2026-12-30T13:30:52.2446591Z",
+      "Detail": null
+    },
+    {
+      "Name": "test-mode-main-window-constructor-start",
+      "ManagedElapsedMs": 140.7101,
+      "TimestampUtc": "2026-12-30T13:30:52.2447139Z",
+      "Detail": null
+    },
+    {
+      "Name": "main-window-constructor-start",
+      "ManagedElapsedMs": 164.6924,
+      "TimestampUtc": "2026-12-30T13:30:52.2686972Z",
+      "Detail": null
+    },
+    {
+      "Name": "main-window-initializecomponent-complete",
+      "ManagedElapsedMs": 532.2765,
+      "TimestampUtc": "2026-12-30T13:30:52.6362812Z",
+      "Detail": null
+    },
+    {
+      "Name": "main-window-constructor-complete",
+      "ManagedElapsedMs": 537.3834,
+      "TimestampUtc": "2026-12-30T13:30:52.6413884Z",
+      "Detail": null
+    },
+    {
+      "Name": "main-window-loaded",
+      "ManagedElapsedMs": 737.988,
+      "TimestampUtc": "2026-12-30T13:30:52.8419924Z",
+      "Detail": null
+    },
+    {
+      "Name": "main-window-content-rendered",
+      "ManagedElapsedMs": 923.6032,
+      "TimestampUtc": "2026-12-30T13:30:53.0276079Z",
+      "Detail": null
+    },
+    {
+      "Name": "main-window-libvlc-initialize-start",
+      "ManagedElapsedMs": 924.417,
+      "TimestampUtc": "2026-12-30T13:30:53.0284214Z",
+      "Detail": null
+    },
+    {
+      "Name": "automatic-discovery-loop-start",
+      "ManagedElapsedMs": 934.7057,
+      "TimestampUtc": "2026-12-30T13:30:53.0387102Z",
+      "Detail": null
+    },
+    {
+      "Name": "first-agent-discovered",
+      "ManagedElapsedMs": 1055.5418,
+      "TimestampUtc": "2026-12-30T13:30:53.1595463Z",
+      "Detail": "86F39A51CA9F94B8"
+    },
+    {
+      "Name": "test-agent-registered",
+      "ManagedElapsedMs": 1056.3123,
+      "TimestampUtc": "2026-12-30T13:30:53.1603165Z",
+      "Detail": "86F39A51CA9F94B8|127.0.0.1:24000"
+    },
+    {
+      "Name": "test-agent-registered",
+      "ManagedElapsedMs": 1056.4748,
+      "TimestampUtc": "2026-12-30T13:30:53.1604786Z",
+      "Detail": "CC367CBD917DCA56|127.0.0.1:24001"
+    },
+    {
+      "Name": "test-agent-registered",
+      "ManagedElapsedMs": 6067.0913,
+      "TimestampUtc": "2026-12-30T13:30:58.1710953Z",
+      "Detail": "86F39A51CA9F94B8|127.0.0.1:24000"
+    },
+    {
+      "Name": "test-agent-registered",
+      "ManagedElapsedMs": 6067.1505,
+      "TimestampUtc": "2026-12-30T13:30:58.1711543Z",
+      "Detail": "CC367CBD917DCA56|127.0.0.1:24001"
+    },
+    {
+      "Name": "main-window-libvlc-initialize-complete",
+      "ManagedElapsedMs": 7206.4707,
+      "TimestampUtc": "2026-12-30T13:30:59.3104750Z",
+      "Detail": null
+    },
+    {
+      "Name": "first-agent-connected",
+      "ManagedElapsedMs": 7385.7903,
+      "TimestampUtc": "2026-12-30T13:30:59.4897948Z",
+      "Detail": "count=2"
+    }
+  ]
+}

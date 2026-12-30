@@ -1,0 +1,143 @@
+{
+  "startedAtUtc": "2026-12-30T13:29:22.8698405Z",
+  "finishedAtUtc": "2026-12-30T13:29:46.9161616+00:00",
+  "kind": "integration",
+  "managerSha": "9e3a6292f87e16eda5f08f9b31162b075a31e1bd",
+  "agentSha": "",
+  "environment": {
+    "os": "Microsoft Windows 10.0.26200",
+    "architecture": "X64",
+    "dotNetSdk": "8.0.34",
+    "javaHome": "C:\\Program Files\\Eclipse Adoptium\\jdk-17.0.21.10002-hotspot",
+    "androidHome": "C:\\Users\\PC\\AppData\\Local\\Android\\Sdk",
+    "ffmpegAvailable": true
+  },
+  "virtualDeviceCount": 20,
+  "scenarios": [
+    {
+      "name": "HF31T \uC6A9\uB7C9\uACFC \uACC4\uCE21 \uACBD\uACC4",
+      "status": "PASS",
+      "detail": "",
+      "elapsedMilliseconds": 0.5112
+    },
+    {
+      "name": "Android API 7 \uB3C5\uB9BD \uC1A1\uC2E0 \uACC4\uC57D",
+      "status": "PASS",
+      "detail": "",
+      "elapsedMilliseconds": 582.6318
+    },
+    {
+      "name": "\uAC00\uC0C1 Agent \uC6A9\uB7C9 \uBC0F \uACC4\uC57D",
+      "status": "PASS",
+      "detail": "",
+      "elapsedMilliseconds": 51.3542
+    },
+    {
+      "name": "\uC81C\uD488 AgentApi HTTP \uACC4\uC57D \uBC0F 16\uB300 \uBCD1\uB82C \uBC1C\uACAC",
+      "status": "PASS",
+      "detail": "",
+      "elapsedMilliseconds": 51.3351
+    },
+    {
+      "name": "\uAE30\uAE30 \uC0C1\uD0DC\uC640 \uC774\uB984 \uBA85\uB839",
+      "status": "PASS",
+      "detail": "",
+      "elapsedMilliseconds": 25.105
+    },
+    {
+      "name": "wake \uD6C4 STOP \uC9C0\uC5F0 \uCEA1\uCC98 \uBA85\uB839\uC758 \uCD5C\uCD08 \uC758\uB3C4 \uBCF4\uC874",
+      "status": "PASS",
+      "detail": "",
+      "elapsedMilliseconds": 20.473
+    },
+    {
+      "name": "\uBD80\uBD84 \uC7A5\uC560 \uACA9\uB9AC\uC640 \uC81C\uD488 \uC81C\uD55C \uD655\uC778",
+      "status": "PASS",
+      "detail": "",
+      "elapsedMilliseconds": 2616.8242
+    },
+    {
+      "name": "\uC5F0\uACB0 \uD574\uC81C \uC7AC\uC5F0\uACB0\uACFC IP \uAD50\uD658",
+      "status": "PASS",
+      "detail": "",
+      "elapsedMilliseconds": 3134.479
+    },
+    {
+      "name": "\uB3D9\uC77C IP \uC9C0\uC5F0 DeviceId \uBD88\uC77C\uCE58 \uC751\uB2F5",
+      "status": "PASS",
+      "detail": "",
+      "elapsedMilliseconds": 313.4903
+    },
+    {
+      "name": "Fleet \uB290\uB9B0 \uAE30\uAE30 \uBCD1\uB82C \uACA9\uB9AC",
+      "status": "PASS",
+      "detail": "",
+      "elapsedMilliseconds": 1370.1465
+    },
+    {
+      "name": "Fleet \uB3D9\uC2DC \uAE30\uAE30 20\uB300 hard cap",
+      "status": "PASS",
+      "detail": "",
+      "elapsedMilliseconds": 61.3789
+    },
+    {
+      "name": "Fleet stage queue \uCDE8\uC18C \uBB34\uB2A6\uC740 \uC2E4\uD589",
+      "status": "PASS",
+      "detail": "",
+      "elapsedMilliseconds": 126.9865
+    },
+    {
+      "name": "Fleet 32\uB300 synthetic scale \uC81C\uD55C",
+      "status": "PASS",
+      "detail": "",
+      "elapsedMilliseconds": 1454.373
+    },
+    {
+      "name": "ID \uC911\uBCF5\uACFC \uBB34\uD6A8 ID \uCDA9\uB3CC \uD310\uC815",
+      "status": "PASS",
+      "detail": "",
+      "elapsedMilliseconds": 11.7035
+    },
+    {
+      "name": "\uC808\uC804 \uD654\uBA74\uACF5\uC720 \uBC0F \uBBF8\uB7EC\uB9C1 \uC0C1\uD0DC",
+      "status": "PASS",
+      "detail": "",
+      "elapsedMilliseconds": 39.26
+    },
+    {
+      "name": "\uC571 \uBA85\uB839 \uC131\uACF5 \uC2E4\uD328 \uC751\uB2F5\uC720\uC2E4 \uC5F0\uC18D \uD074\uB9AD",
+      "status": "PASS",
+      "detail": "",
+      "elapsedMilliseconds": 428.5838
+    },
+    {
+      "name": "\uC6B4\uC601 \uB370\uC774\uD130 \uACA9\uB9AC",
+      "status": "PASS",
+      "detail": "",
+      "elapsedMilliseconds": 5617.5251
+    },
+    {
+      "name": "\uC885\uB8CC \uD6C4 \uD3EC\uD2B8 \uB9AC\uC18C\uC2A4 \uC815\uB9AC",
+      "status": "PASS",
+      "detail": "",
+      "elapsedMilliseconds": 8068.3042
+    }
+  ],
+  "metrics": {
+    "connectionSuccesses": 16,
+    "duplicateRegistrations": 1,
+    "httpMedianMs": 3.8559,
+    "httpP95Ms": 4.129,
+    "firstDiscoveryMs": 25.3854,
+    "allDiscoveryMs": 26.7488,
+    "reconnectMs": 1.3475,
+    "retryCount": 0,
+    "managerCpuPercent": 3.087355006624508,
+    "managerWorkingSetMb": 126.64453125,
+    "simulatorCpuPercent": 0.3604452298571177,
+    "simulatorWorkingSetMb": 31.515625,
+    "remainingTestProcesses": [],
+    "remainingPorts": []
+  },
+  "warnings": []
+}

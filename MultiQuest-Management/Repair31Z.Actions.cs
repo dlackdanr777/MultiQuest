@@ -73,10 +73,28 @@ public partial class MainWindow
         bool silent=action is "query" or "connect" or "stop" or "launch";
         string id=d.AgentDeviceId;
         string caption=d.ClassroomLabel+" · 이 기기 문제 해결";
+        bool showChecks=action=="diagnose";
+        var menuSeen=Overlay31Z.Unknown;
+        var realitySeen=Reality31Z.Unknown;
+        bool finished=false;
         void Tell(string message)
         {
             if (!silent && !_isShuttingDown && !lifetime.IsCancellationRequested && owner.IsVisible)
-                MessageBox.Show(owner,message,caption);
+            {
+                if(!showChecks){MessageBox.Show(owner,message,caption);return;}
+                bool video=d.IsConnected && !d.HasIdentityNotice && !d.HasIdentityConflict && d.HasFreshSource &&
+                    d.Rtsp is { IsPlaying:true, IsFrozen:false, DisplayRecent436:true } && !IsSuspect31Z(d);
+                var menu=finished?menuSeen:Overlay31Z.Unknown;
+                string ui=menu switch {
+                    Overlay31Z.Hidden or Overlay31Z.AppHidden=>"닫힘",
+                    Overlay31Z.Desktop or Overlay31Z.App=>"열림",
+                    Overlay31Z.EndPanel=>"프로그램 종료창",
+                    _=>"미확인"};
+                string pass=menu is Overlay31Z.App or Overlay31Z.AppHidden?"수업 앱 실행 중":
+                    !finished?"미확인":realitySeen switch {
+                        Reality31Z.On=>"켜짐",Reality31Z.Off=>"꺼짐",_=>"미확인"};
+                MessageBox.Show(owner,message,caption,checks:new[]{video?"최근 영상 수신":"확인 필요",ui,pass});
+            }
         }
         long epoch=Interlocked.Read(ref d.AppCommandEpoch);
         bool Ready()=> !_isShuttingDown && !_repairLifetime31Z.IsCancellationRequested && !ClassroomCommandsBlocked && !IntegrationTestRuntime.IsEnabled &&
@@ -213,7 +231,9 @@ public partial class MainWindow
                     });
                 }
                 string result=await Task.Run(()=>QuestMenu31Z.Repair(target.Host,catalog,Current,ConfirmRestart,
-                    token,action,observe,expectedPackage,observeBackground,Record),token);
+                    token,action,observe,expectedPackage,observeBackground,Record,
+                    state=>menuSeen=state,state=>realitySeen=state),token);
+                finished=true;
                 if (Ready() && target.IsCurrent(Devices)) Tell(result);
             }
             finally { _adbGate31Z.Release(); }

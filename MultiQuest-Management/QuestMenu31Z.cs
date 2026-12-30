@@ -216,7 +216,9 @@ internal static class QuestMenu31Z
         Action<Reality31Z>? observe=null,
         string? expectedPackage=null,
         Action<BackgroundEvidence31Z>? observeBackground=null,
-        Action<BackgroundEvidence31Z>? trace = null)
+        Action<BackgroundEvidence31Z>? trace = null,
+        Action<Overlay31Z>? showMenu = null,
+        Action<Reality31Z>? showPass = null)
     {
         if (!IPAddress.TryParse(host,out var ip) || ip.AddressFamily!=System.Net.Sockets.AddressFamily.InterNetwork)
             return "헤드셋의 Wi-Fi 주소를 확인할 수 없어요.";
@@ -275,6 +277,7 @@ internal static class QuestMenu31Z
         }
         async Task<Overlay31Z> Snapshot()
         {
+            showMenu?.Invoke(Overlay31Z.Unknown);
             var (state, active) = await ReadWindows();
             if (state == Overlay31Z.Desktop)
             {
@@ -289,6 +292,7 @@ internal static class QuestMenu31Z
                 pinned??=active;
                 if (pinned!=active) throw new OperationCanceledException();
             }
+            showMenu?.Invoke(state);
             return state;
         }
         async Task<string> PanelXml()
@@ -393,9 +397,12 @@ internal static class QuestMenu31Z
             !valid || !buildSafe)
             return prefix+unclear;
         if (!Pass31Z.ShouldSend(intent,a.State,a.State))
+        {
+            if(a.State.CanControl)showPass?.Invoke(a.State.State);
             return prefix + (a.State.State == Reality31Z.Unknown ? unclear + "\n" + a.State.Reason :
                 !a.State.CanControl ? "배경 전환을 보류했어요. " + a.State.Reason :
                 a.State.State == Reality31Z.On ? "패스스루가 이미 켜져 있어요." : "가상 배경을 유지했어요.");
+        }
         if (!SafePanel(await PanelXml(),homeState==Overlay31Z.Hidden) || !await Valid() || await Snapshot()!=homeState)
             return prefix+unclear;
         if (await Snapshot()!=homeState || !await Valid()) return prefix+unclear;
@@ -414,6 +421,7 @@ internal static class QuestMenu31Z
             line.Contains("isInFullPassthrough is updated "+transition) && line.Contains("QuickActionMenu"));
         if (!changed || after.Wake!=b.Wake || after.State.State!=goal || !await Valid() ||
             !reply.Contains("Broadcast completed")) return prefix+"전환을 한 번 요청했어요. 헤드셋에서 결과를 확인하세요.";
+        showPass?.Invoke(goal);
         string result=goal==Reality31Z.On ? "패스스루를 켰어요." : "가상배경을 켰어요.";
         if (intent=="diagnose" && await Snapshot()==Overlay31Z.Desktop)
             result+="\n"+await Hide();

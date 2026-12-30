@@ -27,7 +27,7 @@ public partial class MainWindow
         _board31U.Clear();
         if(_marked31U!=null)
         {
-            _marked31U.Background=BoardNormal31U;
+            AdventureBoard.SetArmed(_marked31U,false);
             AutomationProperties.SetHelpText(_marked31U,ButtonLabels31X.Get("ArmHint"));
             _marked31U=null;
         }
@@ -71,6 +71,13 @@ public partial class MainWindow
             ButtonLabels31X.Activity,
             ButtonLabels31X.Brain
         };
+        _mirrorTab=BoardButton31U(ButtonLabels31X.Get("Mirror"));
+        _mirrorTab.Content=ButtonLabels31X.Get("Mirror");
+        _mirrorTab.ContentTemplate=(DataTemplate)FindResource("Icon31XMirror");
+        AutomationProperties.SetAutomationId(_mirrorTab,"AdventureMirror");
+        _mirrorTab.Click+=(_,_)=>ShowAdventure(false);
+        BoardGroups31U.Children.Add(_mirrorTab);
+        _groupTab=null;
         foreach(var g in Enum.GetValues<LessonGroup>())
         {
             if(!LessonAllowed(new ClassroomChoice(g,0)))continue;
@@ -81,8 +88,8 @@ public partial class MainWindow
             tab.FontSize=_desk.Board?15:13;
             tab.Padding=new Thickness(1,4,1,4);
             AutomationProperties.SetAutomationId(tab,"Group31X-"+g);
-            if(g==group)tab.Background=BoardSelected31U;
-            tab.Click+=(_,_)=>BuildBoard31U(g);
+            if(g==group)_groupTab=tab;
+            tab.Click+=(_,_)=>{ BuildBoard31U(g); ShowAdventure(true); };
             BoardGroups31U.Children.Add(tab);
         }
         bool nested=detail!=null && (group==LessonGroup.Coding || group==LessonGroup.Activity && detail.Index==5);
@@ -104,31 +111,41 @@ public partial class MainWindow
             AutomationProperties.SetAutomationId(
                 b,
                 $"Choice31X-{choice.Group}-{choice.Index}-{choice.Unit?.ToString() ?? "none"}");
-            b.MinHeight=mode.Fold?62:_desk.Board?118:98;
+            b.Style=(Style)FindResource("AdventureCard");
+            b.MinHeight=0;
+            b.Margin=new Thickness(6);
             b.ToolTip=choice.Label;
             var caption=(UI.TextBlock)b.Content;
-            if(mode.Fold){b.FontSize=12;b.Padding=new Thickness(1);}
-            else b.FontSize=_desk.Board?16:14;
+            caption.FontSize=_desk.Board?21:18;
+            caption.FontWeight=FontWeights.SemiBold;
+            caption.TextWrapping=TextWrapping.NoWrap;
             var asset=group switch{
                 LessonGroup.XR=>ClassroomChoice.Images[i], LessonGroup.Farm=>"SmartFarm",
                 LessonGroup.Brain=>"BrainPop",LessonGroup.Coding=>"Coding",
                 LessonGroup.English=>"EnglishTown",_=>"ActivityIcon"};
             try
             {
-                var img=new BitmapImage();
-                img.BeginInit();
-                img.CacheOption=BitmapCacheOption.OnLoad;
-                img.DecodePixelWidth=144;
-                img.UriSource=new Uri($"pack://application:,,,/Images/{asset}.png");
-                img.EndInit();
-                var panel=new UI.DockPanel();
-                var size=mode.Fold?36:mode.Icon;
-                var image=new UI.Image{Source=img,Width=size,Height=size,Margin=new Thickness(2,2,4,4)};
-                UI.DockPanel.SetDock(image,UI.Dock.Top);
-                caption.VerticalAlignment=VerticalAlignment.Center;
+                if(!_art.TryGetValue(asset,out var img))
+                {
+                    img=new BitmapImage();
+                    img.BeginInit();
+                    img.CacheOption=BitmapCacheOption.OnLoad;
+                    img.UriSource=new Uri($"pack://application:,,,/Images/Adventure/{asset}.png");
+                    img.EndInit();
+                    img.Freeze();
+                    _art.Add(asset,img);
+                }
+                var panel=new UI.Grid();
+                panel.RowDefinitions.Add(new UI.RowDefinition());
+                panel.RowDefinitions.Add(new UI.RowDefinition {Height=GridLength.Auto});
                 b.Content=null;
-                panel.Children.Add(image);
-                panel.Children.Add(caption);
+                var label=new UI.Viewbox{Child=caption,StretchDirection=UI.StretchDirection.DownOnly,
+                    Margin=new Thickness(1,6,1,1),MaxHeight=32};
+                UI.Grid.SetRow(label,1);
+                var picture=new System.Windows.Shapes.Rectangle {Width=300,Height=300,RadiusX=55,RadiusY=55,
+                    Fill=new Media.ImageBrush(img){Stretch=Media.Stretch.Uniform}};
+                panel.Children.Add(new UI.Viewbox{Child=picture,Stretch=Media.Stretch.Uniform});
+                panel.Children.Add(label);
                 b.Content=panel;
             }
             catch(Exception ex) when(ex is System.IO.IOException or NotSupportedException or
@@ -137,6 +154,9 @@ public partial class MainWindow
             b.Click+=async (_,_)=>await PickBoard31U(b,choice);
             BoardChoices31U.Children.Add(b);
         }
+        DeskTitle31V.Text=labels[(int)group]+"   "+count;
+        ShowAdventure(_catalogVisible);
+        LayoutAdventure();
         BoardScroll31U.ScrollToTop();
     }
 
@@ -166,7 +186,7 @@ public partial class MainWindow
         {
             _marked31U=b;
             ClassroomLaunch.IsEnabled=true;
-            b.Background=BoardSelected31U;
+            AdventureBoard.SetArmed(b,true);
             BoardHint31U.Text=string.Format(
                 System.Globalization.CultureInfo.CurrentUICulture,
                 ButtonLabels31X.Get("ArmedHint"),

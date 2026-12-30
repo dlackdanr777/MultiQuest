@@ -1,0 +1,8 @@
+count,result,productTileCount,createdPlayers,createdMedia,activeTiles,devices,allPlaying,allNotFrozen,allEvidence,generations,displayedMin,displayedMax,lostMax,snapshotFiles,viewSizes,handlesMax,threadsMax,workingSetMax,privateMax,warnings
+1,PASS,1,1,1,1,1,True,True,True,[1],661,661,0,1,['1874x871'],1465,81,253427712,215179264,[]
+4,PASS,4,4,4,4,4,True,True,True,[1],659,670,6,4,['928x412'],2236,210,352518144,347156480,[]
+7,PASS,7,7,7,7,7,True,True,True,[1],578,587,5,7,['613x258'],3052,342,442621952,480370688,[]
+8,PASS,8,8,8,8,8,True,True,True,[1],2580,2737,5,8,['560x251'],3360,386,522412032,560631808,[]
+10,PASS,10,10,10,10,10,True,True,True,[1],667,724,7,10,['455x258'],3828,467,546254848,614125568,[]
+16,PASS,16,16,16,16,16,True,True,True,[1],642,902,5,16,['455x182'],4998,688,726081536,866689024,[]
+20,PASS,20,20,20,20,20,True,True,True,[1],662,1043,5,20,['360x175'],5912,845,852615168,1039347712,[]

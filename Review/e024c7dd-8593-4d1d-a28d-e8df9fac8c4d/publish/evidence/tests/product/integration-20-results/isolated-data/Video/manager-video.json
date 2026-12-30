@@ -1,0 +1,23 @@
+{
+  "CapturedAtUtc": "2026-12-30T13:29:37.1325555Z",
+  "ManagerPid": 44392,
+  "IsolationSeconds": 0,
+  "PendingRecoveries": 0,
+  "Mode": "Probe",
+  "ProductTileStage": "Video",
+  "ProductTileCount": 0,
+  "RtspLifetime": {
+    "CreatedTiles": 0,
+    "DisposedTiles": 0,
+    "CreatedPlayers": 0,
+    "DisposedPlayers": 0,
+    "CreatedMedia": 0,
+    "DisposedMedia": 0
+  },
+  "ActiveTileCount": 0,
+  "ActiveTimerCount": 0,
+  "ManagedHeapBytes": 12525248,
+  "DispatcherElapsedUtc": "2026-12-30T13:29:37.1328103Z",
+  "DispatcherDelayMs": 44.099300000000085,
+  "Devices": []
+}

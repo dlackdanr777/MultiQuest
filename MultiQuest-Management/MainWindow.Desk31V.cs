@@ -70,7 +70,7 @@ public partial class MainWindow
                 MaximizeRestoreButton.Content="□";
             }
         }
-        BoardPane31U.Width=_desk.Active.Panel(ActualWidth);
+        BoardPane31U.Width=RailWidth();
         QueueDesk31V();
     }
     private void QueueDesk31V(object? sender=null,EventArgs? args=null)
@@ -133,18 +133,18 @@ public partial class MainWindow
         var m=_desk.Active;
         var wide=m.Fold?Visibility.Collapsed:Visibility.Visible;
         ApplyButtonLabels31X();
-        BoardPane31U.Width=m.Panel(ActualWidth);
-        Grip31V.Visibility=DeskTitle31V.Visibility=BoardGroups31U.Visibility=BoardHint31U.Visibility=wide;
+        BoardPane31U.Width=RailWidth();
+        Grip31V.Visibility=BoardPane31U.Visibility==Visibility.Visible?wide:Visibility.Collapsed;
         Fold31V.Content=m.Fold?ButtonLabels31X.Expand:ButtonLabels31X.Fold;
         Fold31V.ContentTemplate=(DataTemplate)FindResource(m.Fold?"Icon31XExpand":"Icon31XFold");
-        var suffix=m.Fold?"Small":"";
+        const string suffix="";
         ClassroomLaunch.ContentTemplate=(DataTemplate)FindResource("Icon31XLaunchClassroom"+suffix);
         ClassroomStop.ContentTemplate=(DataTemplate)FindResource("Icon31XAllDeviceStopAppBtn_Click"+suffix);
-        Actions31V.Columns=m.Fold?1:2;
-        UI.DockPanel.SetDock(Fold31V,m.Fold?UI.Dock.Top:UI.Dock.Right);
+        Actions31V.Columns=2;
+        UI.DockPanel.SetDock(Fold31V,UI.Dock.Bottom);
         Fold31V.HorizontalAlignment=System.Windows.HorizontalAlignment.Stretch;
         Fold31V.Padding=new Thickness(m.Fold?2:10,4,m.Fold?2:10,4);
-        BoardChoices31U.Columns=m.Fold?1:2;
+
         ClassroomLaunch.MinHeight=ClassroomStop.MinHeight=_desk.Board?60:48;
         ClassroomLaunch.FontSize=ClassroomStop.FontSize=m.Fold?12:_desk.Board?16:14;
         foreach(var b in new[]{DeskModeButton,ViewPicked31V,Fold31V,Options31V})b.MinHeight=_desk.Board?48:40;
@@ -174,9 +174,9 @@ public partial class MainWindow
     {
         var m=_desk.Active;
         if(!_ready31V || _isShuttingDown || m.Fold || e.HorizontalChange==0)return;
-        m.Width=(int)Math.Round(BoardPane31U.Width+e.HorizontalChange);
+        m.Width=(int)Math.Round(m.Width+e.HorizontalChange/.54);
         m.Normalize();
-        BoardPane31U.Width=m.Panel(ActualWidth);
+        BoardPane31U.Width=RailWidth();
         QueueDesk31V();
     }
     private void DeskOptions31V(object sender,RoutedEventArgs args)

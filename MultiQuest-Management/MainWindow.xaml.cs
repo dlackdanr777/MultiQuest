@@ -11487,6 +11487,7 @@ namespace MultiQuest_Management
 
         private void BtnMetaDevice_Click(object sender, RoutedEventArgs e)
         {
+            if(_catalogVisible)ShowAdventure(false);
             if (ActivityPaintBattleOverlayElement != null)
                 ActivityPaintBattleOverlayElement.Visibility = Visibility.Collapsed;
             PanelMetaDevice.Visibility = Visibility.Visible;
@@ -13013,6 +13014,13 @@ namespace MultiQuest_Management
 
         internal Thermal31Y Heat31Y {get;private set;}=new();
         public bool HeatVisible31Y {get;private set;}
+        public string AdventureTime { get; private set; } = "";
+        private void SetAdventureTime(string value)
+        {
+            if(AdventureTime==value)return;
+            AdventureTime=value;
+            OnPropertyChanged(nameof(AdventureTime));
+        }
         private readonly BatteryDisplay31X _batteryDisplay31X = new();
         public ClassroomPower BatteryBadge { get; private set; } =
             ClassroomPower.Read(false,false,0,null,null,null,null,0);
@@ -13025,6 +13033,7 @@ namespace MultiQuest_Management
         private void ClearBadge31X()
         {
             _batteryDisplay31X.Clear();
+            SetAdventureTime("");
             SetBatteryBadge31X(ClassroomPower.Read(false,false,0,null,null,null,null,0));
         }
 
@@ -13083,6 +13092,12 @@ namespace MultiQuest_Management
                 string.Equals(AgentDeviceId,_lastPowerPollStatus?.DeviceId,StringComparison.OrdinalIgnoreCase);
             SetBatteryBadge31X(_batteryDisplay31X.Read(power,trustedBadge,_lastPowerPollTimestamp,
                 sample?.BatterySampleAgeMs,Stopwatch.GetTimestamp()));
+            int? minutes=AdventurePolicy.Minutes(trustedBadge && connected && sameSource && !HasIdentityConflict &&
+                sample?.BatterySampleValid==true && power.Code=="Battery" &&
+                !string.Equals(sample.ChargingStatus,"CHARGING",StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(sample.ChargingStatus,"FULL",StringComparison.OrdinalIgnoreCase),
+                sample?.Battery??-1,sample?.BatteryTrend);
+            SetAdventureTime(minutes is int n?ButtonLabels31X.Format("Minutes",n):"");
             if(power!=Power)
             {
                 Power=power;

@@ -1,0 +1,191 @@
+[
+  {
+    "count": 1,
+    "result": "PASS",
+    "productTileCount": 1,
+    "createdPlayers": 1,
+    "createdMedia": 1,
+    "activeTiles": 1,
+    "devices": 1,
+    "allPlaying": true,
+    "allNotFrozen": true,
+    "allEvidence": true,
+    "generations": [
+      1
+    ],
+    "displayedMin": 661,
+    "displayedMax": 661,
+    "lostMax": 0,
+    "snapshotFiles": 1,
+    "viewSizes": [
+      "1874x871"
+    ],
+    "handlesMax": 1465,
+    "threadsMax": 81,
+    "workingSetMax": 253427712,
+    "privateMax": 215179264,
+    "warnings": []
+  },
+  {
+    "count": 4,
+    "result": "PASS",
+    "productTileCount": 4,
+    "createdPlayers": 4,
+    "createdMedia": 4,
+    "activeTiles": 4,
+    "devices": 4,
+    "allPlaying": true,
+    "allNotFrozen": true,
+    "allEvidence": true,
+    "generations": [
+      1
+    ],
+    "displayedMin": 659,
+    "displayedMax": 670,
+    "lostMax": 6,
+    "snapshotFiles": 4,
+    "viewSizes": [
+      "928x412"
+    ],
+    "handlesMax": 2236,
+    "threadsMax": 210,
+    "workingSetMax": 352518144,
+    "privateMax": 347156480,
+    "warnings": []
+  },
+  {
+    "count": 7,
+    "result": "PASS",
+    "productTileCount": 7,
+    "createdPlayers": 7,
+    "createdMedia": 7,
+    "activeTiles": 7,
+    "devices": 7,
+    "allPlaying": true,
+    "allNotFrozen": true,
+    "allEvidence": true,
+    "generations": [
+      1
+    ],
+    "displayedMin": 578,
+    "displayedMax": 587,
+    "lostMax": 5,
+    "snapshotFiles": 7,
+    "viewSizes": [
+      "613x258"
+    ],
+    "handlesMax": 3052,
+    "threadsMax": 342,
+    "workingSetMax": 442621952,
+    "privateMax": 480370688,
+    "warnings": []
+  },
+  {
+    "count": 8,
+    "result": "PASS",
+    "productTileCount": 8,
+    "createdPlayers": 8,
+    "createdMedia": 8,
+    "activeTiles": 8,
+    "devices": 8,
+    "allPlaying": true,
+    "allNotFrozen": true,
+    "allEvidence": true,
+    "generations": [
+      1
+    ],
+    "displayedMin": 2580,
+    "displayedMax": 2737,
+    "lostMax": 5,
+    "snapshotFiles": 8,
+    "viewSizes": [
+      "560x251"
+    ],
+    "handlesMax": 3360,
+    "threadsMax": 386,
+    "workingSetMax": 522412032,
+    "privateMax": 560631808,
+    "warnings": []
+  },
+  {
+    "count": 10,
+    "result": "PASS",
+    "productTileCount": 10,
+    "createdPlayers": 10,
+    "createdMedia": 10,
+    "activeTiles": 10,
+    "devices": 10,
+    "allPlaying": true,
+    "allNotFrozen": true,
+    "allEvidence": true,
+    "generations": [
+      1
+    ],
+    "displayedMin": 667,
+    "displayedMax": 724,
+    "lostMax": 7,
+    "snapshotFiles": 10,
+    "viewSizes": [
+      "455x258"
+    ],
+    "handlesMax": 3828,
+    "threadsMax": 467,
+    "workingSetMax": 546254848,
+    "privateMax": 614125568,
+    "warnings": []
+  },
+  {
+    "count": 16,
+    "result": "PASS",
+    "productTileCount": 16,
+    "createdPlayers": 16,
+    "createdMedia": 16,
+    "activeTiles": 16,
+    "devices": 16,
+    "allPlaying": true,
+    "allNotFrozen": true,
+    "allEvidence": true,
+    "generations": [
+      1
+    ],
+    "displayedMin": 642,
+    "displayedMax": 902,
+    "lostMax": 5,
+    "snapshotFiles": 16,
+    "viewSizes": [
+      "455x182"
+    ],
+    "handlesMax": 4998,
+    "threadsMax": 688,
+    "workingSetMax": 726081536,
+    "privateMax": 866689024,
+    "warnings": []
+  },
+  {
+    "count": 20,
+    "result": "PASS",
+    "productTileCount": 20,
+    "createdPlayers": 20,
+    "createdMedia": 20,
+    "activeTiles": 20,
+    "devices": 20,
+    "allPlaying": true,
+    "allNotFrozen": true,
+    "allEvidence": true,
+    "generations": [
+      1
+    ],
+    "displayedMin": 662,
+    "displayedMax": 1043,
+    "lostMax": 5,
+    "snapshotFiles": 20,
+    "viewSizes": [
+      "360x175"
+    ],
+    "handlesMax": 5912,
+    "threadsMax": 845,
+    "workingSetMax": 852615168,
+    "privateMax": 1039347712,
+    "warnings": []
+  }
+]

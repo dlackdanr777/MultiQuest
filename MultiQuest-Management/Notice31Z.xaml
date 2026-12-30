@@ -39,7 +39,10 @@
                     VerticalAlignment="Center" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
             </DockPanel>
             <ScrollViewer x:Name="Body" VerticalScrollBarVisibility="Auto" Margin="24,22,22,22">
-                <TextBlock x:Name="Detail" TextWrapping="Wrap" Foreground="#E1E6FA" LineHeight="25"/>
+                <StackPanel>
+                    <StackPanel x:Name="Checks" Margin="0,0,0,14" Visibility="Collapsed"/>
+                    <TextBlock x:Name="Detail" TextWrapping="Wrap" Foreground="#E1E6FA" LineHeight="25"/>
+                </StackPanel>
             </ScrollViewer>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="12,0,16,20">
                 <Button x:Name="Negative" MinWidth="105" Click="CancelNotice"/>

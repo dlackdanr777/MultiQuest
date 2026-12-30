@@ -341,7 +341,7 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <Viewbox Width="17" Height="17" Margin="0,0,5,0">
                     <Canvas Width="24" Height="24">
-                        <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.9" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"  Data="M3 10A7 7 0 1 1 17 10A7 7 0 1 1 3 10 M15 15L22 22"/>
+                        <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.9" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"  Data="M3 7 Q12 4 21 7 L22 15 Q22 19 15 18 L12 16 9 18 Q2 19 2 15Z M7 10V13 M12 9V12 M17 10V13"/>
                     </Canvas>
                 </Viewbox>
                 <TextBlock Text="{Binding}" VerticalAlignment="Center"/>
@@ -412,9 +412,48 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
         <DataTemplate x:Key="Icon31XExpand">
             <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Center">
                 <StackPanel Orientation="Vertical">
-                    <Viewbox Width="22" Height="22" Margin="0,0,0,3" HorizontalAlignment="Center">
+                    <Viewbox Width="28" Height="28" Margin="0,0,0,5" HorizontalAlignment="Center">
                         <Canvas Width="24" Height="24">
                             <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.9" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M3 4H21V20H3Z M9 4V20 M13 8L17 12L13 16"/>
+                        </Canvas>
+                    </Viewbox>
+                    <TextBlock Text="{Binding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Viewbox>
+        </DataTemplate>
+        <Style x:Key="AdventureCard" TargetType="Button">
+            <Setter Property="Foreground" Value="#F3F6FF"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Frame" CornerRadius="18" Background="#161F33" BorderThickness="2" BorderBrush="#283550">
+                            <Grid>
+                                <ContentPresenter Margin="9"/>
+                                <Border x:Name="Tick" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                        Margin="6" Width="25" Height="25" CornerRadius="13" Background="#725DF6">
+                                    <TextBlock Text="✓" FontSize="16" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center"/>
+                                </Border>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Background" Value="#223152"/></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="#78E9D8"/></Trigger>
+                            <Trigger Property="local:AdventureBoard.Armed" Value="True">
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="#AC9CFF"/>
+                                <Setter TargetName="Frame" Property="Background" Value="#232544"/>
+                                <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <DataTemplate x:Key="Icon31XMirror">
+            <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Center">
+                <StackPanel Orientation="Vertical">
+                    <Viewbox Width="28" Height="28" Margin="0,0,0,5" HorizontalAlignment="Center">
+                        <Canvas Width="24" Height="24">
+                            <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.9" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M2 3H22V18H2Z M12 3V22 M2 10H22 M7 22H17"/>
                         </Canvas>
                     </Viewbox>
                     <TextBlock Text="{Binding}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -424,7 +463,7 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
         <DataTemplate x:Key="Icon31XXR">
             <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Center">
                 <StackPanel Orientation="Vertical">
-                    <Viewbox Width="22" Height="22" Margin="0,0,0,3" HorizontalAlignment="Center">
+                    <Viewbox Width="28" Height="28" Margin="0,0,0,5" HorizontalAlignment="Center">
                         <Canvas Width="24" Height="24">
                             <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.9" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M5 6H19Q21 6 22 14Q22 18 18 18H16L13 15H11L8 18H6Q2 18 2 14Q3 6 5 6Z M7 11V12 M17 11V12"/>
                         </Canvas>
@@ -436,7 +475,7 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
         <DataTemplate x:Key="Icon31XCoding">
             <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Center">
                 <StackPanel Orientation="Vertical">
-                    <Viewbox Width="22" Height="22" Margin="0,0,0,3" HorizontalAlignment="Center">
+                    <Viewbox Width="28" Height="28" Margin="0,0,0,5" HorizontalAlignment="Center">
                         <Canvas Width="24" Height="24">
                             <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.9" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M7 7L2 12L7 17 M17 7L22 12L17 17 M14 4L10 20"/>
                         </Canvas>
@@ -448,7 +487,7 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
         <DataTemplate x:Key="Icon31XEnglish">
             <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Center">
                 <StackPanel Orientation="Vertical">
-                    <Viewbox Width="22" Height="22" Margin="0,0,0,3" HorizontalAlignment="Center">
+                    <Viewbox Width="28" Height="28" Margin="0,0,0,5" HorizontalAlignment="Center">
                         <Canvas Width="24" Height="24">
                             <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.9" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M3 4H21V17H12L6 21V17H3Z M8 14L11 7H13L16 14M10 12H14"/>
                         </Canvas>
@@ -460,7 +499,7 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
         <DataTemplate x:Key="Icon31XFarm">
             <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Center">
                 <StackPanel Orientation="Vertical">
-                    <Viewbox Width="22" Height="22" Margin="0,0,0,3" HorizontalAlignment="Center">
+                    <Viewbox Width="28" Height="28" Margin="0,0,0,5" HorizontalAlignment="Center">
                         <Canvas Width="24" Height="24">
                             <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.9" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M12 21V13Q12 4 22 3Q22 14 12 14 M12 18Q3 18 2 9Q10 9 12 16 M7 21H17"/>
                         </Canvas>
@@ -472,7 +511,7 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
         <DataTemplate x:Key="Icon31XActivity">
             <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Center">
                 <StackPanel Orientation="Vertical">
-                    <Viewbox Width="22" Height="22" Margin="0,0,0,3" HorizontalAlignment="Center">
+                    <Viewbox Width="28" Height="28" Margin="0,0,0,5" HorizontalAlignment="Center">
                         <Canvas Width="24" Height="24">
                             <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.9" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M12 5A2 2 0 1 1 16 5A2 2 0 1 1 12 5 M4 12L8 9H13L17 13L21 11 M12 9L9 15L15 17L17 22 M9 15L6 20H2"/>
                         </Canvas>
@@ -484,7 +523,7 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
         <DataTemplate x:Key="Icon31XBrain">
             <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Center">
                 <StackPanel Orientation="Vertical">
-                    <Viewbox Width="22" Height="22" Margin="0,0,0,3" HorizontalAlignment="Center">
+                    <Viewbox Width="28" Height="28" Margin="0,0,0,5" HorizontalAlignment="Center">
                         <Canvas Width="24" Height="24">
                             <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.9" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M12 5C11 1 5 2 6 7C1 7 1 14 4 15C2 20 8 23 12 19C16 23 22 20 20 15C23 14 23 7 18 7C19 2 13 1 12 5V19 M5 12Q9 12 8 9 M19 12Q15 12 16 9 M12 15Q8 14 8 17 M12 15Q16 14 16 17"/>
                         </Canvas>
@@ -520,7 +559,7 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
         <DataTemplate x:Key="Icon31XLaunchClassroomSmall">
             <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Center">
                 <StackPanel Orientation="Vertical">
-                    <Viewbox Width="22" Height="22" Margin="0,0,0,3" HorizontalAlignment="Center">
+                    <Viewbox Width="28" Height="28" Margin="0,0,0,5" HorizontalAlignment="Center">
                         <Canvas Width="24" Height="24">
                             <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.9" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M6 3L20 12L6 21Z"/>
                         </Canvas>
@@ -532,7 +571,7 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
         <DataTemplate x:Key="Icon31XAllDeviceStopAppBtn_ClickSmall">
             <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Center">
                 <StackPanel Orientation="Vertical">
-                    <Viewbox Width="22" Height="22" Margin="0,0,0,3" HorizontalAlignment="Center">
+                    <Viewbox Width="28" Height="28" Margin="0,0,0,5" HorizontalAlignment="Center">
                         <Canvas Width="24" Height="24">
                             <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.9" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Data="M4 4H20V20H4Z"/>
                         </Canvas>
@@ -592,7 +631,8 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
     <!-- ================== 전체 레이아웃 ================== -->
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="40"/>
+            <RowDefinition Height="Auto" MinHeight="40"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
@@ -601,7 +641,7 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="18,0">
                 <Image Source="{DynamicResource MultiQuestBrand31X}" Width="19" Height="19" VerticalAlignment="Center" IsHitTestVisible="False"/>
                 <TextBlock Text="{x:Static local:ButtonLabels31X.Brand}" Foreground="#F2F4FF" FontWeight="Bold" FontSize="17" Margin="9,0,14,0"/>
-                <TextBlock x:Name="WallSummary" Foreground="#D6DCF2" FontSize="12" Margin="18,0,0,0" VerticalAlignment="Center" MaxWidth="414" TextTrimming="CharacterEllipsis"
+                <TextBlock Visibility="Collapsed" x:Name="WallSummary" Foreground="#D6DCF2" FontSize="12" Margin="18,0,0,0" VerticalAlignment="Center" MaxWidth="414" TextTrimming="CharacterEllipsis"
                                    ToolTip="등록, 기기 응답, PC 영상, 명령 대상 자격은 별개입니다. 대상 표시를 누르면 제외 사유를 볼 수 있습니다."/>
             </StackPanel>
 
@@ -695,22 +735,28 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
         </Grid>
 
 
-    <Grid Grid.Row="1" Margin="10,0,10,8">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-        </Grid.RowDefinitions>
-        <DockPanel Margin="4,0,4,3" x:Name="AppNavigation">
+        <DockPanel x:Name="AppNavigation" VerticalAlignment="Center">
+            <DockPanel.Style>
+                <Style TargetType="DockPanel">
+                    <Setter Property="Grid.Row" Value="1"/>
+                    <Setter Property="Margin" Value="14,0,14,3"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding ActualWidth,RelativeSource={RelativeSource AncestorType=Window},Converter={StaticResource WallWidth},ConverterParameter=1280}" Value="Visible">
+                            <Setter Property="Grid.Row" Value="0"/>
+                            <Setter Property="Margin" Value="174,0,158,0"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </DockPanel.Style>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                <Button Style="{StaticResource Desk}" x:Name="CinemaButton" AutomationProperties.AutomationId="CinemaButton31X" Content="{x:Static local:ButtonLabels31X.Simple}" ToolTip="{x:Static local:ButtonLabels31X.Simple}" ContentTemplate="{StaticResource Icon31XToggleCinema}" Click="ToggleCinema" Visibility="{Binding Visibility, ElementName=PanelMetaDevice}"/>
-                <Button Style="{StaticResource Desk}" x:Name="BatteryButton31X" AutomationProperties.AutomationId="BatteryButton31X" Content="{x:Static local:ButtonLabels31X.Battery}" ContentTemplate="{StaticResource Icon31XOpenBatteryLedger_Click}" Click="OpenBatteryLedger_Click"/>
-                <Button Style="{StaticResource Desk}" x:Name="RegistrationButton" Visibility="Collapsed" AutomationProperties.AutomationId="RegistrationButton31X" Content="{x:Static local:ButtonLabels31X.Registration}" ContentTemplate="{StaticResource Icon31XOpenSettings_Click}" Click="OpenSettings_Click" ToolTip="{x:Static local:ButtonLabels31X.Registration}"/>
+                <Button WindowChrome.IsHitTestVisibleInChrome="True" Style="{StaticResource Desk}" x:Name="CinemaButton" AutomationProperties.AutomationId="CinemaButton31X" Content="{x:Static local:ButtonLabels31X.Simple}" ToolTip="{x:Static local:ButtonLabels31X.Simple}" ContentTemplate="{StaticResource Icon31XToggleCinema}" Click="ToggleCinema" Visibility="{Binding Visibility, ElementName=PanelMetaDevice}"/>
+                <Button WindowChrome.IsHitTestVisibleInChrome="True" Style="{StaticResource Desk}" x:Name="BatteryButton31X" AutomationProperties.AutomationId="BatteryButton31X" Content="{x:Static local:ButtonLabels31X.Battery}" ContentTemplate="{StaticResource Icon31XOpenBatteryLedger_Click}" Click="OpenBatteryLedger_Click"/>
+                <Button WindowChrome.IsHitTestVisibleInChrome="True" Style="{StaticResource Desk}" x:Name="RegistrationButton" Visibility="Collapsed" AutomationProperties.AutomationId="RegistrationButton31X" Content="{x:Static local:ButtonLabels31X.Registration}" ContentTemplate="{StaticResource Icon31XOpenSettings_Click}" Click="OpenSettings_Click" ToolTip="{x:Static local:ButtonLabels31X.Registration}"/>
             </StackPanel>
             <StackPanel>
                 <WrapPanel VerticalAlignment="Center">
-                <Button HorizontalAlignment="Left" Style="{StaticResource Desk}" AutomationProperties.AutomationId="ContentSwitch31X" Content="{x:Static local:ButtonLabels31X.Catalog}" ContentTemplate="{StaticResource Icon31XToggleContent436}" Click="ToggleContent436" x:Name="ContentSwitch436" Visibility="Collapsed" ToolTip="{x:Static local:ButtonLabels31X.Catalog}"/>
-                <Button Style="{StaticResource Desk}" Click="CapacityClick31F" ToolTipService.ShowDuration="20000"
+                <Button WindowChrome.IsHitTestVisibleInChrome="True" HorizontalAlignment="Left" Style="{StaticResource Desk}" AutomationProperties.AutomationId="ContentSwitch31X" Content="{x:Static local:ButtonLabels31X.Catalog}" ContentTemplate="{StaticResource Icon31XToggleContent436}" Click="ToggleContent436" x:Name="ContentSwitch436" Visibility="Collapsed" ToolTip="{x:Static local:ButtonLabels31X.Catalog}"/>
+                <Button WindowChrome.IsHitTestVisibleInChrome="True" Style="{StaticResource Desk}" Click="CapacityClick31F" ToolTipService.ShowDuration="20000"
                         AutomationProperties.Name="수업 준비 상태와 대수 다시 측정">
                     <Button.ToolTip>
                         <ToolTip Background="#161A30" Foreground="#EBEEFF" BorderBrush="#434C72" Padding="14">
@@ -723,40 +769,55 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
                         <TextBlock Text="  ›" Foreground="#86E9CE"/>
                     </StackPanel>
                 </Button>
+                    <WrapPanel WindowChrome.IsHitTestVisibleInChrome="True" x:Name="SecondaryTools" VerticalAlignment="Center">
+                    <Button WindowChrome.IsHitTestVisibleInChrome="True" Style="{StaticResource Desk}" x:Name="SupportButton" AutomationProperties.AutomationId="SupportButton31X" IsEnabled="{Binding IsEnabled,ElementName=BtnMetaDevice}" ContentTemplate="{StaticResource Icon31XToggleSupport}" Click="ToggleSupport" Content="{x:Static local:ButtonLabels31X.Help}" ToolTip="{x:Static local:ButtonLabels31X.Help}" Foreground="#FFCA66"/>
+                    <Button WindowChrome.IsHitTestVisibleInChrome="True" Style="{StaticResource Desk}" x:Name="BtnSearchDevice" AutomationProperties.AutomationId="SearchButton31X" ContentTemplate="{StaticResource Icon31XAgentSearchButton_Click}" Click="AgentSearchButton_Click" Content="{x:Static local:ButtonLabels31X.Search}" Background="#5144C9"/>
+                    </WrapPanel>
                 </WrapPanel>
                 <WrapPanel x:Name="ContentRoutes436" Visibility="Collapsed">
-                <Button Style="{StaticResource Desk}" x:Name="BtnMetaDevice" Content="미러링" Background="#685AF7" ToolTip="미러링 화면으로 돌아가기 · 명령 대상 유지" Click="BtnMetaDevice_Click"/>
-                <Button Style="{StaticResource Desk}" x:Name="BtnXrExperience" Content="XR 체험" Click="BtnXrExperience_Click"/>
-                <Button Style="{StaticResource Desk}" x:Name="BtnXrCoding" Content="코딩" Click="BtnXrCoding_Click"/>
-                <Button Style="{StaticResource Desk}" x:Name="BtnXrEnglish" Content="영어" Click="BtnXrEnglish_Click"/>
-                <Button Style="{StaticResource Desk}" x:Name="BtnXrGarden" Content="스마트팜" Click="BtnXrGarden_Click"/>
-                <Button Style="{StaticResource Desk}" x:Name="BtnMindStep" Content="액티비티" Click="BtnMindStep_Click" Visibility="Collapsed"/>
+                <Button WindowChrome.IsHitTestVisibleInChrome="True" Style="{StaticResource Desk}" x:Name="BtnMetaDevice" Content="미러링" Background="#685AF7" ToolTip="미러링 화면으로 돌아가기 · 명령 대상 유지" Click="BtnMetaDevice_Click"/>
+                <Button WindowChrome.IsHitTestVisibleInChrome="True" Style="{StaticResource Desk}" x:Name="BtnXrExperience" Content="XR 체험" Click="BtnXrExperience_Click"/>
+                <Button WindowChrome.IsHitTestVisibleInChrome="True" Style="{StaticResource Desk}" x:Name="BtnXrCoding" Content="코딩" Click="BtnXrCoding_Click"/>
+                <Button WindowChrome.IsHitTestVisibleInChrome="True" Style="{StaticResource Desk}" x:Name="BtnXrEnglish" Content="영어" Click="BtnXrEnglish_Click"/>
+                <Button WindowChrome.IsHitTestVisibleInChrome="True" Style="{StaticResource Desk}" x:Name="BtnXrGarden" Content="스마트팜" Click="BtnXrGarden_Click"/>
+                <Button WindowChrome.IsHitTestVisibleInChrome="True" Style="{StaticResource Desk}" x:Name="BtnMindStep" Content="액티비티" Click="BtnMindStep_Click" Visibility="Collapsed"/>
 
                 </WrapPanel>
             </StackPanel>
         </DockPanel>
-        <Border x:Name="ClassToolbar" Grid.Row="1" CornerRadius="11" Background="#171B30" Margin="4,1,4,5" Padding="7,4">
+    <Grid Grid.Row="2" Margin="10,0,10,8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <Border x:Name="ClassToolbar" Grid.Row="2" CornerRadius="11" Background="#171B30" Margin="4,1,4,5" Padding="7,4">
             <DockPanel>
+                                    <UniformGrid x:Name="Actions31V" Columns="2" DockPanel.Dock="Right" Width="298">
+                                        <Button x:Name="ClassroomLaunch" AutomationProperties.AutomationId="ClassroomLaunch" Style="{StaticResource Desk}" Padding="1" Background="#6954E7" Click="LaunchClassroom" Content="{x:Static local:ButtonLabels31X.LaunchAll}" IsEnabled="False"/>
+                                        <Button x:Name="ClassroomStop" AutomationProperties.AutomationId="ClassroomStop" Style="{StaticResource Desk}" Padding="1" Background="#482438" Foreground="#FFB4C1" Click="AllDeviceStopAppBtn_Click" Content="{x:Static local:ButtonLabels31X.StopAll}" IsEnabled="False"/>
+                                    </UniformGrid>
                 <StackPanel Visibility="Collapsed" DockPanel.Dock="Right" Orientation="Horizontal">
                     <Button Style="{StaticResource Desk}" x:Name="DeskModeButton" AutomationProperties.AutomationId="DeskMode31X" ContentTemplate="{StaticResource Icon31XChangeMode31V}" Click="ChangeMode31V" Content="{x:Static local:ButtonLabels31X.Laptop}" ToolTip="{x:Static local:ButtonLabels31X.Laptop}"/>
                     <Button Style="{StaticResource Desk}" AutomationProperties.AutomationId="Options31X" Content="{x:Static local:ButtonLabels31X.Display}" x:Name="Options31V" ContentTemplate="{StaticResource Icon31XDeskOptions31V}" Click="DeskOptions31V"/>
                     <Button Style="{StaticResource Desk}" x:Name="ViewPicked31V" AutomationProperties.AutomationId="ViewPicked31X" Content="{x:Static local:ButtonLabels31X.Zoom}" ContentTemplate="{StaticResource Icon31XOpenPicked31V}" Click="OpenPicked31V" ToolTip="{x:Static local:ButtonLabels31X.Zoom}"/>
                 </StackPanel>
                 <WrapPanel VerticalAlignment="Center">
-                    <TextBlock x:Name="ClassSessionStatus31M" VerticalAlignment="Center" Focusable="True"
+                    <TextBlock Visibility="Collapsed" x:Name="ClassSessionStatus31M" VerticalAlignment="Center" Focusable="True"
                                Foreground="#BFEBDD" FontSize="13" MaxWidth="360" Margin="8,0"
                                TextWrapping="Wrap" Text="연결 확인 중">
-                        <TextBlock.ContextMenu>
+                    </TextBlock>
+                    <Button x:Name="ScopeRoster" Style="{StaticResource Desk}" Padding="9,4" Background="#2A284A" Click="ShowClassroomRoster"
+                            AutomationProperties.Name="{Binding Text,ElementName=ScopeText}">
+                        <Button.ContextMenu>
                             <ContextMenu Background="#15192F" BorderBrush="#39405E" Padding="5">
                                 <MenuItem x:Name="HoldMenu31S" Style="{StaticResource TileMenu31H}"
                                           Header="자동 화면 유지 중지" Click="ToggleHold31S"/>
                             </ContextMenu>
-                        </TextBlock.ContextMenu>
-                    </TextBlock>
-                    <Button x:Name="ScopeRoster" Style="{StaticResource Desk}" Padding="9,4" Background="#2A284A" Click="ShowClassroomRoster"
-                            AutomationProperties.Name="{Binding Text,ElementName=ScopeText}">
+                        </Button.ContextMenu>
                         <StackPanel>
-                            <TextBlock x:Name="ScopeText" FontWeight="Bold" Foreground="#EDE9FF" TextWrapping="Wrap" MaxWidth="285"
+                                    <TextBlock x:Name="BoardScope31U" Foreground="#73E3C4" FontSize="14" TextAlignment="Center" Margin="0,5" FontWeight="Bold"/>
+                            <TextBlock Visibility="Collapsed" x:Name="ScopeText" FontWeight="Bold" Foreground="#EDE9FF" TextWrapping="Wrap" MaxWidth="285"
                                        AutomationProperties.LiveSetting="Polite"/>
                             <TextBlock x:Name="ScopeDetail" Foreground="#C9C7EE" TextWrapping="Wrap" MaxWidth="285" FontSize="12" Margin="0,2,0,0"/>
                         </StackPanel>
@@ -764,14 +825,11 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
                     <Button Style="{StaticResource Desk}" x:Name="RetryScope" AutomationProperties.AutomationId="RetryScope31X" Content="{x:Static local:ButtonLabels31X.Reselect}" ContentTemplate="{StaticResource Icon31XResetTargets}" Click="ResetTargets" Visibility="Collapsed"/>
                     <Button Style="{StaticResource Desk}" x:Name="ResetScope" AutomationProperties.AutomationId="ResetScope31X" Content="{x:Static local:ButtonLabels31X.AllDevices}" ContentTemplate="{StaticResource Icon31XChooseAllDevices}" Click="ChooseAllDevices" Visibility="Collapsed"
                             ToolTip="체크를 해제하고 명령 가능한 모든 기기를 대상으로 합니다."/>
-                    <WrapPanel x:Name="SecondaryTools" VerticalAlignment="Center">
-                    <Button Style="{StaticResource Desk}" x:Name="SupportButton" AutomationProperties.AutomationId="SupportButton31X" IsEnabled="{Binding IsEnabled,ElementName=BtnMetaDevice}" ContentTemplate="{StaticResource Icon31XToggleSupport}" Click="ToggleSupport" Content="{x:Static local:ButtonLabels31X.Help}" ToolTip="{x:Static local:ButtonLabels31X.Help}" Foreground="#FFCA66"/>
-                    <Button Style="{StaticResource Desk}" x:Name="BtnSearchDevice" AutomationProperties.AutomationId="SearchButton31X" ContentTemplate="{StaticResource Icon31XAgentSearchButton_Click}" Click="AgentSearchButton_Click" Content="{x:Static local:ButtonLabels31X.Search}" Background="#5144C9"/>
-                    </WrapPanel>
+                                        <TextBlock x:Name="BoardHint31U" MinHeight="32" TextTrimming="CharacterEllipsis" Foreground="#C3B9FF" TextWrapping="Wrap" Margin="10,0" MaxWidth="360" VerticalAlignment="Center" FontSize="13"/>
                 </WrapPanel>
             </DockPanel>
         </Border>
-        <DockPanel Grid.Row="2">
+        <DockPanel Grid.Row="1">
                 <Menu DockPanel.Dock="Top" Background="Transparent" Margin="8,8,8,0" Visibility="Collapsed">
                     <MenuItem Header="&#x2699; 설정" Foreground="White" FontWeight="Bold" FontSize="13">
                         <MenuItem Header="방 설정 전체 초기화" Click="ResetGuardianBtn_Click" Foreground="Black"/>
@@ -1295,21 +1353,19 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <Border x:Name="BoardPane31U" Grid.RowSpan="2" Width="264" Margin="3,4,0,3" Padding="6"
+                        <Border x:Name="BoardPane31U" Grid.RowSpan="2" Width="142" Margin="3,4,0,3" Padding="6"
                                 Background="#10172B" BorderBrush="#303B59" BorderThickness="1" CornerRadius="12">
                             <DockPanel>
-                                <DockPanel DockPanel.Dock="Top" Margin="2,0,2,4">
-                                    <Button DockPanel.Dock="Right" Style="{StaticResource Desk}" x:Name="Fold31V" AutomationProperties.AutomationId="Fold31X" MinHeight="40" Padding="10,4" Click="TogglePane31V" Content="{x:Static local:ButtonLabels31X.Fold}"/>
-                                    <TextBlock x:Name="DeskTitle31V" Text="{x:Static local:ButtonLabels31X.ProgramTitle}" Foreground="#F5F5FF" FontSize="17" FontWeight="Bold" VerticalAlignment="Center" Margin="6,0"/>
-                                </DockPanel>
-                                <StackPanel DockPanel.Dock="Bottom">
-                                    <TextBlock x:Name="BoardScope31U" Foreground="#73E3C4" FontSize="14" TextAlignment="Center" Margin="0,5" FontWeight="Bold"/>
-                                    <UniformGrid x:Name="Actions31V" Columns="2">
-                                        <Button x:Name="ClassroomLaunch" AutomationProperties.AutomationId="ClassroomLaunch" Style="{StaticResource Desk}" Padding="1" Background="#6954E7" Click="LaunchClassroom" Content="{x:Static local:ButtonLabels31X.LaunchAll}" IsEnabled="False"/>
-                                        <Button x:Name="ClassroomStop" AutomationProperties.AutomationId="ClassroomStop" Style="{StaticResource Desk}" Padding="1" Background="#482438" Foreground="#FFB4C1" Click="AllDeviceStopAppBtn_Click" Content="{x:Static local:ButtonLabels31X.StopAll}" IsEnabled="False"/>
-                                    </UniformGrid>
-                                </StackPanel>
-                                <ScrollViewer x:Name="BoardScroll31U" PanningMode="VerticalOnly" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                                    <Button DockPanel.Dock="Bottom" Style="{StaticResource Desk}" x:Name="Fold31V" AutomationProperties.AutomationId="Fold31X" MinHeight="40" Padding="10,4" Click="TogglePane31V" Content="{x:Static local:ButtonLabels31X.Fold}"/>
+                                <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" PanningMode="VerticalOnly">
+                                    <UniformGrid x:Name="BoardGroups31U" Columns="1" MinHeight="{Binding ViewportHeight,RelativeSource={RelativeSource AncestorType=ScrollViewer}}"/>
+                                </ScrollViewer>
+                            </DockPanel>
+                        </Border>
+                        <Grid Grid.Column="2" x:Name="AdventurePage" Visibility="Collapsed" Margin="6,0,3,4">
+                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+                                    <TextBlock x:Name="DeskTitle31V" Text="{x:Static local:ButtonLabels31X.ProgramTitle}" Foreground="#F5F5FF" FontSize="23" FontWeight="Bold" VerticalAlignment="Center" Margin="6,5"/>
+                                <ScrollViewer Grid.Row="1" SizeChanged="ResizeAdventure" ScrollChanged="AdventureScrolled" x:Name="BoardScroll31U" PanningMode="VerticalOnly" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                                     <ScrollViewer.Resources>
                                         <ControlTemplate x:Key="RailPage31X" TargetType="RepeatButton">
                                             <Border Background="Transparent"/>
@@ -1350,14 +1406,9 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
                                             </Setter>
                                         </Style>
                                     </ScrollViewer.Resources>
-                                    <StackPanel>
-                                        <UniformGrid x:Name="BoardGroups31U" Columns="3"/>
-                                        <TextBlock x:Name="BoardHint31U" MinHeight="32" TextTrimming="CharacterEllipsis" Foreground="#C3B9FF" TextWrapping="Wrap" Margin="6,8" FontSize="13"/>
                                         <UniformGrid x:Name="BoardChoices31U" Columns="1"/>
-                                    </StackPanel>
                                 </ScrollViewer>
-                            </DockPanel>
-                        </Border>
+                        </Grid>
                         <Thumb x:Name="Grip31V" Grid.Column="1" Grid.RowSpan="2" Cursor="SizeWE" Width="12" DragDelta="ResizePane31V" DragCompleted="CommitPaneWidth31X" AutomationProperties.Name="목록 너비 조절">
                             <Thumb.Template><ControlTemplate TargetType="Thumb"><Grid Background="Transparent"><Border x:Name="GripLine" Width="4" Height="52" CornerRadius="2" Background="#58668D"/></Grid>
                                 <ControlTemplate.Triggers>
@@ -1413,7 +1464,20 @@ ResizeMode="CanResize" PreviewKeyDown="WallEscape">
                                                                    Foreground="#F2F4FF" TextTrimming="CharacterEllipsis"/>
                                                     </DockPanel>
                                                 </local:ClassroomPicker>
-                                                <ContentPresenter Grid.Column="1" Margin="1,0,3,0" VerticalAlignment="Center" Content="{Binding}" ContentTemplate="{DynamicResource BatteryBadge31X}"/>
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="1,0,4,0">
+                                                    <StackPanel.Style>
+                                                        <Style TargetType="StackPanel">
+                                                            <Setter Property="Orientation" Value="Horizontal"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding ActualWidth,ElementName=TileHeader,Converter={StaticResource WallWidth},ConverterParameter=365}" Value="Collapsed">
+                                                                    <Setter Property="Orientation" Value="Vertical"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </StackPanel.Style>
+                                                    <ContentPresenter VerticalAlignment="Center" Content="{Binding}" ContentTemplate="{DynamicResource BatteryBadge31X}"/>
+                                                    <TextBlock Text="{Binding AdventureTime}" VerticalAlignment="Center" Margin="3,0,0,0" FontSize="11" Foreground="#B9D8FF" HorizontalAlignment="Center"/>
+                                                </StackPanel>
                                                 <StackPanel Grid.Column="2" Orientation="Horizontal">
                                                     <TextBlock Text="{Binding Wall.Label}" MaxWidth="138" TextTrimming="CharacterEllipsis" ToolTip="{Binding Wall.Guide}" FontSize="12" Foreground="#C6CEF0" VerticalAlignment="Center" Margin="4,0,8,0">
                                                         <TextBlock.Style>

@@ -1,0 +1,8 @@
+Battery 1221
+Settings 71 + 80 queued writes
+Selection and viewer 650
+Grid 3200
+Unhandled exception. System.Exception: normal
+   at MultiQuest_Management.MainWindow.Test(Boolean ok, String code)
+   at MultiQuest_Management.MainWindow.Main()
+   at MultiQuest_Management.MainWindow.<Main>()

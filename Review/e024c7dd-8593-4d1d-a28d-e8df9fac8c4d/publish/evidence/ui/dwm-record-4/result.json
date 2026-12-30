@@ -1,0 +1,41 @@
+{
+  "startedAtUtc": "2026-12-30T13:44:20.5523933Z",
+  "finishedAtUtc": "2026-12-30T13:45:25.3546464+00:00",
+  "kind": "local-video",
+  "managerSha": "9e3a6292f87e16eda5f08f9b31162b075a31e1bd",
+  "agentSha": "",
+  "environment": {
+    "os": "Microsoft Windows 10.0.26200",
+    "architecture": "X64",
+    "dotNetSdk": "8.0.34",
+    "javaHome": "C:\\Program Files\\Eclipse Adoptium\\jdk-17.0.21.10002-hotspot",
+    "androidHome": "C:\\Users\\PC\\AppData\\Local\\Android\\Sdk",
+    "ffmpegAvailable": true
+  },
+  "virtualDeviceCount": 4,
+  "scenarios": [
+    {
+      "name": "\uB3C5\uB9BD loopback RTSP \uC2E4\uC81C \uB514\uCF54\uB529",
+      "status": "PASS",
+      "detail": "",
+      "elapsedMilliseconds": 64735.5154
+    }
+  ],
+  "metrics": {
+    "connectionSuccesses": 0,
+    "duplicateRegistrations": 0,
+    "httpMedianMs": 0,
+    "httpP95Ms": 0,
+    "firstDiscoveryMs": 0,
+    "allDiscoveryMs": 0,
+    "reconnectMs": 0,
+    "retryCount": 0,
+    "managerCpuPercent": 0,
+    "managerWorkingSetMb": 381.4296875,
+    "simulatorCpuPercent": 0,
+    "simulatorWorkingSetMb": 87.06640625,
+    "remainingTestProcesses": [],
+    "remainingPorts": []
+  },
+  "warnings": []
+}

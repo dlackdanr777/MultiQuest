@@ -130,6 +130,7 @@ public partial class MainWindow
     private void WallEscape(object sender,KeyEventArgs e)
     {
         if(e.Key!=Key.Escape || ScopeBlocked || _reviewOpen || !PanelMetaDevice.IsVisible)return;
+        if(_catalogVisible){ShowAdventure(false);e.Handled=true;return;}
         if(_board31U.Selected)ClearBoard31U();
         else if(ContentRoutes436.IsVisible) ToggleContent436(sender,e);
         else if(SupportPane.IsVisible) SupportPane.Visibility=Visibility.Collapsed;

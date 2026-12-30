@@ -160,4 +160,6 @@
   <data name="Frozen31Z" xml:space="preserve"><value>영상이 멈췄어요</value></data>
   <data name="Black31Z" xml:space="preserve"><value>화면이 검게 보여요</value></data>
   <data name="Link31Z" xml:space="preserve"><value>연결이 끊겼어요</value></data>
+  <data name="Mirror" xml:space="preserve"><value>미러링</value></data>
+  <data name="Minutes" xml:space="preserve"><value>약 {0}분</value></data>
 </root>

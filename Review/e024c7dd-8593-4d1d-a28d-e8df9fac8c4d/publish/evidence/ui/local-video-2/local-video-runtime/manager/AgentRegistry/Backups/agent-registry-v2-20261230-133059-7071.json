@@ -1,0 +1,31 @@
+{
+  "FormatVersion": 2,
+  "SavedAtUtc": "2026-12-30T13:30:53.4127095Z",
+  "Registrations": [
+    {
+      "DeviceId": "86F39A51CA9F94B8",
+      "UserId": null,
+      "LastGoodUserId": null,
+      "TrustedSerial": "MQSIM000001",
+      "LastKnownIp": "127.0.0.1",
+      "LastSeenUtc": "2026-12-30T13:30:53.1596131Z",
+      "NameExplicitlyCleared": false,
+      "LastAgentRevision": 0,
+      "LastLocalSequence": 0,
+      "History": []
+    },
+    {
+      "DeviceId": "CC367CBD917DCA56",
+      "UserId": null,
+      "LastGoodUserId": null,
+      "TrustedSerial": "MQSIM000002",
+      "LastKnownIp": "127.0.0.1",
+      "LastSeenUtc": "2026-12-30T13:30:53.1604735Z",
+      "NameExplicitlyCleared": false,
+      "LastAgentRevision": 0,
+      "LastLocalSequence": 0,
+      "History": []
+    }
+  ],
+  "UntrustedLegacyAliases": {}
+}

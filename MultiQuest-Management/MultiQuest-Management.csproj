@@ -222,4 +222,7 @@
     <Folder Include="bin\Debug\net8.0-windows\Images\" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Resource Include="Images\Adventure\*.png" />
+  </ItemGroup>
 </Project>

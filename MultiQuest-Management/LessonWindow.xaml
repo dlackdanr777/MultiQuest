@@ -129,6 +129,22 @@
     Text="앱이 활성 상태라고 알린 동안 미러링을 포함한 기기 전체 소모량입니다. 2분 이상 연속 기록을 합산해 누적 10분부터 시간 가중 평균을 표시합니다. 충전·절전·수동 중지 구간은 제외합니다."/>
  </Grid>
   </TabItem>
+  <TabItem Header="현재 잔량">
+    <DockPanel Margin="14">
+      <TextBlock DockPanel.Dock="Top" Margin="0,0,0,14" TextWrapping="Wrap" Foreground="#DEE5FF"
+        Text="최근 방전 속도 기준 예상 시간입니다. 충전 중이거나 신뢰할 수 있는 기록이 부족하면 시간을 표시하지 않습니다."/>
+      <DataGrid ItemsSource="{Binding Owner.Devices,RelativeSource={RelativeSource AncestorType=Window}}" IsReadOnly="True"
+                Background="#11182B" RowBackground="#202A43" Foreground="#EDF2FF" HeadersVisibility="Column"
+                AutoGenerateColumns="False" GridLinesVisibility="None" RowHeight="38">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="기기" Binding="{Binding ClassroomLabel}" Width="2*"/>
+          <DataGridTextColumn Header="잔량" Binding="{Binding BatteryBadge.Percent}" Width="*"/>
+          <DataGridTextColumn Header="남은 시간" Binding="{Binding AdventureTime}" Width="*"/>
+          <DataGridTextColumn Header="전원" Binding="{Binding Power.Caption}" Width="2*"/>
+        </DataGrid.Columns>
+      </DataGrid>
+    </DockPanel>
+  </TabItem>
  </TabControl>
     </DockPanel>
 </Window>

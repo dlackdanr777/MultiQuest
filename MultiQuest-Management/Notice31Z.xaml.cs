@@ -14,12 +14,14 @@ internal static class NoticeService31Z
 
     internal static MessageBoxResult Show(Window? owner, string text, string caption = "MultiQuest",
         MessageBoxButton buttons = MessageBoxButton.OK, MessageBoxImage image = MessageBoxImage.None,
-        MessageBoxResult fallback = MessageBoxResult.None)
+        MessageBoxResult fallback = MessageBoxResult.None, string[]? checks=null)
     {
+        string[] labels={"미러링 연결","시스템 UI","패스스루"};
         var app = System.Windows.Application.Current;
         if (app == null || !app.Dispatcher.CheckAccess() || app.Dispatcher.HasShutdownStarted ||
             SystemParameters.HighContrast || buttons is not (MessageBoxButton.OK or MessageBoxButton.YesNo))
         {
+            if(checks is {Length:3})text=string.Join("\n",labels.Zip(checks,(a,b)=>a+"  "+b))+"\n\n"+text;
             return owner == null
                 ? System.Windows.MessageBox.Show(text, caption, buttons, image, fallback)
                 : System.Windows.MessageBox.Show(owner, text, caption, buttons, image, fallback);
@@ -30,6 +32,20 @@ internal static class NoticeService31Z
             dialog.Owner = owner;
         else
             dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        if(checks is {Length:3})
+        {
+            dialog.Checks.Visibility=Visibility.Visible;
+            for(int i=0;i<3;i++)
+            {
+                var row=new System.Windows.Controls.DockPanel{Margin=new Thickness(0,7,0,7)};
+                row.Children.Add(new System.Windows.Controls.TextBlock{Text=labels[i]});
+                var ink=checks[i] is "최근 영상 수신" or "닫힘" or "켜짐" or "수업 앱 실행 중"
+                    ? System.Windows.Media.Brushes.Turquoise:System.Windows.Media.Brushes.Wheat;
+                row.Children.Add(new System.Windows.Controls.TextBlock{Text=checks[i],Foreground=ink,
+                    FontWeight=FontWeights.SemiBold,TextAlignment=TextAlignment.Right,TextWrapping=TextWrapping.Wrap});
+                dialog.Checks.Children.Add(row);
+            }
+        }
         return dialog.Present(text, buttons, image, fallback);
     }
 }

@@ -1,0 +1,487 @@
+﻿{
+    "schemaVersion":  1,
+    "taskId":  "e024c7dd-8593-4d1d-a28d-e8df9fac8c4d",
+    "project":  "dlackdanr777/MultiQuest",
+    "rulesVersion":  "1.14.42@0e5b2fe6a9e8f3b65e0d8e3dd0d9714705b3f930",
+    "status":  "PARTIAL_WITH_NOT_RUN",
+    "recommended":  {
+                        "model":  "mai-code-2",
+                        "effort":  "xhigh",
+                        "mode":  "Precision",
+                        "divisionMode":  "Director First"
+                    },
+    "actual":  {
+                   "model":  "Unknown",
+                   "effort":  "Unknown",
+                   "mode":  "Precision",
+                   "divisionMode":  "Director First",
+                   "credits":  "Unknown"
+               },
+    "segments":  [
+                     {
+                         "name":  "multiquest-hf32",
+                         "featureId":  "mq.hf32.ui",
+                         "featureRunId":  "6e71c564-e134-4446-83b8-54316d331df5",
+                         "correlationId":  "e024c7dd-8593-4d1d-a28d-e8df9fac8c4d",
+                         "result":  "PARTIAL_WITH_NOT_RUN"
+                     }
+                 ],
+    "git":  {
+                "repository":  "dlackdanr777/MultiQuest",
+                "branch":  "HTTP_Test",
+                "baseHead":  "9e3a6292f87e16eda5f08f9b31162b075a31e1bd",
+                "remoteHead":  "9e3a6292f87e16eda5f08f9b31162b075a31e1bd",
+                "patch":  "MultiQuest-HF32.patch",
+                "patchSha256":  "fba668e7642b5a8bee485dfdef8c2805d78f1e60367125c7d43dc32733892ffe",
+                "sourceApplied":  true,
+                "reverseApplyCheck":  true,
+                "changedModifiedFiles":  17,
+                "newFiles":  14,
+                "committed":  false,
+                "pushed":  false,
+                "pr":  false,
+                "cleanup":  {
+                                "registrationCandidates":  170,
+                                "ignoredReviewFiles":  258,
+                                "oversizedCandidates":  0,
+                                "icons":  12,
+                                "productPaths":  31,
+                                "staged":  0,
+                                "lfs":  false
+                            }
+            },
+    "timingSeconds":  {
+                          "startUtc":  "2026-12-30T13:13:01.7400000Z",
+                          "endUtc":  "2026-12-30T14:24:48.3385361Z",
+                          "total":  4306.599,
+                          "notes":  "observed task interval, including UI loopback and packaging"
+                      },
+    "build":  {
+                  "debug":  {
+                                "result":  "PASS",
+                                "publishZip":  "local/packages/MultiQuest-HF32-Debug-win-x64.zip",
+                                "sha256":  "282D0B45A8D13606350F6DE89D549EF605F440E18CA3338783C94535E6DC9B04",
+                                "extractExit":  0
+                            },
+                  "release":  {
+                                  "result":  "PASS",
+                                  "publishZip":  "local/packages/MultiQuest-HF32-Release-win-x64.zip",
+                                  "sha256":  "78511734C92BF70470C2D0BB3762AE1FA1DD1A84FA2EB440162A23D5A58AC5C1",
+                                  "extractExit":  0
+                              },
+                  "ridRestoreRetry":  1
+              },
+    "tests":  {
+                  "historyVersion":  1,
+                  "projectKey":  "local-b09c6f521328be204a6c01ac65a8df4a",
+                  "correlationId":  "e024c7dd-8593-4d1d-a28d-e8df9fac8c4d",
+                  "runCount":  26,
+                  "history":  [
+                                  {
+                                      "testId":  "hf32.apply.binary",
+                                      "runId":  "0a7eb527-6566-4ec5-9d1a-6469ed9bac23",
+                                      "startedUtc":  null,
+                                      "endedUtc":  null,
+                                      "expected":  "documented expectation",
+                                      "actual":  "31 paths; patch SHA FBA668E...; reverse-check PASS",
+                                      "result":  "PASS",
+                                      "evidence":  "publish/evidence/patch/Patched.sha256",
+                                      "idOrigin":  "packaging retrospective; runner did not emit runId"
+                                  },
+                                  {
+                                      "testId":  "hf32.line-ending.normalization",
+                                      "runId":  "cbcc81b0-b7f5-4094-91f8-3ed0f524f608",
+                                      "startedUtc":  null,
+                                      "endedUtc":  null,
+                                      "expected":  "documented expectation",
+                                      "actual":  "19 Windows text files normalized to kit LF/BOM bytes; 31/31 raw SHA",
+                                      "result":  "PASS",
+                                      "evidence":  "publish/evidence/patch/Patched.sha256",
+                                      "idOrigin":  "packaging retrospective; runner did not emit runId"
+                                  },
+                                  {
+                                      "testId":  "build.original.debug",
+                                      "runId":  "a8fcf08f-3d04-4855-b40a-4fb4a9c46d2e",
+                                      "startedUtc":  null,
+                                      "endedUtc":  null,
+                                      "expected":  "documented expectation",
+                                      "actual":  "exit 0",
+                                      "result":  "PASS",
+                                      "evidence":  "publish/evidence/build/origin-build-debug.log",
+                                      "idOrigin":  "packaging retrospective; runner did not emit runId"
+                                  },
+                                  {
+                                      "testId":  "build.original.release",
+                                      "runId":  "68bbba8a-722c-4285-82cf-60dd86866a33",
+                                      "startedUtc":  null,
+                                      "endedUtc":  null,
+                                      "expected":  "documented expectation",
+                                      "actual":  "exit 0",
+                                      "result":  "PASS",
+                                      "evidence":  "publish/evidence/build/origin-build-release.log",
+                                      "idOrigin":  "packaging retrospective; runner did not emit runId"
+                                  },
+                                  {
+                                      "testId":  "hf32.replay.8693",
+                                      "runId":  "53985969-ab62-4cb1-abc1-cdf7c7792bf7",
+                                      "startedUtc":  null,
+                                      "endedUtc":  null,
+                                      "expected":  "documented expectation",
+                                      "actual":  "Catalog1260 Wall700 Selection302 Routes1488 Battery4487 Passthrough360 Mock48 Video48; PASS8693",
+                                      "result":  "PASS",
+                                      "evidence":  "publish/evidence/build/replay.log",
+                                      "idOrigin":  "packaging retrospective; runner did not emit runId"
+                                  },
+                                  {
+                                      "testId":  "r5.run.382",
+                                      "runId":  "5fe13840-bf2c-4c08-83fe-2142b5301bb3",
+                                      "startedUtc":  null,
+                                      "endedUtc":  null,
+                                      "expected":  "documented expectation",
+                                      "actual":  "Replay382 Field35 Timing12 MockADB34 Diagnostics1537",
+                                      "result":  "PASS",
+                                      "evidence":  "publish/evidence/tests/r5/run.log",
+                                      "idOrigin":  "packaging retrospective; runner did not emit runId"
+                                  },
+                                  {
+                                      "testId":  "r5.window",
+                                      "runId":  "f880226e-4a16-4abc-bee7-d4957a0b068a",
+                                      "startedUtc":  null,
+                                      "endedUtc":  null,
+                                      "expected":  "documented expectation",
+                                      "actual":  "Axis1944 Caption180 NativeMock22",
+                                      "result":  "PASS",
+                                      "evidence":  "publish/evidence/tests/r5/window.log",
+                                      "idOrigin":  "packaging retrospective; runner did not emit runId"
+                                  },
+                                  {
+                                      "testId":  "r5.gate",
+                                      "runId":  "7354a6e5-57eb-4767-92ad-bf4057cb3b84",
+                                      "startedUtc":  null,
+                                      "endedUtc":  null,
+                                      "expected":  "documented expectation",
+                                      "actual":  "Gate85",
+                                      "result":  "PASS",
+                                      "evidence":  "publish/evidence/tests/r5/gate.log",
+                                      "idOrigin":  "packaging retrospective; runner did not emit runId"
+                                  },
+                                  {
+                                      "testId":  "r5.pair-pixel",
+                                      "runId":  "fca7b721-9c2a-464a-af7e-c1163b22a99f",
+                                      "startedUtc":  null,
+                                      "endedUtc":  null,
+                                      "expected":  "documented expectation",
+                                      "actual":  "Pair latency14; Pixel scale35",
+                                      "result":  "PASS",
+                                      "evidence":  "publish/evidence/tests/r5/pair.log,publish/evidence/tests/r5/pixel.log",
+                                      "idOrigin":  "packaging retrospective; runner did not emit runId"
+                                  },
+                                  {
+                                      "testId":  "r5.regression.13287",
+                                      "runId":  "45c49a34-7eae-4b2c-9767-e44dcfa42dcc",
+                                      "startedUtc":  null,
+                                      "endedUtc":  null,
+                                      "expected":  "13287 checks",
+                                      "actual":  "CS0103 _catalogVisible and AdventureBoard missing from old extractor",
+                                      "result":  "FAIL",
+                                      "evidence":  "publish/evidence/tests/r5/regression.log",
+                                      "idOrigin":  "packaging retrospective; runner did not emit runId",
+                                      "causeType":  "Test",
+                                      "causeStatus":  "Confirmed",
+                                      "cause":  "R5 extractor Fixture did not model two new HF32 fields"
+                                  },
+                                  {
+                                      "testId":  "r5.regression.13287",
+                                      "runId":  "8e43b091-1625-4205-a3fc-aaca75b0dd59",
+                                      "startedUtc":  null,
+                                      "endedUtc":  null,
+                                      "expected":  "13287 checks",
+                                      "actual":  "13287 checks; Grid3200+33600; fake transport/headless UI",
+                                      "result":  "PASS",
+                                      "evidence":  "publish/evidence/tests/r5/regression-fixed.log",
+                                      "idOrigin":  "packaging retrospective; runner did not emit runId",
+                                      "fix":  "added two observer-only test stubs to copied Fixture; no product code change",
+                                      "previousRunId":  "45c49a34-7eae-4b2c-9767-e44dcfa42dcc"
+                                  },
+                                  {
+                                      "testId":  "identity.115",
+                                      "runId":  "65d7d87d-5183-450d-9ef6-44be91a7c64f",
+                                      "startedUtc":  null,
+                                      "endedUtc":  null,
+                                      "expected":  "documented expectation",
+                                      "actual":  "total=115 passed=115 failed=0",
+                                      "result":  "PASS",
+                                      "evidence":  "publish/evidence/tests/product/identity.log",
+                                      "idOrigin":  "packaging retrospective; runner did not emit runId"
+                                  },
+                                  {
+                                      "testId":  "integration.20.18",
+                                      "runId":  "05cbe374-13f7-4098-b0b1-12f2cb2d76cf",
+                                      "startedUtc":  null,
+                                      "endedUtc":  null,
+                                      "expected":  "documented expectation",
+                                      "actual":  "total=18 passed=18 failed=0",
+                                      "result":  "PASS",
+                                      "evidence":  "publish/evidence/tests/product/integration-20.log",
+                                      "idOrigin":  "packaging retrospective; runner did not emit runId"
+                                  },
+                                  {
+                                      "testId":  "integration.boundaries",
+                                      "runId":  "ed8faa2a-9e24-427e-9c20-c55c3065d1c7",
+                                      "startedUtc":  null,
+                                      "endedUtc":  null,
+                                      "expected":  "exit 2 for each invalid count",
+                                      "actual":  "count 0/21/30 each exit 2",
+                                      "result":  "PASS",
+                                      "evidence":  "publish/evidence/tests/product/boundary-0.log,boundary-21.log,boundary-30.log",
+                                      "idOrigin":  "packaging retrospective; runner did not emit runId"
+                                  },
+                                  {
+                                      "testId":  "ui.loopback.counts",
+                                      "runId":  "e36196c8-52a2-46f6-96a2-cef2fa93c09c",
+                                      "startedUtc":  null,
+                                      "endedUtc":  null,
+                                      "expected":  "documented expectation",
+                                      "actual":  "1/4/7/8/10/16/20 all PASS; snapshots equal count; created players/media equal count; generation1",
+                                      "result":  "PASS",
+                                      "evidence":  "publish/evidence/ui/video-summary.csv",
+                                      "idOrigin":  "packaging retrospective; runner did not emit runId"
+                                  },
+                                  {
+                                      "testId":  "ui.xadventure.8",
+                                      "runId":  "befe4301-2109-42cc-b6dd-caacde7ae1a1",
+                                      "startedUtc":  null,
+                                      "endedUtc":  null,
+                                      "expected":  "documented expectation",
+                                      "actual":  "XR10 visible; 8 tiles 560x251 in 3+3+2; Brain4/Farm3; first click dispatch0; second click dispatch1 for 2 selected; mirror return",
+                                      "result":  "PASS",
+                                      "evidence":  "publish/evidence/ui/local-video-8-uia/local-video-runtime/manager/UI/desk-dispatch.jsonl",
+                                      "idOrigin":  "packaging retrospective; runner did not emit runId"
+                                  },
+                                  {
+                                      "testId":  "ui.tab-switch.30cycles",
+                                      "runId":  "a96caec1-9c57-43d3-8852-459d788c0b61",
+                                      "startedUtc":  null,
+                                      "endedUtc":  null,
+                                      "expected":  "documented expectation",
+                                      "actual":  "60 transitions; final players/media/tiles=4; generation1; displayed1892..1931",
+                                      "result":  "PASS",
+                                      "evidence":  "publish/evidence/ui/tab-switch-4x30/local-video-runtime/manager/Video/manager-video.json",
+                                      "idOrigin":  "packaging retrospective; runner did not emit runId"
+                                  },
+                                  {
+                                      "testId":  "ui.release.maximize-30",
+                                      "runId":  "aa36d78d-6efc-4de8-9d3c-589cb4d11080",
+                                      "startedUtc":  null,
+                                      "endedUtc":  null,
+                                      "expected":  "documented expectation",
+                                      "actual":  "Release 4 devices decoded; 30 maximize/restore toggles; recorder control absent; caption double-click completed",
+                                      "result":  "PASS",
+                                      "evidence":  "publish/evidence/ui/release-4/result.json",
+                                      "idOrigin":  "packaging retrospective; runner did not emit runId"
+                                  },
+                                  {
+                                      "testId":  "ui.dwm.record",
+                                      "runId":  "78393403-4258-4759-9bff-13d16c89e8ef",
+                                      "startedUtc":  null,
+                                      "endedUtc":  null,
+                                      "expected":  "new DWM MP4",
+                                      "actual":  "Game Bar hotkey executed and 30 toggles completed, but no new MP4 in Videos/Captures",
+                                      "result":  "NOT_RUN",
+                                      "evidence":  "local/execution/ui/dwm-record-4/result.json",
+                                      "idOrigin":  "packaging retrospective; runner did not emit runId"
+                                  },
+                                  {
+                                      "testId":  "ui.locale.en-us",
+                                      "runId":  "b418b5a7-19d7-4369-8f98-ca2701b48386",
+                                      "startedUtc":  null,
+                                      "endedUtc":  null,
+                                      "expected":  "documented expectation",
+                                      "actual":  "two isolated attempts ended or changed instance before UIA bind",
+                                      "result":  "NOT_RUN",
+                                      "evidence":  "publish/evidence/build/extracted-release.log",
+                                      "idOrigin":  "packaging retrospective; runner did not emit runId"
+                                  },
+                                  {
+                                      "testId":  "ui.os-display-matrix",
+                                      "runId":  "9fb53999-649a-419e-98fa-c91f9009e879",
+                                      "startedUtc":  null,
+                                      "endedUtc":  null,
+                                      "expected":  "requested display matrix",
+                                      "actual":  "actual 1920x1080, 100%, normal contrast only; 820x500/1280x720/1366x768, 125/150/200%, high contrast not changed",
+                                      "result":  "NOT_RUN",
+                                      "evidence":  "Review.md",
+                                      "idOrigin":  "packaging retrospective; runner did not emit runId"
+                                  },
+                                  {
+                                      "testId":  "publish.win-x64.debug",
+                                      "runId":  "4042108d-e687-49c9-b716-25854cc01b9d",
+                                      "startedUtc":  null,
+                                      "endedUtc":  null,
+                                      "expected":  "documented expectation",
+                                      "actual":  "1779 files; CRC/extract execution exit0; SHA282D0B45",
+                                      "result":  "PASS",
+                                      "evidence":  "Product-SHA256SUMS.txt",
+                                      "idOrigin":  "packaging retrospective; runner did not emit runId"
+                                  },
+                                  {
+                                      "testId":  "publish.win-x64.release",
+                                      "runId":  "903d73b7-a3e4-42aa-b301-15d152e0d804",
+                                      "startedUtc":  null,
+                                      "endedUtc":  null,
+                                      "expected":  "documented expectation",
+                                      "actual":  "1779 files; CRC/extract execution exit0; SHA78511734",
+                                      "result":  "PASS",
+                                      "evidence":  "Product-SHA256SUMS.txt",
+                                      "idOrigin":  "packaging retrospective; runner did not emit runId"
+                                  },
+                                  {
+                                      "testId":  "publish.product-contamination",
+                                      "runId":  "471e9c63-ea7b-402b-b6e4-957f8354ff95",
+                                      "startedUtc":  null,
+                                      "endedUtc":  null,
+                                      "expected":  "documented expectation",
+                                      "actual":  "no .log/.cs/.csproj/.py/.ps1/.jsonl or test project/simulator/replay outputs",
+                                      "result":  "PASS",
+                                      "evidence":  "Review.md",
+                                      "idOrigin":  "packaging retrospective; runner did not emit runId"
+                                  },
+                                  {
+                                      "testId":  "real-device.quest",
+                                      "runId":  "2f93e380-ba02-4a24-b410-b7cff5f59948",
+                                      "startedUtc":  null,
+                                      "endedUtc":  null,
+                                      "expected":  "documented expectation",
+                                      "actual":  "ADB/scrcpy/install/device control excluded; no real Quest verdict",
+                                      "result":  "NOT_RUN",
+                                      "evidence":  "Review.md",
+                                      "idOrigin":  "packaging retrospective; runner did not emit runId"
+                                  },
+                                  {
+                                      "testId":  "git.registration.cleanup",
+                                      "runId":  "7b42a755-a993-46a3-a952-88546c8ac8fb",
+                                      "startedUtc":  null,
+                                      "endedUtc":  "2026-12-30T14:24:48.3315382+00:00",
+                                      "expected":  "product31 + icons12 registered; publish shared; local/large ignored; \u003e100MB candidates0",
+                                      "actual":  "registration170; icons12; ignored258; \u003e100MB candidates0; staged0",
+                                      "result":  "PASS",
+                                      "evidence":  "publish/Git-Cleanup.md,publish/Git-Registration.txt,publish/Git-Excluded.txt,publish/Git-Attributes.txt",
+                                      "idOrigin":  "cleanup run"
+                                  }
+                              ],
+                  "cadence":  {
+                                  "version":  1,
+                                  "batches":  [
+                                                  {
+                                                      "size":  "D4",
+                                                      "changes":  1,
+                                                      "trigger":  "Feature",
+                                                      "duplicateSkips":  0
+                                                  }
+                                              ],
+                                  "foundIssueIds":  [
+
+                                                    ]
+                              },
+                  "workAllocation":  {
+                                         "version":  1,
+                                         "planned":  "Director First",
+                                         "actual":  "Director First",
+                                         "changeReason":  "one HF32 patch, copied extractor fix, isolated UI/loopback validation, final original apply",
+                                         "features":  [
+                                                          {
+                                                              "featureId":  "mq.hf32.ui",
+                                                              "featureRunId":  "6e71c564-e134-4446-83b8-54316d331df5",
+                                                              "requiredTests":  [
+                                                                                    "patch.hash",
+                                                                                    "build.debug-release",
+                                                                                    "replay.8693",
+                                                                                    "r5.regressions",
+                                                                                    "identity",
+                                                                                    "integration",
+                                                                                    "loopback-ui",
+                                                                                    "extract-smoke"
+                                                                                ],
+                                                              "verified":  false
+                                                          }
+                                                      ],
+                                         "directorModel":  "MAI Code 2 recommended; actual Unknown",
+                                         "source":  "UserConfirmed",
+                                         "codeProvided":  true,
+                                         "testsProvided":  true,
+                                         "checks":  [
+                                                        {
+                                                            "kind":  "Static",
+                                                            "result":  "PASS",
+                                                            "evidence":  "31 raw hashes, reverse apply, git diff --check"
+                                                        },
+                                                        {
+                                                            "kind":  "Build",
+                                                            "result":  "PASS",
+                                                            "evidence":  "Debug/Release solution and self-contained ZIP extract"
+                                                        },
+                                                        {
+                                                            "kind":  "Mock",
+                                                            "result":  "PASS",
+                                                            "evidence":  "8693, R5 regressions, Identity, Integration, loopback video"
+                                                        },
+                                                        {
+                                                            "kind":  "Play",
+                                                            "result":  "PARTIAL",
+                                                            "evidence":  "Windows WPF UIA at 1920x1080 100%; screen recording/DPI matrix unavailable"
+                                                        },
+                                                        {
+                                                            "kind":  "Device",
+                                                            "result":  "NOT_RUN",
+                                                            "evidence":  "real Quest/ADB prohibited"
+                                                        }
+                                                    ],
+                                         "prepSeconds":  null,
+                                         "adoption":  "AsIs",
+                                         "executorFilesChanged":  31,
+                                         "reason":  "verified provided binary patch applied as delivered; temporary extractor stub not adopted into product"
+                                     },
+                  "issuesVersion":  1,
+                  "issues":  [
+
+                             ],
+                  "reuseAllowed":  true
+              },
+    "rework":  {
+                   "productCodeRetries":  0,
+                   "testExtractorRetries":  1,
+                   "toolEnvironmentRetries":  1,
+                   "summary":  "old R5 Fixture received two HF32 observer stubs; one RID restore retry; no product behavior fix was required"
+               },
+    "usage":  {
+                  "attribution":  {
+                                      "version":  1,
+                                      "spans":  [
+
+                                                ],
+                                      "totalNanoAiu":  null,
+                                      "unassignedNanoAiu":  null,
+                                      "reason":  "usage ledger unavailable"
+                                  },
+                  "credits":  "Unknown"
+              },
+    "changes":  [
+                    "31 provided HF32 paths: 17 modified, 12 PNG + 2 C# new",
+                    "No product version change",
+                    "No Agent/compat branch changes",
+                    "Test-only IntegrationTests and regression extractor edits existed only in temporary clone and were not applied to original",
+                    ".gitignore added narrow Review/** exclusion with Review/*/publish/** allowlist"
+                ],
+    "risks":  [
+                  "DWM MP4 capture was not produced; no white/black flash or ghosting PASS verdict",
+                  "Other resolutions/DPI/high contrast, en-US actual UIA, narrow window sizes and full-window persistent screenshots remain NOT_RUN",
+                  "Battery estimate is Replay/Identity verified, not real battery measured",
+                  "Real Quest/ADB/scrcpy/install remains NOT_RUN",
+                  "Actual model, effort and credits unavailable"
+              ],
+    "nextSteps":  [
+                      "run DWM/video capture with an approved screen recorder",
+                      "run 125/150/200% DPI, high contrast, requested resolutions and en-US UIA",
+                      "run approved real Quest/Agent field validation separately"
+                  ]
+}

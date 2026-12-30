@@ -36,3 +36,10 @@ Thumbs.db
 /MultiQuest-Management/bin/**/Images/
 /MultiQuest-Management/bin/**/version.txt
 /MultiQuest-Management/bin/**/edition.txt
+
+# Review evidence: share only Git-sized publish trees, keep local payloads ignored.
+/Review/**
+!/Review/
+!/Review/*/
+!/Review/*/publish/
+!/Review/*/publish/**

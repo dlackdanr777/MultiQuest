@@ -160,4 +160,6 @@
   <data name="Frozen31Z" xml:space="preserve"><value>Video is frozen</value></data>
   <data name="Black31Z" xml:space="preserve"><value>Black screen</value></data>
   <data name="Link31Z" xml:space="preserve"><value>Disconnected</value></data>
+  <data name="Mirror" xml:space="preserve"><value>Mirroring</value></data>
+  <data name="Minutes" xml:space="preserve"><value>~{0} min</value></data>
 </root>

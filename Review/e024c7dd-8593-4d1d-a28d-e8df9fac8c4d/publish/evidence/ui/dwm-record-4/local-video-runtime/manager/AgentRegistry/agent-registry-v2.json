@@ -1,0 +1,115 @@
+{
+  "FormatVersion": 2,
+  "SavedAtUtc": "2026-12-30T13:44:22.1629952Z",
+  "Registrations": [
+    {
+      "DeviceId": "86F39A51CA9F94B8",
+      "UserId": "Quest-Sim-01",
+      "LastGoodUserId": "Quest-Sim-01",
+      "TrustedSerial": "MQSIM000001",
+      "LastKnownIp": "127.0.0.1",
+      "LastSeenUtc": "2026-12-30T13:44:21.9115115Z",
+      "NameExplicitlyCleared": false,
+      "LastAgentRevision": 1,
+      "LastLocalSequence": 1,
+      "History": [
+        {
+          "HistoryId": "268b5a2beb9345a38cc1b99979453984",
+          "DeviceId": "86F39A51CA9F94B8",
+          "PreviousUserId": "",
+          "NewUserId": "Quest-Sim-01",
+          "LastGoodUserId": "Quest-Sim-01",
+          "ChangedAtUtc": "2026-12-30T13:44:22.1259152Z",
+          "Reason": "AGENT_NAME_OBSERVED",
+          "Actor": "Agent",
+          "AutomaticRestore": false,
+          "AgentApplied": true,
+          "ExplicitClear": false,
+          "AgentRevision": 1
+        }
+      ]
+    },
+    {
+      "DeviceId": "AD128F2FE4192A65",
+      "UserId": "Quest-Sim-04",
+      "LastGoodUserId": "Quest-Sim-04",
+      "TrustedSerial": "MQSIM000004",
+      "LastKnownIp": "127.0.0.1",
+      "LastSeenUtc": "2026-12-30T13:44:21.910513Z",
+      "NameExplicitlyCleared": false,
+      "LastAgentRevision": 1,
+      "LastLocalSequence": 1,
+      "History": [
+        {
+          "HistoryId": "81eaf84e921949b8a7bb3f5ee0cae653",
+          "DeviceId": "AD128F2FE4192A65",
+          "PreviousUserId": "",
+          "NewUserId": "Quest-Sim-04",
+          "LastGoodUserId": "Quest-Sim-04",
+          "ChangedAtUtc": "2026-12-30T13:44:22.0678659Z",
+          "Reason": "AGENT_NAME_OBSERVED",
+          "Actor": "Agent",
+          "AutomaticRestore": false,
+          "AgentApplied": true,
+          "ExplicitClear": false,
+          "AgentRevision": 1
+        }
+      ]
+    },
+    {
+      "DeviceId": "B8BB72A992A6E7FD",
+      "UserId": "Quest-Sim-03",
+      "LastGoodUserId": "Quest-Sim-03",
+      "TrustedSerial": "MQSIM000003",
+      "LastKnownIp": "127.0.0.1",
+      "LastSeenUtc": "2026-12-30T13:44:21.9114729Z",
+      "NameExplicitlyCleared": false,
+      "LastAgentRevision": 1,
+      "LastLocalSequence": 1,
+      "History": [
+        {
+          "HistoryId": "65d52538899a44718f99be720bb58f24",
+          "DeviceId": "B8BB72A992A6E7FD",
+          "PreviousUserId": "",
+          "NewUserId": "Quest-Sim-03",
+          "LastGoodUserId": "Quest-Sim-03",
+          "ChangedAtUtc": "2026-12-30T13:44:22.1003986Z",
+          "Reason": "AGENT_NAME_OBSERVED",
+          "Actor": "Agent",
+          "AutomaticRestore": false,
+          "AgentApplied": true,
+          "ExplicitClear": false,
+          "AgentRevision": 1
+        }
+      ]
+    },
+    {
+      "DeviceId": "CC367CBD917DCA56",
+      "UserId": "Quest-Sim-02",
+      "LastGoodUserId": "Quest-Sim-02",
+      "TrustedSerial": "MQSIM000002",
+      "LastKnownIp": "127.0.0.1",
+      "LastSeenUtc": "2026-12-30T13:44:21.9114961Z",
+      "NameExplicitlyCleared": false,
+      "LastAgentRevision": 1,
+      "LastLocalSequence": 1,
+      "History": [
+        {
+          "HistoryId": "d99cab652e6a410abc5b1d6c36b41849",
+          "DeviceId": "CC367CBD917DCA56",
+          "PreviousUserId": "",
+          "NewUserId": "Quest-Sim-02",
+          "LastGoodUserId": "Quest-Sim-02",
+          "ChangedAtUtc": "2026-12-30T13:44:22.1125833Z",
+          "Reason": "AGENT_NAME_OBSERVED",
+          "Actor": "Agent",
+          "AutomaticRestore": false,
+          "AgentApplied": true,
+          "ExplicitClear": false,
+          "AgentRevision": 1
+        }
+      ]
+    }
+  ],
+  "UntrustedLegacyAliases": {}
+}

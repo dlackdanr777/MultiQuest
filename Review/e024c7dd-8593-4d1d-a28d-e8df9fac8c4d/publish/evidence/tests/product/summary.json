@@ -1,0 +1,22 @@
+﻿[
+    {
+        "Name":  "identity",
+        "ExitCode":  0
+    },
+    {
+        "Name":  "integration20",
+        "ExitCode":  0
+    },
+    {
+        "Name":  "boundary0",
+        "ExitCode":  2
+    },
+    {
+        "Name":  "boundary21",
+        "ExitCode":  2
+    },
+    {
+        "Name":  "boundary30",
+        "ExitCode":  2
+    }
+]

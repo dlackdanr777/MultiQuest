@@ -1,0 +1,2 @@
+{"utc":"2026-12-30T13:42:05.1939159Z","pid":34504,"elapsedMs":789044328,"kind":"process-start","detail":"exitAfterMs=135000","stack":null,"exitCode":null}
+{"utc":"2026-12-30T13:42:05.9266349Z","pid":34504,"elapsedMs":789045046,"kind":"test-exit-scheduled","detail":"exitAfterMs=135000;scheduledUtc=2026-12-30T13:44:20.9261269Z","stack":null,"exitCode":null}

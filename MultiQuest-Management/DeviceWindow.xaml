@@ -218,7 +218,7 @@
                         </WrapPanel>
                         <DockPanel VerticalAlignment="Center">
                             <StackPanel DockPanel.Dock="Right">
-                <ContentPresenter Margin="4,0,10,0" VerticalAlignment="Center" Content="{Binding}" ContentTemplate="{DynamicResource BatteryBadge31X}"/>
+                <StackPanel Orientation="Horizontal"><ContentPresenter Margin="4,0,10,0" VerticalAlignment="Center" Content="{Binding}" ContentTemplate="{DynamicResource BatteryBadge31X}"/><TextBlock Text="{Binding AdventureTime}" Foreground="#B9D8FF" VerticalAlignment="Center"/></StackPanel>
                             </StackPanel>
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="{Binding DetailName436}" ToolTip="{Binding ClassroomAccessibleName}" TextTrimming="CharacterEllipsis" FontSize="17" Foreground="#F4F5FF" FontWeight="Bold"/>
