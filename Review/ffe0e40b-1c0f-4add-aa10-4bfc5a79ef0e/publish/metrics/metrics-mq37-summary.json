@@ -1,0 +1,63 @@
+{
+  "correlationId": "ffe0e40b-1c0f-4add-aa10-4bfc5a79ef0e",
+  "baseCommit": "684e1c62eced2b284936b01569e346c49b604a64",
+  "build": {
+    "debugErrors": 0,
+    "debugWarnings": 262,
+    "releaseErrors": 0,
+    "releaseWarnings": 262
+  },
+  "regression": {
+    "diagnostics": "35/35",
+    "faults": "5/5",
+    "integration": "18/18",
+    "videoDelta": "1/1",
+    "identity": "115/115"
+  },
+  "stopUi": {
+    "devices1": "PASS",
+    "devices8": "PASS",
+    "devices20": "PASS after one transient count mismatch",
+    "closePaths": ["StopOk37", "StopClose37"],
+    "stopAllPerDevice": 2,
+    "remainingProcesses": 0,
+    "remainingPorts": 0
+  },
+  "localVideo": {
+    "devices1": {
+      "status": "PASS",
+      "displayedDeltaMinMax": [593, 670],
+      "lostDeltaTotal": 0,
+      "frozen": 0,
+      "nearBlack": 0
+    },
+    "devices8": {
+      "status": "PASS",
+      "displayedDeltaMinMax": [596, 702],
+      "lostDeltaTotal": 0,
+      "frozen": 0,
+      "nearBlack": 0
+    },
+    "devices20": {
+      "status": "PASS",
+      "displayedDeltaMinMax": [609, 707],
+      "lostDeltaTotal": 19,
+      "frozen": 0,
+      "nearBlack": 0
+    }
+  },
+  "isolation": {
+    "operatingFilesBeforeAfter": "83/83",
+    "changedOperatingFiles": 0,
+    "missingOperatingFiles": 0,
+    "targetListeners": 0
+  },
+  "notRun": [
+    "parent-close modal race",
+    "Quest device and ADB",
+    "external upload",
+    "commit",
+    "push",
+    "pull request"
+  ]
+}

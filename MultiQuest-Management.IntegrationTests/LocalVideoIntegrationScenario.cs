@@ -1125,6 +1125,7 @@ internal static partial class Program
                     .GetInt32(),
             DarkWrites = fleet.Agents.OrderBy(a => a.Index).Select(a => a.DarkWrites).ToArray(),
             PostDarkWrites = fleet.Agents.OrderBy(a => a.Index).Select(a => a.PostDarkWrites).ToArray(),
+            SourceDeviceIds = fleet.Agents.Select(a => a.State.DeviceId).ToArray(),
             SourceFrameCounts =
                 fleet.Agents
                     .Select(
@@ -1717,11 +1718,15 @@ internal static partial class Program
         public double? SourceFpsMean { get; private set; }
         public double? DisplayEventsPerSecondMean { get; private set; }
         public double? DecodedBlocksPerSecondMean { get; private set; }
+        // Source arrays retain simulator order. DeviceSnapshots and VLC counters use UI order.
+        public string[] SourceDeviceIds { get; init; } = [];
+        public VideoInterval[] Intervals { get; private set; } = [];
         public long? LostDelta { get; private set; }
         public long? PrivateBytesDelta { get; private set; }
         public int? HandlesDelta { get; private set; }
         public void CompareWith(LocalVideoCheckpoint old)
         {
+            Intervals = MeasureIntervals(old, this);
             double seconds = (CapturedAtUtc - old.CapturedAtUtc).TotalSeconds;
             if (ManagerPid != old.ManagerPid || seconds <= 0) return;
             PrivateBytesDelta = ManagerPrivateBytes - old.ManagerPrivateBytes;

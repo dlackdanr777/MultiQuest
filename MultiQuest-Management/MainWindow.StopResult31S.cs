@@ -21,6 +21,7 @@ public partial class MainWindow
             WindowStyle=W.WindowStyle.None,ResizeMode=W.ResizeMode.NoResize,ShowInTaskbar=false,
             Background=Ink("#15192F"),UseLayoutRounding=true
         };
+        W.Automation.AutomationProperties.SetAutomationId(win,"StopResult37");
         WindowChrome.SetWindowChrome(win,new WindowChrome {
             CaptionHeight=40,GlassFrameThickness=new W.Thickness(0),ResizeBorderThickness=new W.Thickness(0),
             UseAeroCaptionButtons=false,CornerRadius=new W.CornerRadius(0)
@@ -28,13 +29,15 @@ public partial class MainWindow
         var root=new C.DockPanel();
         var close=new C.Button { Style=(W.Style)FindResource("Close31H"),ToolTip="닫기" };
         W.Automation.AutomationProperties.SetName(close,"닫기");
-        close.Click+=(_,_)=>win.Close();
+        W.Automation.AutomationProperties.SetAutomationId(close,"StopClose37");
+        close.Click+=(_,_)=>{if(win.IsVisible)win.Close();};
         var bar=new C.ContentControl { Style=(W.Style)FindResource("CompactBar31H"),Tag=win.Title,Content=close };
         C.DockPanel.SetDock(bar,C.Dock.Top);
         root.Children.Add(bar);
         var ok=new C.Button {Style=BtnSearchDevice.Style,Content="확인",Background=Ink("#584BD4"),
             IsDefault=true,IsCancel=true,MinWidth=92,HorizontalAlignment=W.HorizontalAlignment.Right,
             Margin=new W.Thickness(20,10,20,18)};
+        W.Automation.AutomationProperties.SetAutomationId(ok,"StopOk37");
         ok.Click+=(_,_)=>{if(win.IsVisible)win.Close();};
         C.DockPanel.SetDock(ok,C.Dock.Bottom);
         root.Children.Add(ok);

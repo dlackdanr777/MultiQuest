@@ -22,6 +22,8 @@ public sealed partial class SimulatedAgent : IAsyncDisposable
     private Task? _acceptTask;
     private long _requestSequence;
     private long _managerEvidenceRequestSequence;
+    private long _stopAllSequence;
+    public long StopAllExecuted => Interlocked.Read(ref _stopAllSequence);
     private long _executedCommandSequence;
     private long _nextOperation;
     private long _captureCommandSequence;
@@ -1034,6 +1036,7 @@ public sealed partial class SimulatedAgent : IAsyncDisposable
                 }
                 else if (request.Path is "/command/stopAllStoryWing" or "/command/home")
                 {
+                    if (request.Path == "/command/stopAllStoryWing") Interlocked.Increment(ref _stopAllSequence);
                     if (request.Path == "/command/home" || _package.StartsWith("com.StoryWing.", StringComparison.OrdinalIgnoreCase))
                         SetApp(_package, false);
                     State.LatestError = string.Empty;

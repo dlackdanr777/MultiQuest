@@ -20,7 +20,7 @@ internal static partial class Program
     {
         string suite = (Option(args, "--suite") ?? "integration")
             .ToLowerInvariant();
-        if (suite is not ("integration" or "faults" or "diagnostics" or "video" or "local-video" or "all"))
+        if (suite is not ("integration" or "faults" or "diagnostics" or "video" or "local-video" or "stop-ui" or "video-delta" or "all"))
         {
             Console.Error.WriteLine($"지원하지 않는 suite: {suite}");
             return 2;
@@ -114,6 +114,12 @@ internal static partial class Program
                 "영상 검증 도구 상태",
                 VideoToolAvailabilityAsync);
         }
+
+        if (suite == "stop-ui")
+            await Scenario("일괄 종료 결과창 닫기와 재개방", () => StopUiAsync(requestedCount, args));
+
+        if (suite is "video-delta" or "all")
+            await Scenario("기기별 영상 카운터와 세대 경계", VerifyIntervals);
 
         if (suite is "local-video")
         {
