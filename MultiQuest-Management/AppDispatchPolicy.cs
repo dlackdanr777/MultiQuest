@@ -5,7 +5,7 @@ namespace MultiQuest_Management
 {
     public static class AppDispatchPolicy
     {
-        public static bool IsUnconfirmed(string state)
+        public static bool IsUnconfirmed(string? state)
         {
             return state?.ToUpperInvariant() is
                 "DELIVERY_UNCERTAIN" or "TIMEOUT" or "TOTAL_TIMEOUT" or
@@ -13,7 +13,7 @@ namespace MultiQuest_Management
                 "NO_RESPONSE" or "NO_RESULT" or "SUPERSEDED";
         }
 
-        public static bool IsMissingPackage(string error)
+        public static bool IsMissingPackage(string? error)
         {
             return string.Equals(error, "package_not_installed", StringComparison.OrdinalIgnoreCase) ||
                    string.Equals(error, "package_not_found", StringComparison.OrdinalIgnoreCase);
@@ -29,7 +29,7 @@ namespace MultiQuest_Management
         }
 
         public static bool IsLaunchFailure(
-            AgentOperationInfo operation,
+            AgentOperationInfo? operation,
             string operationId,
             string packageName)
         {

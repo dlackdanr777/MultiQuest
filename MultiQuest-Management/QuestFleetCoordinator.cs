@@ -39,7 +39,7 @@ namespace MultiQuest_Management
         public string Stage { get; set; }
         public string CancellationStage { get; set; }
         public string Message { get; set; }
-        public AgentOperationInfo Operation { get; set; }
+        public AgentOperationInfo? Operation { get; set; }
         public double WorkerQueueWaitMilliseconds { get; init; }
         public double TotalManagerElapsedMilliseconds { get; init; }
         public IReadOnlyList<FleetStageTiming> StageTimings
@@ -65,7 +65,7 @@ namespace MultiQuest_Management
         public double? StopAllElapsedMilliseconds =>
             GetTiming("stopAll")?.ManagerElapsedMilliseconds;
 
-        private FleetStageTiming GetTiming(string stage) =>
+        private FleetStageTiming? GetTiming(string stage) =>
             StageTimings.FirstOrDefault(
                 timing => string.Equals(
                     timing.Stage,
@@ -85,7 +85,7 @@ namespace MultiQuest_Management
             QuestEndpoint device,
             string packageName,
             string activityName,
-            object extras,
+            object? extras,
             bool forceRestart,
             CancellationToken cancellationToken);
         Task<AgentOperationInfo> StartCaptureUiAndWaitAsync(
@@ -117,7 +117,7 @@ namespace MultiQuest_Management
             int maxConcurrentLaunch = 4,
             int maxConcurrentCapture = 3,
             int maxConcurrentDevices = MaximumConcurrentDevices,
-            IQuestFleetOperationExecutor executor = null)
+            IQuestFleetOperationExecutor? executor = null)
         {
             _wakeGate = CreateGate(maxConcurrentWake);
             _launchGate = CreateGate(maxConcurrentLaunch);
@@ -137,7 +137,7 @@ namespace MultiQuest_Management
                 string packageName,
                 string activityName =
                     "com.unity3d.player.UnityPlayerActivity",
-                object extras = null,
+                object? extras = null,
                 bool forceRestart = false,
                 CancellationToken cancellationToken = default)
         {
@@ -259,13 +259,13 @@ namespace MultiQuest_Management
             double workerQueueWait,
             string packageName,
             string activityName,
-            object extras,
+            object? extras,
             bool forceRestart,
             CancellationToken cancellationToken)
         {
             Stopwatch elapsed = Stopwatch.StartNew();
             var timings = new List<FleetStageTiming>(3);
-            AgentOperationInfo operation = null;
+            AgentOperationInfo? operation = null;
             string cancellationStage = "wake";
             try
             {
@@ -572,7 +572,7 @@ namespace MultiQuest_Management
             double workerQueueWait,
             double managerElapsed,
             IReadOnlyCollection<FleetStageTiming> timings,
-            AgentOperationInfo operation = null) =>
+            AgentOperationInfo? operation = null) =>
             new()
             {
                 Device = device,
@@ -593,7 +593,7 @@ namespace MultiQuest_Management
             double workerQueueWait,
             double managerElapsed,
             IReadOnlyCollection<FleetStageTiming> timings,
-            AgentOperationInfo operation = null) =>
+            AgentOperationInfo? operation = null) =>
             new()
             {
                 Device = device,
@@ -639,7 +639,7 @@ namespace MultiQuest_Management
                     QuestEndpoint device,
                     string packageName,
                     string activityName,
-                    object extras,
+                    object? extras,
                     bool forceRestart,
                     CancellationToken cancellationToken) =>
                 AgentApi.LaunchAppAndWaitAsync(

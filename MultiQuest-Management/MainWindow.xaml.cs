@@ -96,7 +96,7 @@ namespace MultiQuest_Management
             // Tag=13: 영어
             new[] { "com.StoryWing.Storywing_Class", "com.StoryWing.StorywingClass"  },
         };
-        private CancellationTokenSource _scanCancelSource;
+        private CancellationTokenSource? _scanCancelSource;
         private IReadOnlyDictionary<string, string> _serialNameDic = SettingsService.Instance.Snapshot();
 
         // Agent clean-install/서명 변경 뒤에도 stable deviceId로 이름을 복원합니다.
@@ -242,7 +242,7 @@ namespace MultiQuest_Management
         private readonly SemaphoreSlim _fleetContentGate =
             new(FleetContentConcurrency, FleetContentConcurrency);
 
-        private CancellationTokenSource _fleetLaunchCancelSource;
+        private CancellationTokenSource? _fleetLaunchCancelSource;
         private volatile bool _isFleetLaunchRunning;
 
         private sealed class DeviceAppLaunchResult
@@ -658,7 +658,7 @@ namespace MultiQuest_Management
         }
 
         private async void IntegrationVideoSnapshotTimer_Tick(
-            object sender,
+            object? sender,
             EventArgs e)
         {
             if (!IntegrationTestRuntime.IsEnabled)
@@ -1583,7 +1583,7 @@ namespace MultiQuest_Management
                                 AgentIdentity.IsValidDeviceId(
                                     x.Status?.DeviceId))
                             .GroupBy(
-                                x => x.Status.DeviceId,
+                                x => x.Status?.DeviceId ?? string.Empty,
                                 StringComparer.OrdinalIgnoreCase)
                             .Where(x =>
                                 x.Select(y => y.QueryHost)
@@ -1598,7 +1598,7 @@ namespace MultiQuest_Management
                         foreach (var item in results)
                         {
                             string ip = item.Ip;
-                            QuestAgentInfo status = item.Status;
+                            QuestAgentInfo? status = item.Status;
 
                             if (!IsAgentStatusEndpointCurrent(
                                     item.Device,
@@ -1701,16 +1701,19 @@ namespace MultiQuest_Management
                                 continue;
                             }
 
-                            Device d = resolvedDevice;
+                            Device? d = resolvedDevice;
                             if (d == null)
                             {
                                 _perf?.Break(item.Device.AgentDeviceId);
                                 _lessonLedger?.Break(item.Device.AgentDeviceId);
-                                ResolveDeviceForStatus(
-                                    item.Device,
-                                    item.QueryHost,
-                                    status,
-                                    recordNotices: true);
+                                if (status != null)
+                                {
+                                    ResolveDeviceForStatus(
+                                        item.Device,
+                                        item.QueryHost,
+                                        status,
+                                        recordNotices: true);
+                                }
                                 InvalidateRtspRecovery(
                                     item.Device,
                                     "identity:unresolved");
@@ -2286,10 +2289,10 @@ namespace MultiQuest_Management
             if (agent == null || device == null)
                 return;
 
-            string reportedName =
+            string? reportedName =
                 agent.DeviceName?.Trim();
 
-            string source =
+            string? source =
                 agent.DeviceNameSource?.Trim();
 
             if (!AgentIdentity.IsValidDeviceId(agent.DeviceId))
@@ -2342,7 +2345,7 @@ namespace MultiQuest_Management
                 return;
             }
 
-            string recoveredName = null;
+            string? recoveredName = null;
             if (_agentNameRecoveryStore.Find(agent.DeviceId)?.NameExplicitlyCleared == true)
             {
                 // Never resurrect a cleared ID from the serial alias, including after reconnect.
@@ -2440,7 +2443,7 @@ namespace MultiQuest_Management
         }
 
         private static bool IsGeneratedAgentName(
-            string name,
+            string? name,
             QuestAgentInfo agent,
             Device device)
         {
@@ -2653,7 +2656,7 @@ namespace MultiQuest_Management
                 (_, count) => Math.Min(3, count + 1));
         }
 
-        private static async Task<QuestAgentInfo> WaitForAgentNameAsync(
+        private static async Task<QuestAgentInfo?> WaitForAgentNameAsync(
             string deviceId,
             string host,
             int port,
@@ -2732,7 +2735,7 @@ namespace MultiQuest_Management
             if (target == null || ScopeBlocked)
                 throw new InvalidOperationException("기기 연결과 대상 정보를 다시 확인하세요.");
 
-            string normalizedName = requestedName?.Trim();
+            string normalizedName = requestedName?.Trim() ?? string.Empty;
             bool explicitClear =
                 string.IsNullOrWhiteSpace(normalizedName);
             int port = target.Port;
@@ -2829,7 +2832,7 @@ namespace MultiQuest_Management
             });
         }
 
-        private static async Task<QuestAgentInfo>
+        private static async Task<QuestAgentInfo?>
             WaitForAgentNameClearAsync(
                 string deviceId,
                 string host,
@@ -3699,7 +3702,7 @@ namespace MultiQuest_Management
         public async void StartApp(
             Device device,
             int index,
-            Action onCompleted = null)
+            Action? onCompleted = null)
         {
             try
             {
@@ -4074,7 +4077,7 @@ namespace MultiQuest_Management
         private async Task<bool> LaunchCandidatesByAgentAsync(
             Device device,
             string[] candidates,
-            object extras = null,
+            object? extras = null,
             bool forceRestart = false)
         {
             DeviceAppLaunchResult result = await LaunchCandidatesByAgentVerifiedAsync(
@@ -4094,7 +4097,7 @@ namespace MultiQuest_Management
         private async Task<DeviceAppLaunchResult> LaunchCandidatesByAgentVerifiedAsync(
             Device device,
             string[] candidates,
-            object extras,
+            object? extras,
             bool forceRestart,
             CancellationToken cancellationToken)
         {
@@ -4124,7 +4127,7 @@ namespace MultiQuest_Management
                 : 18080;
 
             // 먼저 Agent가 실제 응답하는지 확인합니다.
-            QuestAgentInfo status = await AgentApi.GetStatusAsync(
+            QuestAgentInfo? status = await AgentApi.GetStatusAsync(
                 device.AgentHost,
                 port,
                 cancellationToken,
@@ -4257,7 +4260,7 @@ namespace MultiQuest_Management
         private async Task<DeviceAppLaunchResult> LaunchCandidatesByAgentFastAsync(
             Device device,
             string[] candidates,
-            object extras,
+            object? extras,
             CancellationToken cancellationToken,
             bool fleetReport = false,
             ClassroomTarget? pinned = null)
@@ -4326,8 +4329,8 @@ namespace MultiQuest_Management
                 "com.unity3d.player.UnityPlayerActivity";
 
             int attempts = 0;
-            AgentCommandReply lastReply = null;
-            string lastPackageName = null;
+            AgentCommandReply? lastReply = null;
+            string? lastPackageName = null;
 
             foreach (string packageName in normalizedCandidates)
             {
@@ -4425,7 +4428,7 @@ namespace MultiQuest_Management
                     QueueMenu31Z(device,epoch,deviceId,host,"launch",packageName);
                     stopwatch.Stop();
 
-                    LaunchReceipt receipt = null;
+                    LaunchReceipt? receipt = null;
                     if (fleetReport)
                     {
                         if (
@@ -4593,7 +4596,7 @@ namespace MultiQuest_Management
         }
 
         private static bool IsExplicitPackageUnavailable(
-            AgentCommandReply reply)
+            AgentCommandReply? reply)
         {
             if (reply == null)
             {
@@ -4628,7 +4631,7 @@ namespace MultiQuest_Management
                 await Task.Delay(staggerMs)
                     .ConfigureAwait(false);
 
-                AgentOperationInfo lastOperation = null;
+                AgentOperationInfo? lastOperation = null;
 
                 for (int attempt = 0; attempt < 4; attempt++)
                 {
@@ -4665,7 +4668,7 @@ namespace MultiQuest_Management
                     $"completed={lastOperation?.Completed} " +
                     $"message={lastOperation?.Message}");
 
-                if (AppDispatchPolicy.IsLaunchFailure(lastOperation, operationId, packageName))
+                if (lastOperation != null && AppDispatchPolicy.IsLaunchFailure(lastOperation, operationId, packageName))
                 {
                     await Dispatcher.InvokeAsync(() =>
                     {
@@ -4700,10 +4703,11 @@ namespace MultiQuest_Management
                        StringComparison.OrdinalIgnoreCase);
         }
 
-        private static bool LooksLikePackageDispatchFailure(AgentOperationInfo operation)
+        private static bool LooksLikePackageDispatchFailure(AgentOperationInfo? operation)
         {
-            string message = operation?.Message ?? string.Empty;
-            string state = operation?.State ?? string.Empty;
+            if (operation == null) return false;
+            string message = operation.Message ?? string.Empty;
+            string state = operation.State ?? string.Empty;
 
             return
                 message.IndexOf("activity_launch_dispatch_failed", StringComparison.OrdinalIgnoreCase) >= 0 ||
@@ -4719,8 +4723,8 @@ namespace MultiQuest_Management
             string state,
             string message,
             int attempts,
-            string packageName = null,
-            string operationId = null,
+            string? packageName = null,
+            string? operationId = null,
             long elapsedMs = 0L)
         {
             return new DeviceAppLaunchResult
@@ -4790,6 +4794,12 @@ namespace MultiQuest_Management
                 return;
             }
 
+            if (device == null)
+            {
+                this.IsEnabled = true;
+                ShowMsg("기기 정보를 확인하세요.");
+                return;
+            }
             StartApp(device, index);
         }
 
@@ -4875,7 +4885,7 @@ namespace MultiQuest_Management
         private async Task ExecuteFastFleetLaunchAsync(
             IReadOnlyList<ClassroomTarget> targetDevices,
             string[] candidates,
-            object extras,
+            object? extras,
             string resultTitle)
         {
             if (_isFleetLaunchRunning)
@@ -5006,7 +5016,7 @@ namespace MultiQuest_Management
         private async Task LaunchOneFleetDeviceFastAsync(
             ClassroomTarget target,
             string[] candidates,
-            object extras,
+            object? extras,
             ConcurrentBag<DeviceAppLaunchResult> results,
             int batchTimeoutMs,
             CancellationToken cancellationToken)
@@ -5263,6 +5273,22 @@ namespace MultiQuest_Management
             }
         }
 
+        private static async Task ObserveStopPresentationAsync(Task presentation)
+        {
+            try
+            {
+                await presentation.ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (presentation.IsCanceled)
+            {
+                Trace.TraceInformation("Bulk stop presentation cancelled.");
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceError("Bulk stop presentation failed: {0}", ex.GetType().Name);
+            }
+        }
+
         private async Task DispatchContentToDeviceAsync(
             Device device,
             string[] candidates,
@@ -5273,6 +5299,7 @@ namespace MultiQuest_Management
             CancellationToken cancellationToken,
             ClassroomTarget? pinned = null)
         {
+            ArgumentNullException.ThrowIfNull(device);
             bool gateEntered = false;
 
             try
@@ -5292,9 +5319,9 @@ namespace MultiQuest_Management
 
                 string deviceKey = pinned?.Id ?? (
                     !string.IsNullOrWhiteSpace(
-                        device?.AgentDeviceId)
+                        device.AgentDeviceId)
                         ? device.AgentDeviceId
-                        : device?.AgentHost
+                        : device.AgentHost
                           ?? "unknown");
 
                 string requestId =
@@ -5451,9 +5478,9 @@ namespace MultiQuest_Management
 
                 Debug.WriteLine(
                     $"[ContentAgentQueue] " +
-                    $"device={device?.Name} " +
-                    $"host={device?.AgentHost}:" +
-                    $"{(device?.AgentStatusPort > 0 ? device.AgentStatusPort : 18080)} " +
+                    $"device={device.Name} " +
+                    $"host={device.AgentHost}:" +
+                    $"{(device.AgentStatusPort > 0 ? device.AgentStatusPort : 18080)} " +
                     $"package={commandPackageName} " +
                     $"accepted={accepted} " +
                     $"deliveryUncertain={deliveryUncertain} " +
@@ -5471,7 +5498,7 @@ namespace MultiQuest_Management
                         Verified =
                             false,
                         Receipt =
-                            accepted &&
+                            accepted && originalHost != null && commandPackageName != null &&
                             AgentIdentity.IsValidDeviceId(
                                 originalDeviceId) &&
                             Guid.TryParseExact(
@@ -5568,8 +5595,8 @@ namespace MultiQuest_Management
 
             int port = pinned?.Port ?? (device.AgentStatusPort > 0 ? device.AgentStatusPort : 18080);
 
-            AgentCommandReply lastReply = null;
-            string lastPackageName = null;
+            AgentCommandReply? lastReply = null;
+            string? lastPackageName = null;
 
             foreach (string packageName
                      in candidates)
@@ -5749,18 +5776,28 @@ namespace MultiQuest_Management
                         device,
                         cancellationToken, pinned);
 
+                if (reply == null)
+                {
+                    reply = new AgentCommandReply
+                    {
+                        Error = "no_response",
+                        State = "NO_RESPONSE",
+                        Message = "종료 요청의 응답을 확인할 수 없습니다."
+                    };
+                }
+
                 bool deliveryUncertain =
-                    reply?.TimedOut == true ||
+                    reply.TimedOut == true ||
                     string.Equals(
-                        reply?.Error,
+                        reply.Error,
                         "timeout",
                         StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(
-                        reply?.Error,
+                        reply.Error,
                         "network_error",
                         StringComparison.OrdinalIgnoreCase);
 
-                if (reply?.IsAcceptedSuccess == true ||
+                if (reply.IsAcceptedSuccess == true ||
                     deliveryUncertain)
                 {
                     // Agent 응답은 즉시 반환되지만 실제 STOP은
@@ -5774,7 +5811,7 @@ namespace MultiQuest_Management
                         Debug.WriteLine(
                             $"[StopDeviceAppAsync] delivery uncertain. " +
                             $"device={device.Name} host={device.AgentHost} " +
-                            $"error={reply?.Error} message={reply?.Message}");
+                            $"error={reply.Error} message={reply.Message}");
                     }
 
                     return reply;
@@ -5784,8 +5821,8 @@ namespace MultiQuest_Management
                 {
                     ShowMsg(
                         $"{device.Name} 앱 종료 요청이 거부되었습니다.\n" +
-                        $"상태: {reply?.Error ?? "unknown_error"}\n" +
-                        $"내용: {reply?.Message ?? "Agent 응답을 확인하지 못했습니다."}");
+                        $"상태: {reply.Error ?? "unknown_error"}\n" +
+                        $"내용: {reply.Message ?? "Agent 응답을 확인하지 못했습니다."}");
                 }
 
                 return reply;
@@ -5829,7 +5866,7 @@ namespace MultiQuest_Management
         /// </summary>
         public async void StopDeviceApp(
             Device device,
-            Action onCompleted = null)
+            Action? onCompleted = null)
         {
             try
             {
@@ -5890,7 +5927,7 @@ namespace MultiQuest_Management
 
         private Task<AgentCommandReply>
             SendStopDeviceUnifiedDetailedAsync(
-                Device device,
+                Device? device,
                 CancellationToken cancellationToken,
                 ClassroomTarget? pinned = null)
         {
@@ -6084,11 +6121,12 @@ namespace MultiQuest_Management
                         .OrderBy(x => x));
 
                 // Restore polling and release the fleet command guard before opening the result.
-                Dispatcher.BeginInvoke(DispatcherPriority.Normal,new Action(() =>
+                var presentation = Dispatcher.InvokeAsync(() =>
                 {
                     if (!_isShuttingDown && IsVisible)
                         ShowStopResult31S(accepted,uncertain.Count,failed.Count,details);
-                }));
+                }, DispatcherPriority.Normal);
+                _ = ObserveStopPresentationAsync(presentation.Task);
             }
             finally
             {
@@ -7015,7 +7053,7 @@ namespace MultiQuest_Management
             }
         }
 
-        private Device FindDeviceByAgentHost(string host)
+        private Device? FindDeviceByAgentHost(string host)
         {
             if (string.IsNullOrWhiteSpace(host))
                 return null;
@@ -7028,7 +7066,7 @@ namespace MultiQuest_Management
         private static string DiscoveryEndpoint(QuestAgentInfo agent) =>
             $"{NormalizeAgentHost(agent)}:{(agent.StatusPort > 0 ? agent.StatusPort : 18080)}";
 
-        private Device FindDeviceByAgentInfo(QuestAgentInfo agent, out bool collision)
+        private Device? FindDeviceByAgentInfo(QuestAgentInfo agent, out bool collision)
         {
             collision = false;
             if (agent == null) return null;
@@ -7077,7 +7115,7 @@ namespace MultiQuest_Management
             return null;
         }
 
-        private Device ResolveDeviceForStatus(
+        private Device? ResolveDeviceForStatus(
             Device queriedDevice,
             string queriedHost,
             QuestAgentInfo status,
@@ -7115,7 +7153,7 @@ namespace MultiQuest_Management
                 return null;
             }
 
-            Device resolved = null;
+            Device? resolved = null;
             if (match.Snapshot?.Key != null &&
                 int.TryParse(
                     match.Snapshot.Key,
@@ -7772,7 +7810,7 @@ namespace MultiQuest_Management
             }
         }
 
-        private void OnClose(object sender, EventArgs e)
+        private void OnClose(object? sender, EventArgs e)
         {
             TestExitDiagnostics.Write(
                 "main-window-closed",
@@ -7869,7 +7907,7 @@ namespace MultiQuest_Management
 
         private bool _closing31C;
         private async void Window_Closing(
-            object sender,
+            object? sender,
             CancelEventArgs e)
         {
             TestExitDiagnostics.Write(
@@ -9113,7 +9151,7 @@ namespace MultiQuest_Management
         /// </summary>
         private async Task CheckRtspRecoveryAsync(
             Device device,
-            string streamState)
+            string? streamState)
         {
             if (device == null ||
                 device.HasIdentityNotice ||
@@ -9228,7 +9266,7 @@ namespace MultiQuest_Management
 
 
         public async Task<List<(string ip, int port)>> ScanPortsAsync(
-            List<string> ips, int portStart, int portEnd, IProgress<int> progress = null, CancellationToken token = default)
+            List<string> ips, int portStart, int portEnd, IProgress<int>? progress = null, CancellationToken token = default)
         {
             var openPorts = new ConcurrentBag<(string, int)>();
             int maxParallel = 400;
@@ -9547,7 +9585,7 @@ namespace MultiQuest_Management
             }
         }
 
-        private void Window_SourceInitialized(object sender, EventArgs e)
+        private void Window_SourceInitialized(object? sender, EventArgs e)
         {
             if (System.Windows.PresentationSource.FromVisual(this) is System.Windows.Interop.HwndSource source)
             {
@@ -10167,7 +10205,7 @@ namespace MultiQuest_Management
             }
         }
 
-        private void Window_StateChanged(object sender, EventArgs e)
+        private void Window_StateChanged(object? sender, EventArgs e)
         {
             if (_applyingWorkArea) return;
             if (WindowState == WindowState.Maximized) MaximizeToWorkArea();
@@ -10704,8 +10742,8 @@ namespace MultiQuest_Management
                     captureIntentContext:
                         captureIntentContext);
 
-            if (string.Equals(
-                    restartReply?.Error,
+            if (restartReply != null && string.Equals(
+                    restartReply.Error,
                     "device_asleep",
                     StringComparison.OrdinalIgnoreCase))
             {
@@ -11937,7 +11975,7 @@ namespace MultiQuest_Management
         public string DeviceId { get; set; }
         public string Model { get; set; }
         public string Ip { get; set; }
-        public string DeviceName { get; set; }  // Quest Agent가 설정한 고유 식별 이름
+        public string? DeviceName { get; set; }  // Quest Agent가 설정한 고유 식별 이름
         public string DeviceNameSource { get; set; } // custom / generated
         public long DeviceNameUpdatedAtMs { get; set; }
         public long DeviceNameRevision { get; set; }
@@ -12169,7 +12207,7 @@ namespace MultiQuest_Management
             RegisteredAgentTarget[] missingTargets =
                 (registeredTargets ?? Array.Empty<RegisteredAgentTarget>())
                 .Where(target =>
-                    AgentIdentity.IsValidDeviceId(target?.DeviceId) &&
+                    target != null && AgentIdentity.IsValidDeviceId(target.DeviceId) &&
                     !foundIds.Contains(target.DeviceId))
                 .ToArray();
 
@@ -12917,9 +12955,9 @@ namespace MultiQuest_Management
         private string _rtspUrl;
         private bool _isCharging;
         private string _chargingStatus;
-        private string _streamState;
-        private string _identityConflictMessage;
-        private string _identityPendingMessage;
+        private string? _streamState;
+        private string? _identityConflictMessage;
+        private string? _identityPendingMessage;
         private QuestAgentInfo? _lastAgentStatus;
         private QuestAgentInfo? _lastPowerPollStatus;
         private long _lastPowerPollTimestamp;
@@ -13503,8 +13541,8 @@ namespace MultiQuest_Management
             }
         }
 
-        private string _mirrorError;
-        public string MirrorError
+        private string? _mirrorError;
+        public string? MirrorError
         {
             get => _mirrorError;
             set { if (_mirrorError != value) { _mirrorError = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasMirrorError)); } }
@@ -13521,7 +13559,7 @@ namespace MultiQuest_Management
             set { if (_systemUIActive != value) { _systemUIActive = value; OnPropertyChanged(); OnPropertyChanged(nameof(SystemUIMessage)); } }
         }
 
-        public string SystemUIMessage => SystemUIActive
+        public string? SystemUIMessage => SystemUIActive
             ? "⚠️ 시스템 UI 표시 중\nQuest에서 Boundary/설정 화면을 확인해 주세요"
             : null;
 
@@ -13585,7 +13623,7 @@ namespace MultiQuest_Management
             }
         }
 
-        public string StreamState
+        public string? StreamState
         {
             get => _streamState;
             set
@@ -13600,7 +13638,7 @@ namespace MultiQuest_Management
             }
         }
 
-        public string IdentityConflictMessage
+        public string? IdentityConflictMessage
         {
             get => _identityConflictMessage;
             set
@@ -13623,7 +13661,7 @@ namespace MultiQuest_Management
         public bool HasIdentityConflict =>
             !string.IsNullOrWhiteSpace(_identityConflictMessage);
 
-        public string IdentityPendingMessage
+        public string? IdentityPendingMessage
         {
             get => _identityPendingMessage;
             set
@@ -13722,7 +13760,7 @@ namespace MultiQuest_Management
             !ObservedNameCleared && CurrentScreenSample is { DeviceNameExplicitlyCleared: false } s &&
             string.Equals(s.DeviceNameSource, "custom", StringComparison.OrdinalIgnoreCase) &&
             !AgentIdentity.IsGeneratedName(s.DeviceName, s.DeviceId, s.Host, s.Model)
-                ? s.DeviceName.Trim() : null;
+                ? s.DeviceName?.Trim() : null;
 
         internal readonly AutoMirrorGate MirrorGuard = new();
         private bool _expectDisplayState;
@@ -14220,11 +14258,11 @@ namespace MultiQuest_Management
                     out warning);
         }
 
-        public event PropertyChangedEventHandler PropertyChanged;
-        protected void OnPropertyChanged([CallerMemberName] string prop = null)
+        public event PropertyChangedEventHandler? PropertyChanged;
+        protected void OnPropertyChanged([CallerMemberName] string? prop = null)
             => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(prop));
 
-        public override bool Equals(object obj) =>
+        public override bool Equals(object? obj) =>
             ReferenceEquals(this, obj);
 
         public override int GetHashCode() =>

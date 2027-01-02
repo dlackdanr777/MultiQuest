@@ -100,7 +100,7 @@ namespace MultiQuest_Management
         public string Key { get => _key; set { _key = value; OnPropertyChanged(); } }
         public string Value { get => _value; set { _value = value; OnPropertyChanged(); } }
 
-        public event PropertyChangedEventHandler PropertyChanged;
+        public event PropertyChangedEventHandler? PropertyChanged;
         protected void OnPropertyChanged([CallerMemberName] string n = null)
             => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(n));
     }

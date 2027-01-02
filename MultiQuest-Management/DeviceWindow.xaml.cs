@@ -116,7 +116,7 @@ namespace MultiQuest_Management
             SetWindowStatus("이 기기 한 대만 조작합니다.");
         }
 
-        private void IdentityChanged(object sender,PropertyChangedEventArgs e)
+        private void IdentityChanged(object? sender,PropertyChangedEventArgs e)
         {
             if(e.PropertyName is not (nameof(Device.AgentDeviceId) or nameof(Device.AgentHost) or
                 nameof(Device.AgentStatusPort) or nameof(Device.HasIdentityNotice)))return;
@@ -1466,7 +1466,7 @@ namespace MultiQuest_Management
             }
         }
 
-        public event PropertyChangedEventHandler PropertyChanged;
+        public event PropertyChangedEventHandler? PropertyChanged;
 
         private void OnPropertyChanged(
             string name)

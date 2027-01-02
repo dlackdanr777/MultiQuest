@@ -674,7 +674,7 @@ public static class ConnectionDiagnosticPolicy
             field,
             StringComparer.OrdinalIgnoreCase);
 
-    public static bool IsManualStop(QuestAgentInfo status)
+    public static bool IsManualStop(QuestAgentInfo? status)
     {
         if (status == null ||
             !TryGetJsonBoolean(

@@ -44,6 +44,7 @@ public sealed class AgentStatusResult
     public string? ErrorMessage { get; init; }
     public string? ExpectedDeviceId { get; init; }
     public string? ObservedDeviceId { get; init; }
+    [System.Diagnostics.CodeAnalysis.MemberNotNullWhen(true, nameof(Status))]
     public bool IsSuccess => FailureKind == AgentStatusFailureKind.None &&
         Status != null;
 }

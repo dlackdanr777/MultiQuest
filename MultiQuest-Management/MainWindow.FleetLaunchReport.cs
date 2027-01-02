@@ -811,7 +811,7 @@ namespace MultiQuest_Management
                     sending with
                     {
                         OperationId =
-                            reply.OperationId
+                            reply.OperationId ?? string.Empty
                     };
                 RenderLaunchRow(
                     row,
