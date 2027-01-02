@@ -130,7 +130,7 @@ internal static partial class Program
                 "01 정상 Agent 상태",
                 DiagnosticNormalAsync);
             await Scenario(
-                "02 HTTP 응답 지연",
+                "02 제한 내 지연 성공은 상세 시간만 기록",
                 DiagnosticResponseDelayAsync);
             await Scenario(
                 "03 연결 시간 초과",
@@ -233,6 +233,15 @@ internal static partial class Program
             await Scenario(
                 "32 IDLE 정상 관리 상태",
                 DiagnosticIdleCaptureAsync);
+            await Scenario(
+                "33 시간 초과 뒤 늦은 정상 응답으로 경고 해제",
+                DiagnosticDelayedRecoveryAsync);
+            await Scenario(
+                "34 지연 응답에서도 기기 ID 불일치 차단",
+                DiagnosticDelayedMismatchAsync);
+            await Scenario(
+                "35 지연 응답에서도 수동 중지 보존",
+                DiagnosticDelayedManualStopAsync);
         }
 
         if (HttpDurations.Count > 0)
@@ -711,7 +720,7 @@ internal static partial class Program
         Require(nowSecond?.DeviceId == secondId, "둘 IP/포트 교환 추적 실패");
 
         first.SetFault(NetworkFault.LateResponse);
-        Task<QuestAgentInfo> late =
+        Task<QuestAgentInfo?> late =
             AgentApi.GetStatusAsync(first.Host, first.Port);
         await Task.Delay(100);
         first.Fault.Mode = NetworkFault.None;
@@ -1517,18 +1526,82 @@ internal static partial class Program
     private static async Task DiagnosticResponseDelayAsync()
     {
         await using AgentSimulatorFleet fleet = await StartFleetAsync(1);
-        fleet.Agents[0].SetFault(NetworkFault.Delay, 1_200);
-        (ConnectionDiagnosticSnapshot diagnostic, AgentStatusResult result) =
-            await ProbeDiagnosticAsync(
-                fleet.Agents[0],
-                TimeSpan.FromSeconds(2));
-        Require(result.IsSuccess, "지연 응답이 정상 수신되지 않았습니다.");
-        Require(
-            diagnostic.Code == "MQ-AGENT-002",
-            diagnostic.Code);
-        Require(
-            diagnostic.IsVisible,
-            "응답 지연 진단이 화면에 표시되지 않습니다.");
+        SimulatedAgent agent = fleet.Agents[0];
+        await RequireDelayedSuccessAsync(agent, CreateDiagnosticDevice(agent));
+    }
+
+    private static async Task RequireDelayedSuccessAsync(SimulatedAgent agent, Device device)
+    {
+        agent.SetFault(NetworkFault.Delay, 1_200);
+        var (diagnostic, result) = await ProbeDiagnosticAsync(
+            agent, TimeSpan.FromSeconds(2), device: device);
+        Require(result.IsSuccess && result.Stage == AgentStatusRequestStage.Completed,
+            $"지연 응답 실패 {result.FailureKind} / {result.Stage}");
+        Require(result.ElapsedMilliseconds >= 1_100 &&
+                diagnostic.LastResponseMilliseconds == result.ElapsedMilliseconds,
+            $"지연 주입 또는 응답 시간 기록 누락 {result.ElapsedMilliseconds:F1} ms");
+        Require(string.IsNullOrEmpty(diagnostic.Code) && !diagnostic.IsVisible &&
+                !diagnostic.IsRecovering && !diagnostic.AutomaticRecoveryAllowed,
+            $"정상 응답에 경고 또는 복구가 남았습니다. {diagnostic.Code}");
+        Require(diagnostic.ConsecutiveFailures == 0 && diagnostic.NextRetryUtc == null &&
+                diagnostic.LastSuccessfulConnectionUtc.HasValue &&
+                diagnostic.LastStatusResponseUtc == diagnostic.LastSuccessfulConnectionUtc,
+            "성공한 조회의 실패 횟수, 재시도 예약 또는 마지막 성공 시각 오류");
+        Require(ConnectionDiagnosticPolicy.BuildDetailText(device).Contains(
+                $"최근 응답 시간: {result.ElapsedMilliseconds:F1} ms", StringComparison.Ordinal),
+            "상세 정보에서 지연 시간을 확인할 수 없습니다.");
+    }
+
+    private static async Task DiagnosticDelayedRecoveryAsync()
+    {
+        await using AgentSimulatorFleet fleet = await StartFleetAsync(1);
+        SimulatedAgent agent = fleet.Agents[0];
+        Device device = CreateDiagnosticDevice(agent);
+        agent.SetFault(NetworkFault.Timeout);
+        var (warning, result) = await ProbeDiagnosticAsync(
+            agent, TimeSpan.FromMilliseconds(100), device: device);
+        RequireCode(warning, "MQ-AGENT-002");
+        Require(result.FailureKind == AgentStatusFailureKind.ConnectionTimeout &&
+                warning.IsVisible && warning.ConsecutiveFailures == 1 &&
+                warning.NextRetryUtc.HasValue && warning.AutomaticRecoveryAllowed,
+            "실제 연결 시간 초과의 경고 또는 재시도 누락");
+        await RequireDelayedSuccessAsync(agent, device);
+    }
+
+    private static async Task DiagnosticDelayedMismatchAsync()
+    {
+        await using AgentSimulatorFleet fleet = await StartFleetAsync(1);
+        SimulatedAgent agent = fleet.Agents[0];
+        Device device = CreateDiagnosticDevice(agent);
+        device.AgentDeviceId = agent.State.DeviceId == "1111111111111111"
+            ? "2222222222222222" : "1111111111111111";
+        agent.SetFault(NetworkFault.Delay, 1_200);
+        var (warning, result) = await ProbeDiagnosticAsync(agent, device: device);
+        Require(result.ElapsedMilliseconds >= 1_100 &&
+                result.FailureKind == AgentStatusFailureKind.DeviceIdentityMismatch,
+            $"지연된 ID 불일치 분류 오류 {result.FailureKind}");
+        RequireCode(warning, "MQ-ID-001");
+        Require(warning.IsVisible && !warning.AutomaticRecoveryAllowed &&
+                !warning.CanRequestReconnect, "ID 불일치 시 재연결 차단 실패");
+    }
+
+    private static async Task DiagnosticDelayedManualStopAsync()
+    {
+        await using AgentSimulatorFleet fleet = await StartFleetAsync(1);
+        SimulatedAgent agent = fleet.Agents[0];
+        agent.State.StreamState = "STOPPED";
+        agent.State.UserManuallyStopped = true;
+        agent.State.AutoCapturePause.Paused = true;
+        agent.State.AutoCapturePause.Indefinite = true;
+        agent.State.AutoCapturePause.Reason = "MANUAL_STOP";
+        agent.State.AutoCapturePause.PauseUntilMs = long.MaxValue;
+        agent.SetFault(NetworkFault.Delay, 1_200);
+        var (warning, result) = await ProbeDiagnosticAsync(agent);
+        Require(result.IsSuccess && result.ElapsedMilliseconds >= 1_100,
+            $"수동 중지 상태 응답 실패 {result.FailureKind}");
+        RequireCode(warning, "MQ-STREAM-003");
+        Require(warning.IsVisible && !warning.AutomaticRecoveryAllowed,
+            "수동 중지 상태에서 자동 복구가 허용되었습니다.");
     }
 
     private static async Task DiagnosticConnectionTimeoutAsync()
@@ -1930,7 +2003,7 @@ internal static partial class Program
             $"정상 복구 후 오류가 남았습니다: {recovered.Diagnostic.Code}");
     }
 
-    private static async Task DiagnosticFleetFailureAsync(
+    private static Task DiagnosticFleetFailureAsync(
         int deviceCount,
         int failureCount)
     {
@@ -1951,6 +2024,7 @@ internal static partial class Program
         Require(
             fleet.Code == "MQ-NET-002" == (failureCount >= 3),
             $"failureCount={failureCount}, code={fleet.Code}");
+        return Task.CompletedTask;
     }
 
     private static Task DiagnosticFullFleetRecoveryAsync()
@@ -2361,7 +2435,7 @@ internal static partial class Program
                 QuestEndpoint device,
                 string packageName,
                 string activityName,
-                object extras,
+                object? extras,
                 bool forceRestart,
                 CancellationToken cancellationToken)
         {
@@ -2534,10 +2608,17 @@ internal static partial class Program
         throw new IOException("테스트 포트 범위를 확보하지 못했습니다.");
     }
 
-    private static void Require(bool condition, string message)
+    private static void Require(
+        bool condition,
+        string? message,
+        [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(condition))]
+        string? expression = null)
     {
         if (!condition)
-            throw new InvalidOperationException(message);
+            throw new InvalidOperationException(
+                string.IsNullOrWhiteSpace(message)
+                    ? $"검증 조건 불일치 ({expression})"
+                    : message);
     }
 
     private static string FindRepositoryRoot()
